@@ -36,3 +36,12 @@ e2e/.cache/
 .swarm/screenshots/
 .vercel
 .env*
+
+# Design explorations: only the approved D mockup source is tracked. Screenshots (including third-party
+# reference captures) stay local.
+design/v3/*
+!design/v3/d-reference/
+design/v3/d-reference/ref/
+design/v3/d-reference/shots/
+design/v3/d-reference/impl-shots/
+design/v3/d-reference/ANALYSIS.md

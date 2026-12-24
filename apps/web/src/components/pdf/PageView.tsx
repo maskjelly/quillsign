@@ -17,14 +17,16 @@ interface Props {
   onSelect: (id: string | null) => void
   onChange: (id: string, patch: Partial<Field>) => void
   onDelete: (id: string) => void
+  onDuplicate?: (id: string) => void
+  onEdit?: (field: Field) => void
 }
 
-export function PageView({ pdf, index, size, scale, fields, tool, selectedId, focusId, onPlace, onSelect, onChange, onDelete }: Props) {
+export function PageView({ pdf, index, size, scale, fields, tool, selectedId, focusId, onPlace, onSelect, onChange, onDelete, onDuplicate, onEdit }: Props) {
   // Pages near the viewport render lazily (first two right away) so long documents stay fast.
   const { canvasRef, wrapRef, rendered } = usePdfPageCanvas(pdf, index, scale, { eager: index < 2 })
 
   return (
-    <div className="page-block qs-pdf-page-block">
+    <div className="page-block qs-pdf-page-block" data-page-index={index}>
       <div
         ref={wrapRef}
         className={`page qs-on-page${tool ? ' placing' : ''}${rendered ? '' : ' loading'}`}
@@ -50,6 +52,8 @@ export function PageView({ pdf, index, size, scale, fields, tool, selectedId, fo
             onSelect={() => onSelect(f.id)}
             onChange={(patch) => onChange(f.id, patch)}
             onDelete={() => onDelete(f.id)}
+            onDuplicate={onDuplicate && (() => onDuplicate(f.id))}
+            onEdit={onEdit && f.kind !== 'check' ? () => onEdit(f) : undefined}
           />
         ))}
       </div>

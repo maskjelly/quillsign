@@ -16,7 +16,8 @@ import { useMediaQuery } from './useMediaQuery'
 
 /**
  * Signed-in chrome (DESIGN.md §5.4, §4.6, §1.4). Owner: frontend-shell.
- * - ≥1024: 56px blurred topbar (logo, global search / command menu, Create menu, account) + 240px AppNav rail.
+ * - ≥1024 (design v3 D): full-height white AppNav (logo, workspace, black New envelope, nav, usage, account row)
+ *   beside a 56px topbar over the content (search / command menu, Create menu).
  * - 760–1023: 64px icon rail with tooltips.
  * - <760: no rail; menu sheet from the topbar, "New envelope" in the topbar.
  * Routes whose handle is `{ chrome: 'focus' }` (the composer) render full-bleed with no topbar/AppNav (#107).
@@ -44,6 +45,7 @@ function AppChrome() {
   const { pathname } = useLocation()
   const nav = useAppNav()
   const compactRail = useMediaQuery('(min-width: 760px) and (max-width: 1023.98px)')
+  const noRail = useMediaQuery('(max-width: 759.98px)')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [commandsOpen, setCommandsOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -64,65 +66,63 @@ function AppChrome() {
       <a href="#main" className="qs-skip-link">
         Skip to content
       </a>
-      <header className="qs-topbar">
-        <div className="qs-topbar__start">
-          <IconButton label="Open menu" className="qs-topbar__menu" onClick={() => setSheetOpen(true)} tooltip={false}>
-            <MenuIcon size={20} aria-hidden />
-          </IconButton>
-          <Link to={ROUTES.dashboard} className="qs-topbar__logo" aria-label="Quillsign, envelopes">
-            <Logo />
-          </Link>
-        </div>
-        <div className="qs-topbar__center">
-          <button type="button" className="qs-topbar__search" onClick={openCommands} aria-keyshortcuts="Meta+K Control+K /">
-            <Search size={16} aria-hidden />
-            <span className="qs-topbar__search-text">Search envelopes or jump to…</span>
-            <span className="qs-topbar__search-keys" aria-hidden>
-              <Kbd>{MOD_KEY}</Kbd>
-              <Kbd>K</Kbd>
-            </span>
-          </button>
-        </div>
-        <div className="qs-topbar__end">
-          <IconButton label="Search" className="qs-topbar__search-icon" onClick={openCommands} tooltip={false}>
-            <Search size={18} aria-hidden />
-          </IconButton>
-          <LinkButton
-            to={ROUTES.newEnvelope}
-            variant="primary"
-            size="sm"
-            className="qs-topbar__new"
-            leadingIcon={<Plus aria-hidden />}
-            aria-label="New envelope"
-          >
-            New
-          </LinkButton>
-          <Menu
-            label="Create"
-            className="qs-topbar__create"
-            unstyledTrigger
-            triggerClassName="qs-topbar__create-btn"
-            trigger={
-              <>
-                <Plus size={18} aria-hidden />
-                <span className="qs-visually-hidden">Create</span>
-              </>
-            }
-            items={[
-              { label: 'New envelope', icon: <Plus />, to: ROUTES.newEnvelope },
-              { label: 'From a template', icon: <LayoutTemplate />, to: ROUTES.templates },
-              { label: 'Sign a PDF yourself', icon: <FileSignature />, to: ROUTES.home },
-            ]}
-          />
-          <AccountMenu onShowShortcuts={openShortcuts} />
-        </div>
-      </header>
-
       <div className="qs-app__body">
-        <AppNav groups={nav} compact={compactRail} />
-        <main id="main" className="qs-app__main" tabIndex={-1}>
-          <Outlet />
-        </main>
+        <AppNav groups={nav} compact={compactRail} account={noRail ? undefined : <AccountMenu variant="row" onShowShortcuts={openShortcuts} />} />
+        <div className="qs-app__col">
+          <header className="qs-topbar">
+            <div className="qs-topbar__start">
+              <IconButton label="Open menu" className="qs-topbar__menu" onClick={() => setSheetOpen(true)} tooltip={false}>
+                <MenuIcon size={20} aria-hidden />
+              </IconButton>
+              <Link to={ROUTES.dashboard} className="qs-topbar__logo" aria-label="Quillsign, envelopes">
+                <Logo />
+              </Link>
+            </div>
+            <div className="qs-topbar__end">
+              <button type="button" className="qs-topbar__search" onClick={openCommands} aria-keyshortcuts="Meta+K Control+K /">
+                <Search size={16} aria-hidden />
+                <span className="qs-topbar__search-text">Search</span>
+                <span className="qs-topbar__search-keys" aria-hidden>
+                  <Kbd>{MOD_KEY}K</Kbd>
+                </span>
+              </button>
+              <IconButton label="Search" className="qs-topbar__search-icon" onClick={openCommands} tooltip={false}>
+                <Search size={18} aria-hidden />
+              </IconButton>
+              <LinkButton
+                to={ROUTES.newEnvelope}
+                variant="primary"
+                size="sm"
+                className="qs-topbar__new"
+                leadingIcon={<Plus aria-hidden />}
+                aria-label="New envelope"
+              >
+                New
+              </LinkButton>
+              <Menu
+                label="Create"
+                className="qs-topbar__create"
+                unstyledTrigger
+                triggerClassName="qs-topbar__create-btn"
+                trigger={
+                  <>
+                    <Plus size={18} aria-hidden />
+                    <span className="qs-visually-hidden">Create</span>
+                  </>
+                }
+                items={[
+                  { label: 'New envelope', icon: <Plus />, to: ROUTES.newEnvelope },
+                  { label: 'From a template', icon: <LayoutTemplate />, to: ROUTES.templates },
+                  { label: 'Sign a PDF yourself', icon: <FileSignature />, to: ROUTES.home },
+                ]}
+              />
+              {noRail && <AccountMenu onShowShortcuts={openShortcuts} />}
+            </div>
+          </header>
+          <main id="main" className="qs-app__main" tabIndex={-1}>
+            <Outlet />
+          </main>
+        </div>
       </div>
 
       <Modal open={sheetOpen} onClose={() => setSheetOpen(false)} title="Menu" className="qs-nav-sheet">

@@ -11,7 +11,7 @@ export const envelopeListKey = (q: ListEnvelopesQuery) => [...envelopesKey, 'lis
 export const COUNT_LIMIT = 50
 
 /** Count of envelopes in a view (first page only); used by the shell nav and the dashboard filter row. */
-export function useEnvelopeCount(view: Extract<EnvelopeListView, 'action_required' | 'waiting'>) {
+export function useEnvelopeCount(view: EnvelopeListView) {
   const { session } = useSession()
   const query: ListEnvelopesQuery = { view, limit: COUNT_LIMIT }
   const q = useQuery({

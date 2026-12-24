@@ -8,6 +8,8 @@ export function BulkSendUpsell({ description }: { description?: string }) {
   const { data } = useEntitlements()
   const hint = unlockHint('bulk_send', 'Bulk send', data)
   return (
+    <div className="qs-bulk__upsell-wrap">
+      <span className="qs-bulk__upsell-band" aria-hidden="true" />
     <Notice
       tone="info"
       icon={<PlanBadge plan={hint.plan} />}
@@ -21,5 +23,6 @@ export function BulkSendUpsell({ description }: { description?: string }) {
     >
       {description ?? 'You can still open and cancel bulk sends started earlier.'}
     </Notice>
+    </div>
   )
 }

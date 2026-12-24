@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { FileLock2, Fingerprint, ScrollText, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router'
 import { useIsCloud } from '../../app/deployment'
 import { Logo } from '../../app/Logo'
@@ -23,11 +24,19 @@ interface AuthLayoutProps {
   hideQuickSign?: boolean
 }
 
+const TRUST_FACTS = [
+  { Icon: ShieldCheck, title: 'Sealed PDFs', text: 'Each completed document carries a tamper-evident digital seal.' },
+  { Icon: ScrollText, title: 'Hash-chained audit trail', text: 'Every view and signature is linked to the event before it.' },
+  { Icon: Fingerprint, title: 'Anyone can verify', text: 'The public verify page checks a PDF without uploading it.' },
+  { Icon: FileLock2, title: 'Open core', text: 'Self-host the same code, or use the hosted service.' },
+]
+
 /** Focused card on a quiet background, logo above (DESIGN.md v2 §5.3, §1.4). */
 export function AuthLayout({ title, lede, icon, iconTone = 'neutral', badge, children, footer, hideQuickSign }: AuthLayoutProps) {
   const isCloud = useIsCloud()
   return (
     <main className="qs-auth">
+      <div className="qs-auth__shell">
       <div className="qs-auth__column">
         <Link to="/" className="qs-auth__logo" aria-label="Quillsign home">
           <Logo />
@@ -53,6 +62,23 @@ export function AuthLayout({ title, lede, icon, iconTone = 'neutral', badge, chi
             Just need to sign something? <Link to="/">Use Quick Sign</Link>, no account needed.
           </p>
         )}
+      </div>
+      <aside className="qs-auth__trust" aria-label="About Quillsign">
+        <p className="qs-auth__trust-title">
+          Signatures you can prove <span>with evidence sealed into every completed PDF.</span>
+        </p>
+        <ul>
+          {TRUST_FACTS.map(({ Icon, title, text }) => (
+            <li key={title}>
+              <Icon size={20} strokeWidth={1.5} aria-hidden />
+              <div>
+                <strong>{title}</strong>
+                <span>{text}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </aside>
       </div>
       <footer className="qs-auth__legal">
         <span>© {new Date().getFullYear()} Quillsign</span>

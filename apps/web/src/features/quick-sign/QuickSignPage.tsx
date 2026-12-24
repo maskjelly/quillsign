@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { PageView } from '../../components/pdf/PageView'
-import { SignatureModal } from '../../components/pdf/SignatureModal'
+import { SignatureModal, type SignatureEntry } from '../../components/pdf/SignatureModal'
 import type { Field, FieldKind, MarkKind, PageSize, SavedMark } from '../../components/pdf/types'
 import type { PDFDocumentProxy } from '../../lib/pdf'
 import { useSession } from '../../lib/session'
@@ -64,7 +64,7 @@ export default function QuickSignPage() {
   const [tool, setTool] = useState<FieldKind | null>(null)
   const [scale, setScale] = useState(1.4)
   const [marks, setMarks] = useState<Marks>(loadMarks)
-  const [modal, setModal] = useState<{ kind: MarkKind; thenPlace: boolean } | null>(null)
+  const [modal, setModal] = useState<{ kind: MarkKind; thenPlace: boolean; entry?: SignatureEntry } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<QuickNoticeState | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
@@ -72,7 +72,9 @@ export default function QuickSignPage() {
   const [opening, setOpening] = useState<string | null>(null)
   const [justDownloaded, setJustDownloaded] = useState(false)
   const [showKeys, setShowKeys] = useState(false)
+  const [currentPage, setCurrentPage] = useState(0)
   const viewerRef = useRef<HTMLDivElement>(null)
+  const history = useFieldHistory(fields, setFields)
   const heroRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const { session } = useSession()
@@ -101,7 +103,9 @@ export default function QuickSignPage() {
       }
       setDoc({ name: file.name, bytes, pdf, pages })
       setFields([])
+      history.reset()
       setSelectedId(null)
+      setCurrentPage(0)
       window.scrollTo(0, 0)
       setScale(fitScale(pages, viewerRef.current))
     } catch (err) {
@@ -136,6 +140,55 @@ export default function QuickSignPage() {
     setSelectedId((s) => (s === id ? null : s))
   }, [])
 
+
+  const duplicateField = (id: string) => {
+    const src = fields.find((f) => f.id === id)
+    if (!src || !doc) return
+    const size = doc.pages[src.page]!
+    const copy: Field = {
+      ...src,
+      id: crypto.randomUUID(),
+      x: Math.min(size.width - src.w, src.x + 12),
+      y: Math.min(size.height - src.h, src.y + 12),
+    }
+    setFields((fs) => [...fs, copy])
+    setSelectedId(copy.id)
+  }
+
+  const clearMark = (kind: MarkKind) => {
+    setMarks((m) => {
+      const next = { ...m }
+      delete next[kind]
+      return next
+    })
+    const stored = loadMarks()
+    delete stored[kind]
+    localStorage.setItem(STORE_KEY, JSON.stringify(stored))
+  }
+
+  const goToPage = (index: number) => {
+    const el = viewerRef.current?.querySelector<HTMLElement>(`[data-page-index="${index}"]`)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setCurrentPage(index)
+  }
+
+  // The page nearest the top of the well is the current one (pill and thumbnails).
+  useEffect(() => {
+    const viewer = viewerRef.current
+    if (!viewer || !doc) return
+    const onScroll = () => {
+      const top = viewer.getBoundingClientRect().top + viewer.clientHeight / 3
+      const blocks = viewer.querySelectorAll<HTMLElement>('[data-page-index]')
+      let idx = 0
+      blocks.forEach((b, i) => {
+        if (b.getBoundingClientRect().top <= top) idx = i
+      })
+      setCurrentPage(idx)
+    }
+    viewer.addEventListener('scroll', onScroll, { passive: true })
+    return () => viewer.removeEventListener('scroll', onScroll)
+  }, [doc])
 
   const pickTool = (kind: FieldKind) => {
     if ((kind === 'signature' || kind === 'initials') && !marks[kind]) {
@@ -236,6 +289,7 @@ export default function QuickSignPage() {
   const closeDocument = () => {
     setDoc(null)
     setFields([])
+    history.reset()
     setSelectedId(null)
     setTool(null)
     setNotice(null)
@@ -268,6 +322,12 @@ export default function QuickSignPage() {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
       if (canDownload) void download()
+      return
+    }
+    if (!typing && (e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+      e.preventDefault()
+      if (e.key.toLowerCase() === 'y' || e.shiftKey) history.redo()
+      else history.undo()
       return
     }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return
@@ -312,6 +372,10 @@ export default function QuickSignPage() {
                 downloaded: justDownloaded,
                 onClose: () => (fields.length ? setConfirmClose(true) : closeDocument()),
                 onDownload: download,
+                canUndo: history.canUndo,
+                canRedo: history.canRedo,
+                onUndo: history.undo,
+                onRedo: history.redo,
               }
             : opening !== null
               ? { name: opening, pageCount: null, canDownload: false, downloading: false, downloaded: false, onClose: () => {}, onDownload: () => {} }
@@ -334,8 +398,13 @@ export default function QuickSignPage() {
             tool={tool}
             marks={marks}
             fieldCount={fields.length}
+            pdf={doc.pdf}
+            pages={doc.pages}
+            currentPage={currentPage}
             onPickTool={pickTool}
-            onEditMark={(kind) => setModal({ kind, thenPlace: false })}
+            onEditMark={(kind, entry) => setModal({ kind, thenPlace: false, entry })}
+            onClearMark={clearMark}
+            onGoToPage={goToPage}
           />
 
           <div className="qs-quick-stage">
@@ -357,6 +426,8 @@ export default function QuickSignPage() {
                   onSelect={setSelectedId}
                   onChange={(id, patch) => setFields((fs) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f)))}
                   onDelete={deleteField}
+                  onDuplicate={duplicateField}
+                  onEdit={(f) => (f.kind === 'signature' || f.kind === 'initials') && setModal({ kind: f.kind, thenPlace: false })}
                 />
               ))}
             </main>
@@ -366,6 +437,9 @@ export default function QuickSignPage() {
               fieldCount={fields.length}
               signatureCount={signatureCount}
               showKeys={showKeys}
+              page={currentPage}
+              pageCount={doc.pages.length}
+              onGoToPage={goToPage}
               onZoom={zoomBy}
               onFit={fit}
               onToggleKeys={setShowKeys}
@@ -388,6 +462,8 @@ export default function QuickSignPage() {
       {modal && (
         <SignatureModal
           kind={modal.kind}
+          initialTab={modal.entry && modal.entry !== 'phone' ? modal.entry : undefined}
+          initialPhone={modal.entry === 'phone'}
           onCancel={() => setModal(null)}
           onDone={(mark, remember) => {
             saveMark(modal.kind, mark, remember)
@@ -436,4 +512,54 @@ function QuickNotice({
       </Button>
     </Notice>
   )
+}
+
+/**
+ * Undo/redo over the placed fields. Bursts of changes (a drag, typing) less than 500ms apart count as
+ * one step, so undo returns to where a field was before the gesture.
+ */
+function useFieldHistory(fields: Field[], setFields: (f: Field[]) => void) {
+  const past = useRef<Field[][]>([])
+  const future = useRef<Field[][]>([])
+  const prev = useRef(fields)
+  const lastChange = useRef(0)
+  const restoring = useRef(false)
+  const [, bump] = useState(0)
+
+  useEffect(() => {
+    if (prev.current === fields) return
+    if (restoring.current) {
+      restoring.current = false
+    } else {
+      const now = Date.now()
+      if (now - lastChange.current > 500) past.current.push(prev.current)
+      lastChange.current = now
+      future.current = []
+    }
+    prev.current = fields
+    bump((n) => n + 1)
+  }, [fields])
+
+  const step = (from: React.RefObject<Field[][]>, to: React.RefObject<Field[][]>) => {
+    const target = from.current.pop()
+    if (!target) return
+    to.current.push(prev.current)
+    restoring.current = true
+    lastChange.current = 0
+    setFields(target)
+  }
+
+  return {
+    canUndo: past.current.length > 0,
+    canRedo: future.current.length > 0,
+    undo: () => step(past, future),
+    redo: () => step(future, past),
+    reset: () => {
+      past.current = []
+      future.current = []
+      lastChange.current = 0
+      // The fields being cleared alongside this reset are not an undoable step.
+      restoring.current = true
+    },
+  }
 }

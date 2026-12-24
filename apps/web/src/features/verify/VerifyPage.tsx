@@ -7,7 +7,7 @@ import { SiteFooter } from '../marketing/SiteFooter'
 import { useDocumentTitle } from '../marketing/useDocumentTitle'
 import { fingerprint, readFileBytes } from './hashFile'
 import type { CheckedFile, SealState, VerifyError, VerifyState } from './types'
-import { VerifyOutcome } from './VerifyOutcome'
+import { VerifyOutcome, verdictField } from './VerifyOutcome'
 import { VerifyProgress, type StepState } from './VerifyProgress'
 import '../marketing/marketing.css'
 import './verify.css'
@@ -111,6 +111,7 @@ export default function VerifyPage() {
   return (
     <>
       <main className="qs-marketing qs-verify">
+        <div className="qs-verify-rails">
         <header className="qs-verify-head">
           <p className="qs-verify-eyebrow">
             <ShieldCheck size={14} aria-hidden />
@@ -122,8 +123,10 @@ export default function VerifyPage() {
           </p>
         </header>
 
-        <div className="qs-verify-panel" aria-live="polite">
-          <Panel state={state} seal={seal} onFile={(f) => void check(f)} onRetry={retry} onReset={reset} />
+        <div className={`qs-verify-field is-${verdictField(state, seal)}`}>
+          <div className="qs-verify-panel" aria-live="polite">
+            <Panel state={state} seal={seal} onFile={(f) => void check(f)} onRetry={retry} onReset={reset} />
+          </div>
         </div>
 
         <section className="qs-verify-how" aria-labelledby="how-title">
@@ -167,6 +170,7 @@ export default function VerifyPage() {
             </li>
           </ol>
         </section>
+        </div>
       </main>
       <SiteFooter />
     </>

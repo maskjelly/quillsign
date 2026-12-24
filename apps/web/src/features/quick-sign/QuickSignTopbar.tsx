@@ -1,10 +1,10 @@
-import { Check, Download, FileText } from 'lucide-react'
+import { Check, Download, FileText, Redo2, ShieldCheck, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { AccountMenu } from '../../app/AccountMenu'
 import { Logo } from '../../app/Logo'
 import { useSession } from '../../lib/session'
-import { Button, LinkButton } from '../../ui'
+import { Button, IconButton, LinkButton } from '../../ui'
 
 interface DocControls {
   name: string
@@ -16,6 +16,10 @@ interface DocControls {
   downloaded: boolean
   onClose: () => void
   onDownload: () => void
+  canUndo?: boolean
+  canRedo?: boolean
+  onUndo?: () => void
+  onRedo?: () => void
 }
 
 /**
@@ -71,20 +75,34 @@ function LandingNav() {
   )
 }
 
-function DocumentBar({ name, pageCount, canDownload, downloading, downloaded, onClose, onDownload }: DocControls) {
+function DocumentBar({
+  name, pageCount, canDownload, downloading, downloaded, onClose, onDownload, canUndo, canRedo, onUndo, onRedo,
+}: DocControls) {
   const { session } = useSession()
   return (
     <>
+      <span className="qs-quick-vsep" aria-hidden />
       <div className="qs-quick-doc" title={name}>
-        <FileText size={16} strokeWidth={1.75} aria-hidden className="qs-quick-doc__icon" />
+        <FileText size={16} strokeWidth={1.5} aria-hidden className="qs-quick-doc__icon" />
         <span className="qs-quick-doc__name">{name}</span>
-        <span className="qs-quick-doc__meta">
+        <span className="qs-quick-doc__meta qs-visually-hidden">
           {pageCount === null ? 'Opening…' : `${pageCount} page${pageCount === 1 ? '' : 's'}`}
+        </span>
+        <span className="qs-quick-local">
+          <ShieldCheck size={13} strokeWidth={1.75} aria-hidden />
+          Stays on this device
         </span>
       </div>
       <div className="qs-quick-actions">
-        <Button variant="secondary" onClick={onClose} disabled={pageCount === null}>
-          Close
+        <IconButton label="Undo" disabled={!canUndo} onClick={onUndo} aria-keyshortcuts="Meta+Z Control+Z" className="qs-quick-history">
+          <Undo2 size={16} strokeWidth={1.5} />
+        </IconButton>
+        <IconButton label="Redo" disabled={!canRedo} onClick={onRedo} aria-keyshortcuts="Meta+Shift+Z Control+Y" className="qs-quick-history">
+          <Redo2 size={16} strokeWidth={1.5} />
+        </IconButton>
+        <span className="qs-quick-vsep qs-quick-history" aria-hidden />
+        <Button variant="subtle" onClick={onClose} disabled={pageCount === null} className="qs-quick-startover">
+          Start over
         </Button>
         <Button
           variant="primary"
@@ -93,7 +111,7 @@ function DocumentBar({ name, pageCount, canDownload, downloading, downloaded, on
           onClick={onDownload}
           aria-keyshortcuts="Meta+S Control+S"
           className={downloaded ? 'qs-quick-download is-done' : 'qs-quick-download'}
-          leadingIcon={downloaded ? <Check size={16} strokeWidth={2} aria-hidden /> : <Download size={16} strokeWidth={1.75} aria-hidden />}
+          leadingIcon={downloaded ? <Check size={16} strokeWidth={2} aria-hidden /> : <Download size={16} strokeWidth={1.5} aria-hidden />}
         >
           <span>
             {downloaded ? 'Downloaded' : 'Download'}

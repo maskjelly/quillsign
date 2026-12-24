@@ -1,6 +1,9 @@
-import { ArrowUpRight, Lock } from 'lucide-react'
+import { ArrowUpRight, Lock, Plus } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { cx, Tooltip } from '../../ui'
+import { cx, LinkButton, Tooltip } from '../../ui'
+import { Logo } from '../Logo'
+import { ROUTES } from '../routes'
 import { UsageCard } from '../UsageCard'
 import { isNavActive, lockedHint, type AppNavEntry, type AppNavGroup } from './useAppNav'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
@@ -10,12 +13,25 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher'
  * pinned to the bottom. "New envelope" lives in the page header (Envelopes), the topbar Create menu, N and
  * Cmd-K (decision shell:new-envelope). `compact` = 64px icon rail (760–1023px) with tooltips.
  */
-export function AppNav({ groups, compact }: { groups: AppNavGroup[]; compact: boolean }) {
+export function AppNav({ groups, compact, account }: { groups: AppNavGroup[]; compact: boolean; account?: ReactNode }) {
   const footer = groups.find((g) => g.id === 'footer')
   return (
     <nav className={cx('qs-appnav', compact && 'is-compact')} aria-label="Main">
       <div className="qs-appnav__head">
+        <Link to={ROUTES.dashboard} className="qs-appnav__logo" aria-label="Quillsign, envelopes">
+          <Logo wordmark={!compact} tone="navy" />
+        </Link>
         <WorkspaceSwitcher compact={compact} />
+        <LinkButton
+          to={ROUTES.newEnvelope}
+          variant="primary"
+          block
+          className="qs-appnav__new"
+          leadingIcon={<Plus aria-hidden />}
+          aria-label={compact ? 'New envelope' : undefined}
+        >
+          {compact ? null : 'New envelope'}
+        </LinkButton>
       </div>
       <div className="qs-appnav__scroll">
         {groups
@@ -27,6 +43,7 @@ export function AppNav({ groups, compact }: { groups: AppNavGroup[]; compact: bo
       <div className="qs-appnav__foot">
         {footer && <NavGroup group={footer} compact={compact} />}
         {!compact && <UsageCard />}
+        {account && <div className="qs-appnav__account">{account}</div>}
       </div>
     </nav>
   )

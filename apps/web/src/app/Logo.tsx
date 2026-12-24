@@ -3,36 +3,37 @@ import { cx } from '../ui'
 export interface LogoProps {
   /** Show "Quillsign" next to the mark. */
   wordmark?: boolean
-  /** sm 20/15 (dense bars) · md 24/17 (app topbar, default) · lg 28/19 (marketing, auth). */
+  /** sm 20/15 (dense bars) · md 26/20 (app, default) · lg 28/22 (marketing nav, auth). */
   size?: 'sm' | 'md' | 'lg'
-  /** accent = Quill blue mark; navy = monochrome contexts. */
+  /** Kept for API compatibility; design v3 D is monochrome, both tones render the ink mark. */
   tone?: 'accent' | 'navy'
+  /** inverse = white mark with ink nib (dark footer). */
+  inverse?: boolean
   className?: string
 }
 
-const MARK_PX = { sm: 20, md: 24, lg: 28 } as const
+const MARK_PX = { sm: 20, md: 26, lg: 28 } as const
 
 /**
- * Quillsign mark + wordmark (DESIGN.md §2): signature-stroke glyph in a radius-7 rounded square, wordmark
- * Inter 600 with −0.02em tracking in --qs-text, 8px after the mark. Sized by `size`; the SVG is self-sizing
- * and self-coloured, shell.css (.qs-logo) adds the wordmark type. The `brand` class is kept for existing selectors.
+ * Quillsign mark + wordmark (design v3 D): ink rounded square (radius 7/26) with a white pen nib, wordmark
+ * Geist 600 with −0.04em tracking. The SVG is self-sized and self-coloured; shell.css (.qs-logo) adds the
+ * wordmark type. The `brand` class is kept for existing selectors.
  */
-export function Logo({ wordmark = true, size = 'md', tone = 'accent', className }: LogoProps) {
+export function Logo({ wordmark = true, size = 'md', tone = 'accent', inverse = false, className }: LogoProps) {
   const px = MARK_PX[size]
-  // Self-contained: explicit size and colours on the SVG so the mark renders correctly wherever it is used,
-  // even before/without shell.css (which only adds the wordmark type and the navy variant).
+  const bg = inverse ? '#ffffff' : 'var(--qs-ink)'
+  const fg = inverse ? '#09090b' : 'var(--qs-surface)'
   return (
     <span className={cx('brand qs-logo', `qs-logo--${size}`, tone === 'navy' && 'qs-logo--navy', className)}>
-      <svg className="qs-logo__mark" viewBox="0 0 32 32" width={px} height={px} aria-hidden focusable="false">
-        <rect width="32" height="32" rx="7" fill={tone === 'navy' ? 'var(--qs-text)' : 'var(--qs-accent)'} />
-        <path
-          d="M7 21c3-1 4-9 7-9s0 9 3 9 3-5 5-5 1 4 3 4"
-          fill="none"
-          stroke={tone === 'navy' ? 'var(--qs-surface)' : 'var(--qs-text-on-accent)'}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+      <svg className="qs-logo__mark" viewBox="0 0 26 26" width={px} height={px} aria-hidden focusable="false">
+        <rect width="26" height="26" rx="7" fill={bg} />
+        {/* pen nib (lucide pen-tool geometry, scaled into a 16px box centred at 13,13) */}
+        <g transform="translate(5 5) scale(0.6667)" fill="none" stroke={fg} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z" />
+          <path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18" />
+          <path d="m2.3 2.3 7.286 7.286" />
+          <circle cx="11" cy="11" r="2" />
+        </g>
       </svg>
       {wordmark && <span className="qs-logo__word">Quillsign</span>}
     </span>

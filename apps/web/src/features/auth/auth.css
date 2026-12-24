@@ -3,8 +3,7 @@
    Owner: v2-auth. Tokens only; kit components are never restyled here. */
 
 .qs-auth {
-  --_grid-line: color-mix(in srgb, var(--qs-border) 60%, transparent);
-  --_wash: color-mix(in srgb, var(--qs-accent) 9%, transparent);
+  --_rail: var(--qs-rail, var(--qs-border));
   position: relative;
   isolation: isolate;
   min-height: 100vh;
@@ -12,63 +11,117 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: clamp(40px, 10vh, 112px) var(--qs-space-4) 0;
-  background: var(--qs-bg);
+  padding: clamp(40px, 9vh, 96px) var(--qs-space-4) 0;
+  background: var(--qs-canvas, var(--qs-bg));
   color: var(--qs-text);
+  font-family: var(--qs-font-sans);
 }
 
-/* Quiet background, used once: hairline grid fading out from the top + a soft wash of our blue. */
-.qs-auth::before,
-.qs-auth::after {
+/* Ruled rails: two vertical hairlines framing the content column, plus a horizontal rule under the logo. */
+.qs-auth::before {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
-  height: min(720px, 90vh);
+  inset: 0;
+  left: 50%;
+  width: min(1040px, calc(100% - 32px));
+  transform: translateX(-50%);
+  border-left: 1px solid var(--_rail);
+  border-right: 1px solid var(--_rail);
   pointer-events: none;
   z-index: -1;
 }
-.qs-auth::before {
-  background-image:
-    linear-gradient(to right, var(--_grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--_grid-line) 1px, transparent 1px);
-  background-size: 48px 48px;
-  background-position: center top;
-  mask-image: radial-gradient(ellipse 60% 70% at 50% 0%, black 20%, transparent 72%);
+
+.qs-auth__shell {
+  display: grid;
+  grid-template-columns: minmax(0, var(--qs-form-max, 400px));
+  justify-content: center;
+  align-items: start;
+  gap: 64px;
+  width: 100%;
 }
-.qs-auth::after {
-  background: radial-gradient(ellipse 50% 60% at 50% 0%, var(--_wash), transparent 70%);
+@media (min-width: 1024px) {
+  .qs-auth__shell { grid-template-columns: minmax(0, var(--qs-form-max, 400px)) 320px; }
 }
 
-.qs-auth__column { width: 100%; max-width: var(--qs-form-max); display: flex; flex-direction: column; }
+.qs-auth__column { width: 100%; display: flex; flex-direction: column; }
 
-/* Logo: 28px mark + 19px wordmark (DESIGN.md §2, marketing size). */
 .qs-auth__logo {
   align-self: center;
   margin-bottom: var(--qs-space-8);
-  color: var(--qs-text);
+  color: var(--qs-ink, var(--qs-text));
   text-decoration: none;
   border-radius: var(--qs-radius-sm);
 }
 .qs-auth__logo:focus-visible { outline: var(--qs-focus-outline); outline-offset: 6px; }
 .qs-auth__logo .brand {
-  gap: 10px;
-  font-family: var(--qs-font-sans);
-  font-weight: var(--qs-weight-semibold);
-  font-size: 19px;
-  letter-spacing: -0.02em;
+  gap: 8px;
+  font-family: var(--qs-font-display);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.04em;
 }
-.qs-auth__logo .brand svg { width: 28px; height: 28px; }
+.qs-auth__logo .brand svg { width: 26px; height: 26px; }
 
-/* The card: white, 8px radius, hairline ring + soft layered shadow (§1.4 principle 4). */
+/* The card: white, 12px radius, hairline border, a whisper of shadow. */
 .qs-auth__card {
   overflow: hidden;
-  border-radius: var(--qs-radius-lg);
+  border: 1px solid var(--_rail);
+  border-radius: 12px;
   background: var(--qs-surface);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--qs-text) 8%, transparent),
-    var(--qs-shadow-sm),
-    0 12px 32px -12px color-mix(in srgb, var(--qs-text) 14%, transparent);
+  box-shadow: 0 1px 2px rgb(9 9 11 / 0.04), 0 8px 24px -12px rgb(9 9 11 / 0.08);
 }
+
+/* Inputs and buttons inside auth: Inter, 8px radius, ink primary (local override of the kit). */
+.qs-auth .qs-input,
+.qs-auth input.qs-input,
+.qs-auth .qs-input-wrap,
+.qs-auth .qs-field input:not([type='checkbox']):not([type='radio']) {
+  border-radius: 8px;
+  font-family: var(--qs-font-sans);
+}
+.qs-auth .qs-btn { border-radius: 8px; font-weight: 500; }
+.qs-auth .qs-btn--primary {
+  background: var(--qs-ink, #09090b);
+  border-color: var(--qs-ink, #09090b);
+  color: var(--qs-surface, #fff);
+}
+.qs-auth .qs-btn--primary:hover:not(:disabled) { background: var(--qs-ink-hover, #27272a); border-color: var(--qs-ink-hover, #27272a); }
+
+/* Trust facts side panel (desktop only). */
+.qs-auth__trust { display: none; }
+@media (min-width: 1024px) {
+  .qs-auth__trust {
+    display: flex;
+    flex-direction: column;
+    gap: var(--qs-space-6);
+    margin-top: 72px;
+    padding: var(--qs-space-6) 0 0;
+    border-top: 1px solid var(--_rail);
+  }
+}
+.qs-auth__trust-title {
+  margin: 0;
+  font-family: var(--qs-font-display);
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--qs-ink, var(--qs-text));
+}
+.qs-auth__trust-title span { color: var(--qs-text-muted); }
+.qs-auth__trust ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.qs-auth__trust li {
+  display: flex;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--_rail);
+}
+.qs-auth__trust li:last-child { border-bottom: 0; }
+.qs-auth__trust li svg { flex: none; color: var(--qs-ink, var(--qs-text)); }
+.qs-auth__trust li div { display: flex; flex-direction: column; gap: 2px; }
+.qs-auth__trust strong { font-size: 14px; font-weight: 500; color: var(--qs-ink, var(--qs-text)); }
+.qs-auth__trust li span { font-size: 13px; line-height: 1.5; color: var(--qs-text-muted); }
+
 .qs-auth__body { padding: var(--qs-space-8); }
 .qs-auth__icon {
   display: grid;
@@ -88,8 +141,12 @@
 
 .qs-auth__title {
   margin: 0;
-  font: var(--qs-weight-display) var(--qs-text-display-s) / var(--qs-leading-display-s) var(--qs-font-display);
-  letter-spacing: var(--qs-tracking-display-s);
+  font-family: var(--qs-font-display);
+  font-weight: 500;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  color: var(--qs-ink, var(--qs-text));
   text-wrap: pretty;
 }
 .qs-auth__lede {
@@ -109,8 +166,8 @@
 .qs-auth__footer {
   margin: 0;
   padding: var(--qs-space-4) var(--qs-space-8);
-  border-top: 1px solid var(--qs-divider);
-  background: var(--qs-surface-subtle);
+  border-top: 1px solid var(--_rail);
+  background: var(--qs-canvas, var(--qs-surface-subtle));
   font-size: var(--qs-text-ui);
   color: var(--qs-text-muted);
   text-align: center;
@@ -209,8 +266,8 @@
   height: 48px;
   margin-bottom: var(--qs-space-5);
   border-radius: 10px;
-  background: var(--qs-inverse-bg);
-  color: var(--qs-inverse-text);
+  background: var(--qs-ink, var(--qs-inverse-bg));
+  color: var(--qs-surface, var(--qs-inverse-text));
   font-weight: var(--qs-weight-semibold);
   font-size: 17px;
   letter-spacing: -0.01em;
@@ -243,6 +300,7 @@
 
 @media (max-width: 479.98px) {
   .qs-auth { padding-top: var(--qs-space-10); }
+  .qs-auth::before { width: calc(100% - 16px); }
   .qs-auth__logo { margin-bottom: var(--qs-space-6); }
   .qs-auth__body { padding: var(--qs-space-6) var(--qs-space-5); }
   .qs-auth__footer { padding: var(--qs-space-4) var(--qs-space-5); }

@@ -35,6 +35,7 @@ export function ActivityChart({ series, interval, label }: { series: AnalyticsBu
   const [active, setActive] = useState<number | null>(null)
   const [announce, setAnnounce] = useState('')
   const hintId = useId()
+  const fillId = `${useId().replace(/:/g, '')}-fill`
 
   useEffect(() => {
     const el = wrapRef.current
@@ -107,6 +108,12 @@ export function ActivityChart({ series, interval, label }: { series: AnalyticsBu
       </span>
       {width > 0 && (
         <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} aria-hidden="true" className="qs-an-chart__svg">
+          <defs>
+            <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" className="qs-an-chart__fill-top" />
+              <stop offset="100%" className="qs-an-chart__fill-bottom" />
+            </linearGradient>
+          </defs>
           {ticks.map((t) => (
             <g key={t}>
               <line x1={left} x2={left + plotW} y1={yOf(t)} y2={yOf(t)} className={cx('qs-an-chart__grid', t === 0 && 'is-base')} />
@@ -126,6 +133,13 @@ export function ActivityChart({ series, interval, label }: { series: AnalyticsBu
               {formatTick(series[i]!.start)}
             </text>
           ))}
+          {n > 1 && (
+            <path
+              d={`${series.map((b, i) => `${i ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(b.sent).toFixed(1)}`).join('')}L${xOf(n - 1).toFixed(1)},${yOf(0).toFixed(1)}L${xOf(0).toFixed(1)},${yOf(0).toFixed(1)}Z`}
+              fill={`url(#${fillId})`}
+              className="qs-an-chart__area"
+            />
+          )}
           {active !== null && <line x1={xOf(active)} x2={xOf(active)} y1={PAD_TOP} y2={PAD_TOP + plotH} className="qs-an-chart__cross" />}
           {LINES.map((s) => (
             <g key={s.key} className={`qs-an-chart__series is-${s.tone}`}>

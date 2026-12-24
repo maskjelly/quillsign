@@ -608,6 +608,193 @@
 .qsc-message { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; padding-top: 24px; border-top: 1px solid var(--qs-border); }
 .qsc-recipients > .qsc-add-row { margin: 0; padding: 0; border: 0; background: none; }
 
+/* ==== Design v3 "D" layer (design/v3/d-reference: quicksign.html + dashboard.html) ====
+   Monochrome chrome, hairlines, Geist 500 headings, Inter UI, ink primary, cobalt selection.
+   Kept as one layer above the responsive rules so the structure rules above stay readable. */
+.qsc-composer { background: var(--qs-canvas); }
+/* lucide icons at 1.5 stroke everywhere in the builder (incl. shared FieldKindIcon). */
+.qsc-composer svg.lucide { stroke-width: 1.5; }
+
+/* top bar = quicksign .qs-top */
+.qsc-bar { background: var(--qs-canvas); padding: 0 16px 0 12px; min-height: 56px; }
+.qsc-bar-rule { height: 22px; }
+.qsc-bar-kicker {
+  font-family: var(--qs-font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0;
+  color: var(--qs-text-muted);
+}
+.qsc-title-input,
+.qsc-title-static {
+  font: 500 15px / 22px var(--qs-font-display);
+  letter-spacing: -0.01em;
+  color: var(--qs-ink);
+}
+.qsc-title-input:hover { border-color: var(--qs-border); background: var(--qs-surface); }
+.qsc-save { font-size: 12px; }
+
+/* footer: quiet canvas strip, hairline */
+.qsc-foot { background: var(--qs-canvas); min-height: 60px; }
+.qsc-foot-hint { font-size: 13px; }
+
+/* step headings (dashboard .page-h): Geist 500, tight, two-tone description */
+.qsc-step-head h1,
+.qsc-handoff h1 {
+  font-family: var(--qs-font-display);
+  font-weight: 500;
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.04em;
+  color: var(--qs-ink);
+}
+.qsc-step-head p,
+.qsc-handoff p { font-family: var(--qs-font-display); font-size: 15px; line-height: 22px; color: var(--qs-text-muted); }
+.qsc-step-head .qsc-eyebrow {
+  font-family: var(--qs-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  text-transform: uppercase;
+  color: var(--qs-text-muted);
+}
+
+/* cards / sections: hairline, 12px, no shadow */
+.qsc-section.qs-card,
+.qsc-composer .qsc-section { box-shadow: none; border-color: var(--qs-border); border-radius: 12px; }
+.qsc-section .qs-card__head h2,
+.qsc-section .qs-card__title,
+.qsc-summary-head h2 {
+  font-family: var(--qs-font-display);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--qs-ink);
+}
+
+/* overlines: mono 11px uppercase (quicksign .tools h6) */
+.qsc-summary-label,
+.qsc-pane-label {
+  font-family: var(--qs-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 14px;
+  color: var(--qs-text-muted);
+}
+
+/* summary rail */
+.qsc-summary-panel { box-shadow: none; border-radius: 12px; }
+.qsc-summary-head h2 { font-size: 16px; line-height: 22px; }
+.qsc-ready { color: var(--qs-ink); }
+.qsc-readiness li.is-done svg { color: var(--qs-ink); }
+.qsc-howto-num { font-family: var(--qs-font-display); font-weight: 500; border-color: var(--qs-border); }
+.qsc-howto li:first-child .qsc-howto-num { background: var(--qs-ink); border-color: var(--qs-ink); color: #fff; }
+
+/* shared bits: monochrome wells and badges */
+.qsc-icon-well { background: var(--qs-surface); border: 1px solid var(--qs-border); color: var(--qs-ink); border-radius: 8px; }
+.qsc-badge { border-radius: 999px; background: var(--qs-surface); padding: 0 8px; }
+.qsc-badge.is-accent { background: var(--qs-accent-softer); border-color: var(--qs-accent-border); color: var(--qs-accent); }
+.qsc-option-icon { background: var(--qs-surface); border: 1px solid var(--qs-border); color: var(--qs-text-secondary, var(--qs-text-muted)); border-radius: 8px; }
+.qsc-section-advanced .qsc-disclosure-toggle { border-radius: 12px; }
+
+/* documents */
+.qsc-file { box-shadow: none; border-radius: 12px; }
+.qsc-file-icon { color: var(--qs-text-muted); }
+.qsc-indeterminate::after { background: var(--qs-ink); }
+.qsc-handoff-file { color: var(--qs-text-muted); background: var(--qs-surface); border-radius: 8px; }
+
+/* recipients: order numbers read like dashboard step numerals */
+.qsc-person-title strong { font-weight: 500; }
+.qsc-add-row { background: var(--qs-canvas); }
+.qsc-people-empty-icon { background: var(--qs-surface); border-radius: 8px; }
+.qsc-recipient-row { box-shadow: none; border-radius: 12px; }
+
+/* fields: left panel = quicksign .tools */
+.qsc-fields-left { width: 300px; background: var(--qs-canvas); gap: 22px; padding: 20px 16px; }
+.qsc-pane-section { gap: 10px; }
+.qsc-pane-hint { font-size: 12.5px; line-height: 18px; }
+.qsc-signer-pick { gap: 2px; }
+.qsc-signer-option {
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--qs-text-secondary, var(--qs-text));
+  font: 400 14px / 1.3 var(--qs-font-sans);
+}
+.qsc-signer-option:hover { background: var(--qs-surface-hover); }
+.qsc-signer-option.on {
+  background: var(--qs-surface);
+  border-color: var(--qs-border);
+  color: var(--qs-ink);
+  font-weight: 500;
+  /* recipient colour kept as a slim 2px tab, not a full coloured outline */
+  box-shadow: inset 2px 0 0 var(--qs-r-fg), var(--qs-shadow-sm);
+}
+/* palette = quicksign tool rows (icon · label), one column */
+.qsc-palette { grid-template-columns: 1fr; gap: 2px; }
+.qsc-tool {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+  height: 40px;
+  padding: 0 10px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--qs-text-secondary, var(--qs-text));
+  font: 400 14px / 1 var(--qs-font-sans);
+}
+.qsc-tool svg { width: 16px; height: 16px; flex: none; color: var(--qs-text-muted); }
+.qsc-tool.on svg { color: var(--qs-r-fg, var(--qs-accent)); }
+.qsc-tool:hover { background: var(--qs-surface-hover); border-color: transparent; box-shadow: none; }
+.qsc-tool.on {
+  background: var(--qs-surface);
+  border-color: var(--qs-accent);
+  color: var(--qs-ink);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--qs-accent), var(--qs-shadow-sm);
+}
+
+/* canvas = quicksign .stage: grey fill with the ruled grid */
+.qsc-viewer {
+  background-color: var(--qs-surface-hover);
+  background-image:
+    linear-gradient(var(--qs-rail) 1px, transparent 1px),
+    linear-gradient(90deg, var(--qs-rail) 1px, transparent 1px);
+  background-size: 40px 40px;
+  background-position: -1px -1px;
+  background-attachment: local;
+}
+.qsc-viewer .page {
+  box-shadow: 0 0 0 1px rgba(9, 9, 11, 0.06), 0 3px 7px rgba(0, 0, 0, 0.08), 0 13px 13px rgba(0, 0, 0, 0.06);
+}
+.qsc-doc-name { font: 500 13px / 1.3 var(--qs-font-display); letter-spacing: -0.01em; color: var(--qs-ink); }
+/* floating zoom pill = quicksign .zoombar */
+.qsc-zoom {
+  --qsc-zoom-h: 42px;
+  border-radius: 12px;
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.08), 0 25px 50px rgba(0, 0, 0, 0.06);
+  font-size: 13px;
+  color: var(--qs-ink);
+}
+.qsc-zoom > span:not(.qsc-zoom-rule) { min-width: 54px; font-weight: 500; }
+.qsc-zoom-rule { height: 18px; }
+.qsc-zoom-fit { border-radius: 6px; font-size: 13px; }
+/* selected field box: cobalt, not the recipient colour */
+.qsc-bfield:focus-visible { outline: 1.5px solid var(--qs-accent); outline-offset: 2px; }
+
+/* inspector */
+.qsc-inspector { background: var(--qs-canvas); }
+.qsc-insp-type strong { font-family: var(--qs-font-display); font-weight: 500; letter-spacing: -0.01em; }
+.qsc-insp-actions { border-top-color: var(--qs-border); }
+.qsc-checklist-name strong { font-weight: 500; }
+
+/* review */
+.qsc-review-preview { box-shadow: none; border-radius: 12px; }
+.qsc-email-subject { font-family: var(--qs-font-display); font-weight: 500; letter-spacing: -0.01em; }
+.qsc-email-message { border-left-color: var(--qs-ink); background: var(--qs-canvas); }
+.qsc-order-num { font-family: var(--qs-font-display); font-weight: 500; }
+
 /* ---- responsive ---- */
 .qsc-bar:has(.qsc-bar-actions:empty) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 
@@ -671,7 +858,7 @@
   .qsc-signer-option { width: auto; flex: none; }
   .qsc-kbd-hint, .qsc-pane-hint { display: none; }
   .qsc-palette { display: flex; overflow-x: auto; padding-bottom: 4px; }
-  .qsc-tool { flex: none; width: 84px; height: 56px; }
+  .qsc-tool { flex: none; width: auto; height: 36px; white-space: nowrap; border-color: var(--qs-border); background: var(--qs-surface); }
   .qsc-viewer { min-height: 60vh; padding: 12px 8px 16px; overflow: visible; }
   .qsc-small-notice { display: block; }
   .qsc-inspector { width: auto; border-left: none; border-top: 1px solid var(--qs-border); }

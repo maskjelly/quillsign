@@ -230,3 +230,17 @@
   .qsd-person-status { align-items: center; flex-direction: row; flex-wrap: wrap; gap: var(--qs-space-2); }
   .qsd-form-row { grid-template-columns: 1fr; }
 }
+
+/* ---------- Design v3 D (design/v3/d-reference/dashboard.html system). Local overrides of kit styles. ---------- */
+.qsd-page { padding-left: 28px; padding-right: 28px; padding-top: 28px; gap: 20px; }
+.qsd-title-row h1 { font-family: var(--qs-font-display); font-weight: 500; font-size: 30px; line-height: 1.15; letter-spacing: -0.03em; }
+.qsd-title-meta { font-size: 13.5px; }
+.qsd-actions .qs-btn--primary { background: var(--qs-ink); border-color: var(--qs-ink); color: #fff; }
+.qsd-page .qs-card { border: 1px solid var(--qs-border); border-radius: 12px; box-shadow: none; background: var(--qs-surface); }
+.qsd-page .qs-card__title { font-family: var(--qs-font-display); font-weight: 500; font-size: 16px; letter-spacing: -0.02em; }
+.qsd-page .qs-card__desc { font-size: 13px; }
+.qsd-header .qs-badge svg { display: none; }
+.qsd-doc { border-top-color: var(--qs-bg-sunken); }
+.qsd-grid { gap: 20px; }
+.qsd-main, .qsd-side { gap: 20px; }
+@media (max-width: 759.98px) { .qsd-page { padding-left: 16px; padding-right: 16px; } }

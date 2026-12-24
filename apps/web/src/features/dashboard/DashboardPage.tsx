@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { EnvelopeSummary, ListEnvelopesQuery } from '@quillsign/core'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, RotateCw } from 'lucide-react'
+import { FileCheck2, FilePenLine, FileText, FileX, Plus, RotateCw, Upload } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { editEnvelopePath, envelopePath, ROUTES } from '../../app/routes'
 import { deleteEnvelope, isApiClientError, listEnvelopes, voidEnvelope } from '../../lib/api'
 import { useEntitlements } from '../../lib/session'
 import {
-  AvatarGroup, Button, plural, ConfirmDialog, CopyableId, FilterChip, formatDate, formatDateTime, formatRelative, LinkButton, Notice, Pagination,
-  ProgressMeter, SearchField, signerProgress, StatusBadge, Table, Tabs, Tooltip, useHotkey, useToast, type Column,
+  AvatarGroup, Button, plural, ConfirmDialog, FilterChip, formatDate, formatDateTime, formatRelative, LinkButton, Notice, Pagination,
+  SearchField, signerProgress, StatusBadge, Table, Tabs, Tooltip, useHotkey, useToast, type Column,
 } from '../../ui'
 import { EmptyEnvelopes } from './EmptyEnvelopes'
 import { EnvelopeRowMenu, type RowAction } from './EnvelopeRowMenu'
@@ -16,7 +16,6 @@ import {
   DATE_RANGES, FILTERS, isDateRange, isFilter, isSender, PAGE_SIZE, rangeStart, SENDERS, viewOf,
   type ChipFilters, type FilterValue,
 } from './filters'
-import { OverviewTiles } from './OverviewTiles'
 import { envelopeListKey, envelopesKey, useEnvelopeCount } from './queries'
 import { SignNowNotice } from './SignNowNotice'
 import { useSignNow } from './signNow'
@@ -30,6 +29,13 @@ export default function DashboardPage() {
   const { toast } = useToast()
   const action = useEnvelopeCount('action_required')
   const waiting = useEnvelopeCount('waiting')
+  const completed = useEnvelopeCount('completed')
+  const drafts = useEnvelopeCount('drafts')
+  const closed = useEnvelopeCount('closed')
+  const all = useEnvelopeCount('all')
+  const counts: Record<FilterValue, string | undefined> = {
+    action: action.label, waiting: waiting.label, completed: completed.label, drafts: drafts.label, closed: closed.label, all: all.label,
+  }
   const { signNow, signingId, problem, dismiss } = useSignNow()
 
   const statusParam = params.get('status')
@@ -103,27 +109,61 @@ export default function DashboardPage() {
   const columns: Column<EnvelopeSummary>[] = [
     {
       key: 'title',
-      header: 'Envelope',
+      header: 'Document',
       mobile: 'primary',
       className: 'qs-envs__c-title',
-      cell: (e) => (
-        <div className="qs-envs__title-cell">
-          <Link to={e.status === 'draft' ? editEnvelopePath(e.id) : envelopePath(e.id)} className="qs-envs__title" title={e.title || undefined}>
-            {e.title || 'Untitled envelope'}
-          </Link>
-          <span className="qs-envs__to">{recipientLine(e)}</span>
-        </div>
-      ),
+      cell: (e) => {
+        const Icon = DOC_ICON[e.status] ?? FileText
+        return (
+          <div className="qs-envs__doc">
+            <span className="qs-envs__fi" aria-hidden>
+              <Icon size={16} strokeWidth={1.5} />
+            </span>
+            <div className="qs-envs__title-cell">
+              <Link to={e.status === 'draft' ? editEnvelopePath(e.id) : envelopePath(e.id)} className="qs-envs__title" title={e.title || undefined}>
+                {e.title || 'Untitled envelope'}
+              </Link>
+              <span className="qs-envs__to">{recipientLine(e)}</span>
+            </div>
+          </div>
+        )
+      },
+    },
+    {
+      key: 'recipients',
+      header: 'Recipients',
+      width: '220px',
+      mobile: 'meta',
+      className: 'qs-envs__c-recipients',
+      cell: (e) => {
+        const p = signerProgress(e.recipients)
+        if (e.recipients.length === 0) return <span className="qs-envs__none">No recipients yet</span>
+        return (
+          <div className="qs-envs__recipients">
+            <AvatarGroup people={[...e.recipients].sort((a, b) => a.routingOrder - b.routingOrder)} max={3} />
+            {p.total > 0 && e.status !== 'draft' && (
+              <span className="qs-envs__prog" role="img" aria-label={`${p.done}/${p.total} signed`}>
+                <span className="qs-envs__line">
+                  <i style={{ width: `${Math.round((p.done / p.total) * 100)}%` }} />
+                </span>
+                <span aria-hidden>
+                  {p.done} of {p.total}
+                </span>
+              </span>
+            )}
+          </div>
+        )
+      },
     },
     {
       key: 'status',
       header: 'Status',
-      width: '292px',
+      width: '256px',
       mobile: 'secondary',
       className: 'qs-envs__c-status',
       cell: (e) => (
         <div className="qs-envs__status">
-          <StatusBadge status={e.status} actionRequired={e.actionRequired} />
+          <StatusBadge status={e.status} actionRequired={e.actionRequired} size="sm" className="qs-envs__st" />
           {e.status === 'sent' && e.actionRequired && (
             <Button size="sm" variant="secondary" loading={signingId === e.id} onClick={() => void signNow(e.id)}>
               Sign now
@@ -133,35 +173,9 @@ export default function DashboardPage() {
       ),
     },
     {
-      key: 'recipients',
-      header: 'Recipients',
-      width: '172px',
-      mobile: 'meta',
-      className: 'qs-envs__c-recipients',
-      cell: (e) => {
-        const p = signerProgress(e.recipients)
-        if (e.recipients.length === 0) return <span className="qs-envs__none">None yet</span>
-        return (
-          <div className="qs-envs__recipients">
-            <AvatarGroup people={[...e.recipients].sort((a, b) => a.routingOrder - b.routingOrder)} max={3} />
-            {p.total > 0 && e.status !== 'draft' && <ProgressMeter done={p.done} total={p.total} label={`${p.done}/${p.total} signed`} />}
-          </div>
-        )
-      },
-    },
-    {
-      key: 'id',
-      header: 'ID',
-      width: '164px',
-      mobile: 'hidden',
-      className: 'qs-envs__c-id',
-      cell: (e) => <CopyableId value={e.id} label="envelope ID" head={8} tail={4} size="sm" className="qs-envs__id" />,
-    },
-    {
       key: 'updated',
-      header: 'Updated',
-      width: '92px',
-      align: 'end',
+      header: 'Last activity',
+      width: '128px',
       mobile: 'meta',
       className: 'qs-envs__c-updated',
       cell: (e) => (
@@ -171,6 +185,14 @@ export default function DashboardPage() {
           </time>
         </Tooltip>
       ),
+    },
+    {
+      key: 'sender',
+      header: 'Sender',
+      width: '150px',
+      mobile: 'hidden',
+      className: 'qs-envs__c-sender',
+      cell: (e) => <span className="qs-envs__sender">{e.sender?.name || e.sender?.email || '—'}</span>,
     },
     {
       key: 'menu',
@@ -200,25 +222,28 @@ export default function DashboardPage() {
       <header className="qs-page__head qs-envs__head">
         <div>
           <h1 className="qs-page__title">Envelopes</h1>
-          <p className="qs-page__lede">Send PDFs for signature and track every step.</p>
+          <p className="qs-page__lede">Everything you have sent for signature, and where it stands.</p>
         </div>
         {!firstRun && (
-          <LinkButton to={ROUTES.newEnvelope} variant="primary" leadingIcon={<Plus aria-hidden />} className="qs-envs__new" title="New envelope (N)">
-            New envelope
-          </LinkButton>
+          <div className="qs-envs__acts">
+            <LinkButton to={ROUTES.newEnvelope} leadingIcon={<Upload aria-hidden />} className="qs-envs__upload">
+              Upload PDF
+            </LinkButton>
+            <LinkButton to={ROUTES.newEnvelope} variant="primary" leadingIcon={<Plus aria-hidden />} className="qs-envs__new" title="New envelope (N)">
+              New envelope
+            </LinkButton>
+          </div>
         )}
       </header>
 
       <QuotaNotice />
       {problem && <SignNowNotice problem={problem} onDismiss={dismiss} onRetry={() => void signNow(problem.envelopeId)} className="qs-envs__notice" />}
 
-      {!firstRun && <OverviewTiles onSelect={setFilter} />}
-
       {!firstRun && (
         <div className="qs-envs__controls">
           <div className="qs-envs__tabs">
             <Tabs
-              variant="pills"
+              variant="underline"
               label="Filter envelopes by status"
               controls="envelope-list"
               value={filter ?? 'all'}
@@ -226,7 +251,7 @@ export default function DashboardPage() {
               items={FILTERS.map((f) => ({
                 value: f.value,
                 label: f.label,
-                count: f.value === 'action' ? action.label : f.value === 'waiting' ? waiting.label : undefined,
+                count: counts[f.value],
               }))}
             />
           </div>
@@ -260,11 +285,6 @@ export default function DashboardPage() {
                 </Button>
               )}
             </div>
-            {resultLabel && (
-              <span className="qs-envs__count" aria-live="polite">
-                {resultLabel}
-              </span>
-            )}
           </div>
         </div>
       )}
@@ -306,8 +326,8 @@ export default function DashboardPage() {
             className={list.isPlaceholderData ? 'qs-envs__table is-stale' : 'qs-envs__table'}
           />
         )}
-        {items.length > 0 && (page > 0 || hasNext) && (
-          <div className="qs-envs__footer">
+        {items.length > 0 && (
+          <div className="qs-envs__footer" aria-live="polite">
             <Pagination
               hasPrevious={page > 0}
               hasNext={hasNext}
@@ -338,6 +358,14 @@ export default function DashboardPage() {
       />
     </div>
   )
+}
+
+const DOC_ICON: Partial<Record<EnvelopeSummary['status'], typeof FileText>> = {
+  completed: FileCheck2,
+  draft: FilePenLine,
+  declined: FileX,
+  voided: FileX,
+  expired: FileX,
 }
 
 function recipientLine(e: EnvelopeSummary): string {

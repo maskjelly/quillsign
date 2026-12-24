@@ -50,3 +50,11 @@ export function planCta(id: CloudPlanId): PlanCta {
   if (id !== 'enterprise') return CTAS[id]
   return SALES_URL ? { label: 'Talk to sales', href: SALES_URL } : { label: 'Get started', to: '/signup?plan=enterprise' }
 }
+
+/** The coloured bar on top of each tier and comparison column (D system: one field colour per plan). */
+export const PLAN_BAR: Record<CloudPlanId, string> = {
+  free: 'var(--qs-field-blue, #2c41b3)',
+  pro: 'var(--qs-field-magenta, #b0067e)',
+  team: 'var(--qs-field-green, #224f2e)',
+  enterprise: 'var(--qs-field-orange, #c24722)',
+}

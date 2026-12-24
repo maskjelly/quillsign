@@ -1,4 +1,8 @@
 /*
+ * v3 "D" re-value (design/v3/d-reference/styles.css): zinc greys, near-black ink, cobalt accent,
+ * Geist 500 display + Inter body + Geist Mono, 8/12/16 radii, hairlines over shadows. Every v2 name
+ * below is kept; new D tokens are in the "D CONTRACT" block at the end of :root.
+ *
  * Quillsign design tokens — v2 ("premium, modern, clean, corporate")
  * Source of truth: docs/DESIGN.md (v2, section 3). Owner: design (designer-v2).
  *
@@ -42,55 +46,55 @@
 
   /* Gray: cool, faintly blue-tinted neutrals (surfaces, lines, text) — NEW names */
   --qs-gray-0: #ffffff;
-  --qs-gray-25: #fbfcfd;
-  --qs-gray-50: #f7f8fa;    /* app background */
-  --qs-gray-100: #f0f2f5;   /* sunken, hover */
-  --qs-gray-150: #e9ecf1;   /* pressed, skeleton */
-  --qs-gray-200: #dfe3e9;   /* hairline border */
-  --qs-gray-300: #c6ccd6;   /* strong border, input border */
-  --qs-gray-400: #a3abb9;   /* input hover border, disabled icon */
-  --qs-gray-500: #858fa0;   /* control outlines (checkbox, radio, switch): 3.2:1 on white */
-  --qs-gray-600: #677285;   /* subtle text: placeholders, disabled labels (4.9:1 on white) */
-  --qs-gray-700: #4f5a6d;   /* muted text (7:1 on white) */
-  --qs-gray-800: #3d4759;
-  --qs-gray-850: #283142;
-  --qs-gray-900: #1a2232;
-  --qs-gray-950: #0d1526;   /* text: navy near-black (18:1 on white) */
+  --qs-gray-25: #fcfcfc;
+  --qs-gray-50: #fafafa;    /* app background */
+  --qs-gray-100: #f4f4f5;   /* sunken, hover */
+  --qs-gray-150: #ececee;   /* pressed, skeleton */
+  --qs-gray-200: #e4e4e7;   /* hairline border */
+  --qs-gray-300: #d4d4d8;   /* strong border, input border */
+  --qs-gray-400: #a1a1aa;   /* input hover border, disabled icon */
+  --qs-gray-500: #8e8e96;   /* control outlines (checkbox, radio, switch): 3.2:1 on white */
+  --qs-gray-600: #71717a;   /* subtle text: placeholders, disabled labels (4.9:1 on white) */
+  --qs-gray-700: #52525b;   /* muted text (7:1 on white) */
+  --qs-gray-800: #3f3f46;
+  --qs-gray-850: #27272a;
+  --qs-gray-900: #18181b;
+  --qs-gray-950: #09090b;   /* text: navy near-black (18:1 on white) */
 
   /* Blue: the one accent — NEW names */
-  --qs-blue-50: #f3f6ff;
-  --qs-blue-100: #ebf1ff;   /* accent-soft */
-  --qs-blue-150: #dde7ff;
-  --qs-blue-200: #c5d5ff;   /* accent-border */
-  --qs-blue-300: #9fb9fd;
-  --qs-blue-400: #6e93f7;
-  --qs-blue-500: #3f6ff0;
-  --qs-blue-600: #2456e6;   /* ACCENT: white text 5.9:1, as link on white 5.9:1 */
-  --qs-blue-700: #1c45c4;   /* hover (white text 7.8:1) */
-  --qs-blue-800: #18399e;   /* active / pressed */
-  --qs-blue-900: #152f7c;
-  --qs-blue-950: #0e1f52;
+  --qs-blue-50: #f1f3fc;
+  --qs-blue-100: #e5e8f8;   /* accent-soft */
+  --qs-blue-150: #d4d9f3;
+  --qs-blue-200: #bcc4ec;   /* accent-border */
+  --qs-blue-300: #909de0;
+  --qs-blue-400: #6474d0;
+  --qs-blue-500: #4255c1;
+  --qs-blue-600: #2c41b3;   /* ACCENT: white text 5.9:1, as link on white 5.9:1 */
+  --qs-blue-700: #24369a;   /* hover (white text 7.8:1) */
+  --qs-blue-800: #1e2d80;   /* active / pressed */
+  --qs-blue-900: #1a2766;
+  --qs-blue-950: #111940;
 
   /* Green: success / completed / signed */
-  --qs-green-50: #e8f6ef;
-  --qs-green-200: #bfe5d1;
-  --qs-green-500: #179a62;
-  --qs-green-600: #0e7a4d;
-  --qs-green-700: #0b6640;
+  --qs-green-50: #f0fdf4;
+  --qs-green-200: #bbf7d0;
+  --qs-green-500: #16a34a;
+  --qs-green-600: #15803d;
+  --qs-green-700: #166534;
 
   /* Red: danger / declined / errors */
-  --qs-red-50: #fdeceb;
-  --qs-red-200: #f6c6c3;
-  --qs-red-500: #dc3e36;
-  --qs-red-600: #c4302b;
-  --qs-red-700: #a3241f;
+  --qs-red-50: #fef2f2;
+  --qs-red-200: #fecaca;
+  --qs-red-500: #ef4444;
+  --qs-red-600: #dc2626;
+  --qs-red-700: #b91c1c;
 
   /* Amber: warning / expiring / expired / over quota */
-  --qs-amber-50: #fdf4e3;
-  --qs-amber-200: #f5dba8;
-  --qs-amber-500: #d48a10;
-  --qs-amber-600: #a15c07;
-  --qs-amber-700: #8a4b05;
+  --qs-amber-50: #fffbeb;
+  --qs-amber-200: #fde68a;
+  --qs-amber-500: #f59e0b;
+  --qs-amber-600: #b45309;
+  --qs-amber-700: #92400e;
 
   /* ===================================================================
    * 2. SEMANTIC — light theme (default)
@@ -105,33 +109,33 @@
   --qs-surface-raised: var(--qs-gray-0);   /* inputs, menus, popovers (lifted by shadow, not tint) */
   --qs-surface-hover: var(--qs-gray-100);  /* row / item / ghost-button hover */
   --qs-surface-pressed: var(--qs-gray-150);            /* NEW: active state of subtle items */
-  --qs-surface-selected: var(--qs-blue-50);            /* NEW: selected row / tile / nav item */
+  --qs-surface-selected: var(--qs-gray-100);            /* NEW: selected row / tile / nav item */
   --qs-surface-subtle: var(--qs-gray-25);              /* NEW: table header, modal footer, card footer */
   --qs-topbar-bg: rgb(255 255 255 / 86%);  /* used with backdrop-filter: saturate(1.4) blur(12px) */
-  --qs-overlay: rgb(13 21 38 / 44%);       /* modal backdrop (navy scrim) */
-  --qs-busy-overlay: rgb(247 248 250 / 76%);
+  --qs-overlay: rgb(9 9 11 / 40%);       /* modal backdrop (navy scrim) */
+  --qs-busy-overlay: rgb(250 250 250 / 76%);
   --qs-page: #ffffff;                      /* PDF page: always white */
 
   /* Inverse (navy) surfaces: tooltips, dark marketing bands, code/terminal blocks — NEW */
   --qs-inverse-bg: var(--qs-gray-950);
-  --qs-inverse-surface: #172033;
-  --qs-inverse-border: #263045;
+  --qs-inverse-surface: #18181b;
+  --qs-inverse-border: #27272a;
   --qs-inverse-text: #ffffff;
-  --qs-inverse-text-muted: #c6ccd6;        /* 11.3:1 on inverse-bg */
-  --qs-inverse-accent: #9fb9fd;            /* links / highlights on navy */
+  --qs-inverse-text-muted: #a1a1aa;        /* 11.3:1 on inverse-bg */
+  --qs-inverse-accent: #909de0;            /* links / highlights on navy */
 
   /* Lines (1px hairlines everywhere) */
   --qs-border: var(--qs-gray-200);
   --qs-border-strong: var(--qs-gray-300);
-  --qs-border-input: var(--qs-gray-300);   /* NEW: text inputs, selects, textareas at rest */
-  --qs-border-input-hover: var(--qs-gray-400); /* NEW */
+  --qs-border-input: var(--qs-gray-200);   /* NEW: text inputs, selects, textareas at rest */
+  --qs-border-input-hover: var(--qs-gray-300); /* NEW */
   --qs-border-control: var(--qs-gray-500); /* NEW: checkbox / radio / switch-off outline (>= 3:1) */
   --qs-divider: var(--qs-gray-200);
 
   /* Text */
   --qs-text: var(--qs-gray-950);
-  --qs-text-muted: var(--qs-gray-700);
-  --qs-text-subtle: var(--qs-gray-600);    /* placeholders, disabled; never essential info */
+  --qs-text-muted: var(--qs-gray-600);   /* D --grey #71717a (4.8:1): secondary text, two-tone continuations */
+  --qs-text-subtle: var(--qs-gray-500);    /* placeholders, disabled; never essential info */
   --qs-text-on-accent: #ffffff;
   --qs-text-link: var(--qs-blue-600);
   --qs-text-link-hover: var(--qs-blue-700); /* NEW */
@@ -165,8 +169,8 @@
   --qs-info-border: var(--qs-blue-200);
 
   /* Focus: 2px accent outline offset 2px on :focus-visible; inputs use border + soft ring */
-  --qs-focus-ring: 0 0 0 3px rgb(36 86 230 / 20%);
-  --qs-focus-ring-danger: 0 0 0 3px rgb(196 48 43 / 18%);   /* NEW: invalid input focused */
+  --qs-focus-ring: 0 0 0 3px rgb(44 65 179 / 18%);
+  --qs-focus-ring-danger: 0 0 0 3px rgb(220 38 38 / 18%);   /* NEW: invalid input focused */
   --qs-focus-outline: 2px solid var(--qs-blue-600);
   --qs-focus-offset: 2px;
 
@@ -179,7 +183,7 @@
   --qs-skeleton-highlight: var(--qs-gray-50);
 
   /* Selection highlight — NEW */
-  --qs-selection-bg: rgb(36 86 230 / 16%);
+  --qs-selection-bg: rgb(44 65 179 / 16%);
 
   /* Signature ink colours offered in "Adopt signature" (pen colours, not brand; unchanged) */
   --qs-sig-ink-black: #111318;
@@ -190,33 +194,33 @@
    * =================================================================== */
 
   /* Envelope status badges: fg / bg / border. Always icon + label + colour (DESIGN §3.2). */
-  --qs-status-draft-fg: var(--qs-gray-800);
+  --qs-status-draft-fg: var(--qs-gray-700);
   --qs-status-draft-bg: var(--qs-gray-100);
-  --qs-status-draft-border: var(--qs-gray-200);
+  --qs-status-draft-border: var(--qs-gray-100);
 
-  --qs-status-sent-fg: var(--qs-blue-700);        /* "Waiting for others" */
-  --qs-status-sent-bg: var(--qs-blue-100);
-  --qs-status-sent-border: var(--qs-blue-200);
+  --qs-status-sent-fg: #2563eb;                   /* "Waiting for others" */
+  --qs-status-sent-bg: #eff6ff;
+  --qs-status-sent-border: #eff6ff;
 
   --qs-status-action-fg: #ffffff;                 /* "Needs your signature": the only solid badge */
-  --qs-status-action-bg: var(--qs-blue-600);
-  --qs-status-action-border: var(--qs-blue-600);
+  --qs-status-action-bg: var(--qs-gray-950);
+  --qs-status-action-border: var(--qs-gray-950);
 
   --qs-status-completed-fg: var(--qs-green-700);
   --qs-status-completed-bg: var(--qs-green-50);
-  --qs-status-completed-border: var(--qs-green-200);
+  --qs-status-completed-border: var(--qs-green-50);
 
   --qs-status-declined-fg: var(--qs-red-700);
   --qs-status-declined-bg: var(--qs-red-50);
-  --qs-status-declined-border: var(--qs-red-200);
+  --qs-status-declined-border: var(--qs-red-50);
 
   --qs-status-expired-fg: var(--qs-amber-700);
   --qs-status-expired-bg: var(--qs-amber-50);
-  --qs-status-expired-border: var(--qs-amber-200);
+  --qs-status-expired-border: var(--qs-amber-50);
 
   --qs-status-voided-fg: var(--qs-gray-700);
   --qs-status-voided-bg: transparent;
-  --qs-status-voided-border: var(--qs-gray-300);
+  --qs-status-voided-border: var(--qs-gray-200);
 
   /*
    * Recipient colours (8 slots, by stored color_index 0-7 -> slot 1-8; cycles with dashed border).
@@ -244,7 +248,7 @@
    * =================================================================== */
 
   --qs-font-sans: 'Inter', 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --qs-font-display: var(--qs-font-sans);  /* v1 name kept: headings are Inter now, not a serif */
+  --qs-font-display: 'Geist', 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;  /* D: headings Geist 500 */
   --qs-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* NEW: cv05 = lowercase l with tail (tells l / I / 1 apart in names, emails, IDs). */
   --qs-font-features: 'cv05' 1;
@@ -253,21 +257,21 @@
   --qs-weight-medium: 500;
   --qs-weight-semibold: 600;
   --qs-weight-bold: 700;        /* NEW: rare; numbers in stat tiles only */
-  --qs-weight-display: 600;     /* NEW: every display / heading size */
+  --qs-weight-display: 500;     /* NEW: every display / heading size */
 
   /* Display: Inter 600, tight tracking. No italic, no accent-coloured words. */
-  --qs-text-display-xl: clamp(40px, 5.2vw, 64px); --qs-leading-display-xl: 1.05; --qs-tracking-display-xl: -0.032em; /* NEW tracking */
-  --qs-text-display-l: clamp(32px, 3.8vw, 44px);  --qs-leading-display-l: 1.1;   --qs-tracking-display-l: -0.028em;
-  --qs-text-display-m: 28px;                      --qs-leading-display-m: 1.2;   --qs-tracking-display-m: -0.022em;
-  --qs-text-display-s: 24px;                      --qs-leading-display-s: 1.25;  --qs-tracking-display-s: -0.019em;
-  --qs-tracking-display: -0.022em; /* v1 name kept: generic display tracking when the size is not known */
+  --qs-text-display-xl: clamp(40px, 5.2vw, 64px); --qs-leading-display-xl: 1.05; --qs-tracking-display-xl: -0.04em; /* NEW tracking */
+  --qs-text-display-l: clamp(32px, 3.8vw, 44px);  --qs-leading-display-l: 1.1;   --qs-tracking-display-l: -0.03em;
+  --qs-text-display-m: 30px;                      --qs-leading-display-m: 1.15;  --qs-tracking-display-m: -0.03em;
+  --qs-text-display-s: 24px;                      --qs-leading-display-s: 1.25;  --qs-tracking-display-s: -0.02em;
+  --qs-tracking-display: -0.02em; /* v1 name kept: generic display tracking when the size is not known */
 
   /* UI */
   --qs-text-heading-l: 18px;  --qs-leading-heading-l: 1.4;   --qs-tracking-heading-l: -0.014em;  /* 600 */
   --qs-text-heading-m: 16px;  --qs-leading-heading-m: 1.45;  --qs-tracking-heading-m: -0.011em;  /* 600 */
   --qs-text-heading-s: 14px;  --qs-leading-heading-s: 1.45;  --qs-tracking-heading-s: -0.006em;  /* 600 */
   --qs-text-body-l: 17px;     --qs-leading-body-l: 1.6;      --qs-tracking-body-l: -0.012em;     /* ledes */
-  --qs-text-body: 15px;       --qs-leading-body: 1.6;        --qs-tracking-body: -0.009em;       /* reading text */
+  --qs-text-body: 14px;       --qs-leading-body: 1.6;        --qs-tracking-body: -0.009em;       /* reading text */
   --qs-text-ui: 14px;         --qs-leading-ui: 1.43;         --qs-tracking-ui: -0.006em;         /* controls, cells */
   --qs-text-small: 13px;      --qs-leading-small: 1.45;      --qs-tracking-small: -0.003em;      /* hints, meta */
   --qs-text-caption: 12px;    --qs-leading-caption: 1.4;     --qs-tracking-caption: 0em;         /* timestamps */
@@ -300,16 +304,16 @@
   /* Layout */
   --qs-topbar-height: 56px;
   --qs-sidebar-width: 272px;          /* Quick Sign tool sidebar, builder left panel */
-  --qs-nav-width: 240px;              /* app navigation rail */
+  --qs-nav-width: 248px;              /* app navigation rail */
   --qs-nav-width-collapsed: 64px;     /* NEW: rail between md and lg (icons + tooltips) */
   --qs-inspector-width: 300px;        /* builder right panel */
   --qs-content-max: 1200px;           /* dashboard / settings / marketing content */
   --qs-prose-max: 680px;              /* reading width */
   --qs-form-max: 400px;               /* auth card & single-column forms */
   --qs-control-height-sm: 32px;
-  --qs-control-height-md: 36px;
+  --qs-control-height-md: 40px;
   --qs-control-height-lg: 44px;       /* min touch target on signer mobile */
-  --qs-row-height: 44px;              /* table row, matches .qs-table rows (DESIGN §1.4.2) */
+  --qs-row-height: 56px;              /* table row, matches .qs-table rows (DESIGN §1.4.2) */
   --qs-badge-height: 22px;            /* NEW: StatusBadge md; sm = 20px */
 
   /* ===================================================================
@@ -318,10 +322,10 @@
 
   --qs-radius-xs: 4px;    /* resize handles, kbd, initials chip on fields */
   --qs-radius-sm: 6px;    /* icon buttons, badges, menu items, tags */
-  --qs-radius-md: 6px;    /* buttons, inputs, selects, notices */
-  --qs-radius-lg: 8px;    /* cards, tables, menus, popovers, toasts, tool tiles */
-  --qs-radius-xl: 10px;   /* dropzone, signature pad */
-  --qs-radius-2xl: 12px;  /* modals, sheets */
+  --qs-radius-md: 8px;    /* buttons, inputs, selects, notices */
+  --qs-radius-lg: 12px;   /* cards, tables, menus, popovers, toasts, tool tiles */
+  --qs-radius-xl: 12px;   /* dropzone, signature pad */
+  --qs-radius-2xl: 16px;  /* modals, sheets */
   --qs-radius-pill: 999px;
 
   /* ===================================================================
@@ -329,14 +333,14 @@
    * Cards at rest = 1px border + shadow-xs. Never shadow without a border in light mode.
    * =================================================================== */
 
-  --qs-shadow-xs: 0 1px 2px rgb(13 21 38 / 5%);
-  --qs-shadow-sm: 0 1px 2px rgb(13 21 38 / 5%), 0 1px 3px rgb(13 21 38 / 7%);                       /* hover-lift cards, buttons(secondary) */
-  --qs-shadow-md: 0 2px 4px -1px rgb(13 21 38 / 6%), 0 8px 16px -4px rgb(13 21 38 / 10%);           /* menus, popovers, toasts */
-  --qs-shadow-lg: 0 4px 8px -2px rgb(13 21 38 / 6%), 0 20px 40px -8px rgb(13 21 38 / 18%);          /* modals, sheets */
-  --qs-shadow-xl: 0 8px 16px -4px rgb(13 21 38 / 8%), 0 32px 64px -12px rgb(13 21 38 / 22%);        /* NEW: marketing hero product shot */
-  --qs-shadow-page: 0 0 0 1px rgb(13 21 38 / 6%), 0 1px 3px rgb(13 21 38 / 8%), 0 8px 24px -8px rgb(13 21 38 / 14%); /* PDF pages */
-  --qs-shadow-handle: 0 1px 3px rgb(13 21 38 / 24%);                                                 /* field handles */
-  --qs-shadow-inset: inset 0 1px 1px rgb(13 21 38 / 4%);                                             /* NEW: inputs, segmented track */
+  --qs-shadow-xs: 0 1px 2px rgb(0 0 0 / 5%);
+  --qs-shadow-sm: 0 1px 2px rgb(9 9 11 / 4%), 0 1px 3px rgb(9 9 11 / 6%);                       /* hover-lift cards, buttons(secondary) */
+  --qs-shadow-md: 0 6px 24px rgb(150 150 150 / 15%), 0 0 0 1px rgb(150 150 150 / 15%);           /* menus, popovers, toasts */
+  --qs-shadow-lg: 0 10px 20px rgb(0 0 0 / 8%), 0 25px 50px rgb(0 0 0 / 6%);          /* modals, sheets */
+  --qs-shadow-xl: 0 3px 7px rgb(0 0 0 / 10%), 0 13px 13px rgb(0 0 0 / 9%), 0 28px 17px rgb(0 0 0 / 5%), 0 51px 20px rgb(0 0 0 / 1%);        /* NEW: marketing hero product shot */
+  --qs-shadow-page: 0 0 0 1px rgb(9 9 11 / 6%), 0 1px 3px rgb(9 9 11 / 8%), 0 8px 24px -8px rgb(9 9 11 / 14%); /* PDF pages */
+  --qs-shadow-handle: 0 1px 3px rgb(9 9 11 / 24%);                                                 /* field handles */
+  --qs-shadow-inset: inset 0 1px 1px rgb(9 9 11 / 4%);                                             /* NEW: inputs, segmented track */
 
   /* ===================================================================
    * MOTION — short, calm, never bouncy
@@ -363,6 +367,55 @@
   --qs-z-toast: 50;
   --qs-z-tooltip: 60;
 
+  /* ===================================================================
+   * D CONTRACT — new v3 tokens (design/v3/d-reference/IMPLEMENT.md)
+   * =================================================================== */
+  --qs-ink: #09090b;                 /* primary buttons, headings */
+  --qs-ink-2: #27272a;               /* primary hover, avatars */
+  --qs-ink-hover: var(--qs-ink-2);
+  --qs-canvas: #fafafa;              /* off-white page */
+  --qs-fill: #f4f4f5;                /* subtle fills, hover */
+  --qs-rail: #e4e4e7;                /* ruled-grid line colour */
+  --qs-line: #e4e4e7;
+  --qs-grey: #71717a;
+  --qs-grey-300: #d4d4d8;
+  --qs-grey-400: #a1a1aa;
+  --qs-grey-600: #52525b;
+  --qs-grey-700: #3f3f46;
+  --qs-link-blue: #2563eb;
+  /* Field colours: large colour panels only, never small accents */
+  --qs-field-blue: #2c41b3;
+  --qs-field-magenta: #b0067e;
+  --qs-field-green: #224f2e;
+  --qs-field-orange: #c24722;
+  --qs-field-sky: #59a7de;
+  --qs-accent-orange: #fe6737;       /* small icons in dark sections only */
+  /* Dark (night) sections + footer */
+  --qs-night: #09090b;
+  --qs-night-line: #27272a;
+  --qs-night-text: #fafafa;
+  --qs-night-grey: #a1a1aa;
+  --qs-footer-bg: #111113;
+  /* Radii by role */
+  --qs-radius-button: 8px;
+  --qs-radius-input: 8px;
+  --qs-radius-card: 12px;
+  --qs-radius-product: 16px;
+  /* Shadows by role (reference) */
+  --qs-shadow-soft: 0 2px 4px rgb(0 0 0 / 2%), 0 6px 6px rgb(0 0 0 / 2%), 0 14px 9px rgb(0 0 0 / 1%);
+  --qs-shadow-card: 0 3px 7px rgb(0 0 0 / 10%), 0 13px 13px rgb(0 0 0 / 9%), 0 28px 17px rgb(0 0 0 / 5%), 0 51px 20px rgb(0 0 0 / 1%);
+  --qs-shadow-float: 0 10px 20px rgb(0 0 0 / 8%), 0 25px 50px rgb(0 0 0 / 6%);
+  --qs-shadow-ring: 0 6px 24px rgb(150 150 150 / 15%), 0 0 0 1px rgb(150 150 150 / 15%);
+  --qs-shadow-primary: 0 1px 2px rgb(0 0 0 / 10%), 0 1px 3px rgb(0 0 0 / 10%);
+  /* Marketing layout */
+  --qs-container: 1240px;
+  --qs-panel-pad: 80px;
+  --qs-nav-height: 60px;
+  --qs-joint-height: 80px;
+  /* Diamond line pattern + grain for colour fields */
+  --qs-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600' fill='none' stroke='%23ffffff' stroke-opacity='.22' stroke-width='1'%3E%3Cpath d='M375 0l75 75-75 75-75-75z M300 75l75 75-75 75-75-75z M450 75l75 75-75 75-75-75z M375 150l75 75-75 75-75-75z M375 -150l75 75-75 75-75-75z M375 600l75 75-75 75-75-75z M75 375l75 75-75 75-75-75z M0 450l75 75-75 75-75-75z M150 450l75 75-75 75-75-75z M75 525l75 75-75 75-75-75z M600 450l75 75-75 75-75-75z M75 -75l75 75-75 75-75-75z M525 375l75 75-75 75-75-75z M525 525l75 75-75 75-75-75z M225 262l38 38-38 38-38-38z M150 150l75 75 M75 225l75-75 M-75 225l75 75 M600 225l75 75'/%3E%3C/svg%3E");
+  --qs-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
   /*
    * Breakpoints (CSS vars can't be used in @media; use these literal values):
    *   sm 480px · md 760px · lg 1024px · xl 1280px
@@ -377,35 +430,35 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --qs-bg: #0a0e15;
-  --qs-bg-sunken: #070a10;
-  --qs-surface: #121822;
-  --qs-surface-raised: #1a212d;
-  --qs-surface-hover: #1e2530;
-  --qs-surface-pressed: #262e3b;
-  --qs-surface-selected: #16223f;
-  --qs-surface-subtle: #0f141d;
-  --qs-topbar-bg: rgb(18 24 34 / 84%);
+  --qs-bg: #09090b;
+  --qs-bg-sunken: #050506;
+  --qs-surface: #111113;
+  --qs-surface-raised: #18181b;
+  --qs-surface-hover: #1f1f23;
+  --qs-surface-pressed: #27272a;
+  --qs-surface-selected: #1f1f23;
+  --qs-surface-subtle: #0c0c0e;
+  --qs-topbar-bg: rgb(17 17 19 / 84%);
   --qs-overlay: rgb(0 0 0 / 60%);
-  --qs-busy-overlay: rgb(10 14 21 / 76%);
+  --qs-busy-overlay: rgb(9 9 11 / 76%);
 
-  --qs-inverse-bg: #e9edf4;
+  --qs-inverse-bg: #fafafa;
   --qs-inverse-surface: #dfe3e9;
   --qs-inverse-border: #c6ccd6;
-  --qs-inverse-text: #0d1526;
+  --qs-inverse-text: #09090b;
   --qs-inverse-text-muted: #4f5a6d;
   --qs-inverse-accent: #1c45c4;
 
-  --qs-border: #232b38;
-  --qs-border-strong: #313a49;
-  --qs-border-input: #3a4454;
-  --qs-border-input-hover: #4c5768;
-  --qs-border-control: #6f7a8d;   /* 3.7:1 on raised */
-  --qs-divider: #1e2530;
+  --qs-border: #27272a;
+  --qs-border-strong: #3f3f46;
+  --qs-border-input: #3f3f46;
+  --qs-border-input-hover: #52525b;
+  --qs-border-control: #71717a;   /* 3.7:1 on raised */
+  --qs-divider: #1f1f23;
 
-  --qs-text: #e9edf4;
-  --qs-text-muted: #9ba5b6;
-  --qs-text-subtle: #7d879a;
+  --qs-text: #fafafa;
+  --qs-text-muted: #a1a1aa;
+  --qs-text-subtle: #8e8e96;
   --qs-text-on-accent: #06122e;   /* dark text on the light-blue primary (7.3:1) */
   --qs-text-link: #7aa0ff;
   --qs-text-link-hover: #96b4ff;
@@ -427,19 +480,19 @@
   --qs-focus-ring-danger: 0 0 0 3px rgb(255 143 134 / 26%);
   --qs-focus-outline: 2px solid #7aa0ff;
 
-  --qs-tooltip-bg: #e9edf4;
-  --qs-tooltip-text: #0d1526;
-  --qs-skeleton-base: #1a212d;
-  --qs-skeleton-highlight: #232b38;
+  --qs-tooltip-bg: #fafafa;
+  --qs-tooltip-text: #09090b;
+  --qs-skeleton-base: #18181b;
+  --qs-skeleton-highlight: #27272a;
   --qs-selection-bg: rgb(122 160 255 / 26%);
 
-  --qs-status-draft-fg: #c6cdd9;      --qs-status-draft-bg: #1e2530;      --qs-status-draft-border: #313a49;
+  --qs-status-draft-fg: #d4d4d8;      --qs-status-draft-bg: #1f1f23;      --qs-status-draft-border: #3f3f46;
   --qs-status-sent-fg: #9db8ff;       --qs-status-sent-bg: #1a2544;       --qs-status-sent-border: #2c3d6e;
   --qs-status-action-fg: #06122e;     --qs-status-action-bg: #7aa0ff;     --qs-status-action-border: #7aa0ff;
   --qs-status-completed-fg: #5ccf98;  --qs-status-completed-bg: #0f2a1f;  --qs-status-completed-border: #1e4d37;
   --qs-status-declined-fg: #ff8f86;   --qs-status-declined-bg: #33171a;   --qs-status-declined-border: #5c2a2c;
   --qs-status-expired-fg: #f2bf5e;    --qs-status-expired-bg: #2e2413;    --qs-status-expired-border: #57431c;
-  --qs-status-voided-fg: #9ba5b6;     --qs-status-voided-bg: transparent; --qs-status-voided-border: #313a49;
+  --qs-status-voided-fg: #a1a1aa;     --qs-status-voided-bg: transparent; --qs-status-voided-border: #3f3f46;
 
   /* Recipient -fg lifted for dark chrome (chips, lists; all >= 6.8:1 on surface).
      On the white PDF page the light values return: see .qs-on-page below. */
@@ -459,6 +512,19 @@
   --qs-shadow-xl: 0 0 0 1px rgb(255 255 255 / 5%), 0 32px 64px -12px rgb(0 0 0 / 75%);
   --qs-shadow-page: 0 0 0 1px rgb(0 0 0 / 40%), 0 8px 24px -8px rgb(0 0 0 / 70%);
   --qs-shadow-inset: inset 0 1px 1px rgb(0 0 0 / 30%);
+
+  /* D contract, dark: ink buttons become light (fafafa bg / ink text) */
+  --qs-ink: #fafafa;
+  --qs-ink-2: #e4e4e7;
+  --qs-canvas: #09090b;
+  --qs-fill: #1f1f23;
+  --qs-rail: #27272a;
+  --qs-line: #27272a;
+  --qs-grey: #a1a1aa;
+  --qs-grey-300: #3f3f46;
+  --qs-grey-400: #71717a;
+  --qs-grey-600: #a1a1aa;
+  --qs-grey-700: #d4d4d8;
 }
 
 /* Anything drawn ON a PDF page (fields, recipient labels, signer tags) or on paper (signature pad,
@@ -477,8 +543,8 @@
   --qs-recipient-6-fg: #0a6e8c;
   --qs-recipient-7-fg: #b2421c;
   --qs-recipient-8-fg: #4b5870;
-  --qs-accent: var(--qs-brand-accent, #2456e6);
-  --qs-accent-hover: var(--qs-brand-accent-hover, #1c45c4);
+  --qs-accent: var(--qs-brand-accent, #2c41b3);
+  --qs-accent-hover: var(--qs-brand-accent-hover, #24369a);
   --qs-accent-soft: color-mix(in srgb, var(--qs-accent) 9%, #ffffff);
   --qs-accent-softer: color-mix(in srgb, var(--qs-accent) 5%, #ffffff);
   --qs-accent-border: color-mix(in srgb, var(--qs-accent) 32%, #ffffff);
@@ -486,18 +552,18 @@
   --qs-focus-outline: 2px solid var(--qs-accent);
   --qs-focus-ring: 0 0 0 3px color-mix(in srgb, var(--qs-accent) 20%, transparent);
   --qs-field-active-outline: 2px solid var(--qs-accent);
-  --qs-text: #0d1526;
-  --qs-text-muted: #4f5a6d;
-  --qs-text-subtle: #677285;
+  --qs-text: #09090b;
+  --qs-text-muted: #52525b;
+  --qs-text-subtle: #71717a;
   --qs-surface: #ffffff;
   --qs-surface-raised: #ffffff;
-  --qs-border: #dfe3e9;
-  --qs-border-strong: #c6ccd6;
+  --qs-border: #e4e4e7;
+  --qs-border-strong: #d4d4d8;
   --qs-success: #0e7a4d;
   --qs-danger: #c4302b;
-  --qs-skeleton-base: #f0f2f5;
-  --qs-skeleton-highlight: #f7f8fa;
-  --qs-shadow-handle: 0 1px 3px rgb(13 21 38 / 24%);
+  --qs-skeleton-base: #f4f4f5;
+  --qs-skeleton-highlight: #fafafa;
+  --qs-shadow-handle: 0 1px 3px rgb(9 9 11 / 24%);
   color-scheme: light;
 }
 

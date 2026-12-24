@@ -321,3 +321,18 @@
   .qse-log .qs-table td.qse-col-actor { display: flex; align-items: center; min-width: 0; }
   .qse-log .qs-table td.qse-col-actor::after { content: '·'; margin-left: 10px; color: var(--qs-text-muted); }
 }
+
+/* ===== Design v3 "D" layer: drawers with hairline header/footer, pill chips, r8 controls ===== */
+.qse-drawer__panel { background: var(--qs-surface); box-shadow: 0 12px 40px rgb(0 0 0 / 0.12); }
+.qse-drawer__head { border-bottom: 1px solid var(--qs-border); }
+.qse-drawer__title { font-family: var(--qs-font-display); font-weight: 500; letter-spacing: -0.02em; color: var(--qs-ink); }
+.qse-drawer__foot { border-top: 1px solid var(--qs-border); background: var(--qs-surface); }
+.qse-tag { border-radius: 999px; font-size: 12px; background: var(--qs-surface); }
+.qse-tag svg { display: none; }
+.qse-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.qse-chip { border-radius: 8px; }
+.qse-copy__well { border-radius: 8px; box-shadow: none; background: var(--qs-canvas); }
+.qse-popover { border: 1px solid var(--qs-border); border-radius: 12px; }
+.qse-sink, .qse-domain, .qse-origin, .qse-summary { border-radius: 8px; border-color: var(--qs-border); }
+.qse-steps__title, .qse-domain__name, .qse-sink__name { font-family: var(--qs-font-display); font-weight: 500; }
+.qse-filterbar { border-bottom-color: var(--qs-border); }

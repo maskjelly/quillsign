@@ -8,6 +8,8 @@ import { Button, buttonClass, Checkbox, IconButton, SegmentedControl, TextField 
 
 export type SignatureTab = 'draw' | 'type' | 'upload'
 type Tab = SignatureTab
+/** Where a Quick Sign entry point opens the dialog: a tab, or the Draw tab's phone handoff. */
+export type SignatureEntry = SignatureTab | 'phone'
 
 // Pen inks (not UI colours): what the signature is drawn with and stamped in.
 const INKS = [
@@ -26,6 +28,8 @@ interface Props {
   title?: string
   confirmLabel?: string
   initialTab?: SignatureTab
+  /** Opens the Draw tab on "Draw on your phone" (QR handoff). */
+  initialPhone?: boolean
   /** Pre-fills the Type tab instead of the name remembered on this device. */
   initialName?: string
   /** Shown above the footer (e.g. the adoption statement). */
@@ -37,11 +41,11 @@ interface Props {
 }
 
 export function SignatureModal({
-  kind, onCancel, onDone, title, confirmLabel, initialTab, initialName, statement, showRemember = true, className,
+  kind, onCancel, onDone, title, confirmLabel, initialTab, initialPhone = false, initialName, statement, showRemember = true, className,
 }: Props) {
-  const [tab, setTab] = useState<Tab>(initialTab ?? 'draw')
+  const [tab, setTab] = useState<Tab>(initialPhone ? 'draw' : (initialTab ?? 'draw'))
   // Draw tab: "Draw on your phone" (QR handoff, task #236) in place of the pad.
-  const [phone, setPhone] = useState(false)
+  const [phone, setPhone] = useState(initialPhone)
   const [ink, setInk] = useState(INKS[0]!.value)
   const [remember, setRemember] = useState(showRemember)
   const [error, setError] = useState<string | null>(null)

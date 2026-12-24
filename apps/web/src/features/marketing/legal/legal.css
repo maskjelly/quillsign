@@ -4,15 +4,21 @@
   --legal-measure: 720px;
   --legal-toc: 232px;
   width: 100%;
-  max-width: calc(var(--legal-measure) + 48px);
+  max-width: 1200px;
+  min-height: 100vh;
   margin: 0 auto;
-  padding: var(--qs-space-12) 24px 0;
+  padding: 96px 24px 120px;
+  border-left: 1px solid var(--qs-rail, var(--qs-border));
+  border-right: 1px solid var(--qs-rail, var(--qs-border));
+  background: var(--qs-surface);
   color: var(--qs-text);
   font-family: var(--qs-font-sans);
 }
 
 .qs-legal__article {
   min-width: 0;
+  max-width: var(--legal-measure);
+  margin: 0 auto;
 }
 
 /* ---------- Header ---------- */
@@ -20,19 +26,16 @@
 .qs-legal__eyebrow {
   margin: 0 0 var(--qs-space-2);
   color: var(--qs-text-muted);
-  font-size: var(--qs-text-overline);
-  font-weight: var(--qs-weight-semibold);
-  letter-spacing: var(--qs-tracking-overline);
-  line-height: var(--qs-leading-overline);
+  font: 500 13px / 20px var(--qs-font-mono);
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
 .qs-legal__header h1 {
-  margin: 0 0 var(--qs-space-6);
-  font-size: var(--qs-text-display-l);
-  font-weight: var(--qs-weight-display);
-  line-height: var(--qs-leading-display-l);
-  letter-spacing: var(--qs-tracking-display-l);
+  margin: 0 0 var(--qs-space-8);
+  font: 500 clamp(36px, 4.4vw, 52px) / 1.06 var(--qs-font-display);
+  letter-spacing: -0.04em;
+  color: var(--qs-ink, var(--qs-text));
   text-wrap: balance;
 }
 
@@ -52,9 +55,11 @@
 
 .qs-legal__body {
   margin-top: var(--qs-space-8);
-  font-size: var(--qs-text-body);
-  line-height: var(--qs-leading-body);
-  letter-spacing: var(--qs-tracking-body);
+  font-family: var(--qs-font-sans);
+  font-size: 16px;
+  line-height: 26px;
+  letter-spacing: 0;
+  color: var(--qs-text-secondary, var(--qs-text));
 }
 
 .qs-legal__body p,
@@ -90,15 +95,16 @@
 
 .qs-legal__body a,
 .qs-legal__related a {
-  color: var(--qs-text-link);
+  color: var(--qs-ink, var(--qs-text));
   text-decoration: underline;
+  text-decoration-color: var(--qs-border-strong);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 
 .qs-legal__body a:hover,
 .qs-legal__related a:hover {
-  color: var(--qs-text-link-hover);
+  text-decoration-color: currentColor;
 }
 
 .qs-legal__heading {
@@ -109,11 +115,10 @@
 h2.qs-legal__heading {
   margin: var(--qs-space-12) 0 var(--qs-space-4);
   padding-top: var(--qs-space-8);
-  border-top: 1px solid var(--qs-border);
-  font-size: var(--qs-text-display-s);
-  font-weight: var(--qs-weight-display);
-  line-height: var(--qs-leading-display-s);
-  letter-spacing: var(--qs-tracking-display-s);
+  border-top: 1px solid var(--qs-rail, var(--qs-border));
+  font: 500 26px / 34px var(--qs-font-display);
+  letter-spacing: -0.02em;
+  color: var(--qs-ink, var(--qs-text));
 }
 
 .qs-legal__body > h2.qs-legal__heading:first-child {
@@ -122,10 +127,9 @@ h2.qs-legal__heading {
 
 h3.qs-legal__heading {
   margin: var(--qs-space-8) 0 var(--qs-space-3);
-  font-size: var(--qs-text-heading-l);
-  font-weight: var(--qs-weight-display);
-  line-height: var(--qs-leading-heading-l);
-  letter-spacing: var(--qs-tracking-heading-l);
+  font: 500 19px / 28px var(--qs-font-display);
+  letter-spacing: -0.01em;
+  color: var(--qs-ink, var(--qs-text));
 }
 
 .qs-legal .qs-legal__anchor {
@@ -183,9 +187,7 @@ h3.qs-legal__heading {
 
 .qs-legal__related h2 {
   margin: 0 0 var(--qs-space-3);
-  font-size: var(--qs-text-heading-s);
-  font-weight: var(--qs-weight-display);
-  line-height: var(--qs-leading-heading-s);
+  font: 500 16px / 24px var(--qs-font-display);
 }
 
 .qs-legal__related ul {
@@ -211,7 +213,8 @@ h3.qs-legal__heading {
 .qs-legal__toc-list a {
   display: block;
   padding: 5px var(--qs-space-3);
-  border-left: 2px solid transparent;
+  margin-left: -1px;
+  border-left: 1px solid transparent;
   color: var(--qs-text-muted);
   text-decoration: none;
 }
@@ -221,7 +224,7 @@ h3.qs-legal__heading {
 }
 
 .qs-legal__toc-list a[aria-current] {
-  border-left-color: var(--qs-accent);
+  border-left-color: var(--qs-ink, var(--qs-text));
   color: var(--qs-text);
   font-weight: var(--qs-weight-medium);
 }
@@ -230,9 +233,8 @@ h3.qs-legal__heading {
   margin: 0 0 var(--qs-space-2);
   padding-left: var(--qs-space-3);
   color: var(--qs-text-muted);
-  font-size: var(--qs-text-overline);
-  font-weight: var(--qs-weight-semibold);
-  letter-spacing: var(--qs-tracking-overline);
+  font: 500 12px / 16px var(--qs-font-mono);
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
@@ -240,7 +242,7 @@ h3.qs-legal__heading {
 .qs-legal__toc-inline {
   margin-top: var(--qs-space-6);
   border: 1px solid var(--qs-border);
-  border-radius: var(--qs-radius-lg);
+  border-radius: var(--qs-radius-input, 8px);
   background: var(--qs-surface);
 }
 
@@ -268,15 +270,19 @@ h3.qs-legal__heading {
     display: grid;
     grid-template-columns: minmax(0, var(--legal-measure)) var(--legal-toc);
     justify-content: center;
-    gap: var(--qs-space-16);
-    max-width: calc(var(--legal-measure) + var(--legal-toc) + var(--qs-space-16) + 48px);
+    gap: 80px;
+  }
+
+  .qs-legal--toc .qs-legal__article {
+    margin: 0;
   }
 
   .qs-legal__toc {
     display: block;
     position: sticky;
-    top: var(--qs-space-6);
+    top: calc(var(--qs-public-topbar-offset, 0px) + 32px);
     align-self: start;
+    border-left: 1px solid var(--qs-rail, var(--qs-border));
     max-height: calc(100vh - var(--qs-space-12));
     overflow-y: auto;
     padding-top: var(--qs-space-6);
@@ -289,21 +295,20 @@ h3.qs-legal__heading {
 
 @media (max-width: 760px) {
   .qs-legal {
-    padding: var(--qs-space-8) 16px 0;
+    padding: 48px 20px 80px;
+    border-left: 0;
+    border-right: 0;
   }
 
   .qs-legal__header h1 {
-    font-size: var(--qs-text-display-m);
-    line-height: var(--qs-leading-display-m);
-    letter-spacing: var(--qs-tracking-display-m);
+    font-size: 36px;
   }
 
   h2.qs-legal__heading {
     margin-top: var(--qs-space-10);
     padding-top: var(--qs-space-6);
-    font-size: var(--qs-text-heading-l);
-    line-height: var(--qs-leading-heading-l);
-    letter-spacing: var(--qs-tracking-heading-l);
+    font-size: 22px;
+    line-height: 30px;
   }
 
   h3.qs-legal__heading {

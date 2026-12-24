@@ -348,3 +348,101 @@
 /* Settings > Profile danger zone (task #113) */
 .qs-set-danger { border-color: var(--qs-danger-border); }
 .qs-set-danger__list { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; }
+
+/* =====================================================================
+   Design v3 "D" layer (design/v3/d-reference). Visual only; overrides above.
+   Sections = bordered white panels, Geist 500 title + grey description left,
+   controls right; Inter inputs r8; ink primary, white bordered secondary.
+   ===================================================================== */
+.qs-settings { --qs-set-label-col: 260px; font-family: var(--qs-font-sans); }
+.qs-settings__nav-title,
+.qs-settings__title,
+.qs-set-card__title,
+.qs-settings__group h2,
+.qs-set-plan__name,
+.qs-set-empty strong { font-family: var(--qs-font-display); font-weight: 500; }
+.qs-settings__nav-title { letter-spacing: -0.02em; }
+.qs-settings__title { letter-spacing: -0.04em; color: var(--qs-ink); }
+.qs-settings__head { border-bottom: 0; padding-bottom: var(--qs-space-5); }
+.qs-settings__lede { color: var(--qs-text-muted); }
+
+/* Sub-nav: quiet items, white bordered selected state */
+.qs-settings__nav-heading { font-weight: 500; letter-spacing: 0.02em; text-transform: none; font-size: 12px; color: var(--qs-text-muted); }
+.qs-settings__link { border: 1px solid transparent; border-radius: 8px; color: var(--qs-text-muted); font-size: 14px; }
+.qs-settings__link:hover { background: color-mix(in srgb, var(--qs-ink) 4%, transparent); color: var(--qs-ink); }
+.qs-settings__link[aria-current='page'],
+.qs-settings__link.is-active { background: var(--qs-surface); border-color: var(--qs-border); color: var(--qs-ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); }
+.qs-settings__link .qs-navlist__icon svg { stroke-width: 1.5; }
+
+/* Section panel */
+.qs-set-card {
+  padding: var(--qs-space-6);
+  border: 1px solid var(--qs-border);
+  border-radius: 12px;
+  background: var(--qs-surface);
+}
+.qs-settings__stack { gap: var(--qs-space-4); }
+.qs-set-card + .qs-set-card,
+.qs-gate__preview > .qs-set-card + .qs-set-card { border-top: 1px solid var(--qs-border); }
+.qs-gate__preview { display: flex; flex-direction: column; gap: var(--qs-space-4); }
+.qs-set-card__title { font-size: 16px; letter-spacing: -0.02em; color: var(--qs-ink); }
+.qs-set-card__desc { font-size: 14px; line-height: 1.5; color: var(--qs-text-muted); }
+.qs-set-card__surface { border: 1px solid var(--qs-border); border-radius: 8px; box-shadow: none; }
+.qs-set-card__foot { background: var(--qs-surface); border-top: 1px solid var(--qs-border); border-radius: 0 0 8px 8px; }
+.qs-set-card__foot:has(.qs-btn--primary:not(:disabled)) { background: var(--qs-surface); }
+.qs-set-card__body--flush > .qs-table-wrap,
+.qs-set-card__body--flush > .qs-table { border-radius: 8px; }
+
+/* Inputs & buttons inside settings */
+.qs-settings :is(.qs-input, .qs-select, .qs-textarea, input[type='text'], input[type='email'], input[type='url'], input[type='number'], select, textarea):not([type='checkbox']):not([type='radio']) {
+  font-family: var(--qs-font-sans);
+  font-size: 14px;
+  border-radius: 8px;
+}
+.qs-settings .qs-btn { border-radius: 8px; font-weight: 500; font-size: 14px; }
+.qs-settings .qs-btn--primary { background: var(--qs-ink); border-color: var(--qs-ink); color: #fff; }
+.qs-settings .qs-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--qs-ink) 85%, #fff); }
+.qs-settings .qs-btn--secondary { background: var(--qs-surface); border: 1px solid var(--qs-border); color: var(--qs-ink); box-shadow: none; }
+.qs-settings .qs-btn--secondary:hover:not(:disabled) { background: var(--qs-canvas); }
+.qs-dev-copy__well { border-radius: 8px; box-shadow: none; background: var(--qs-canvas); border-color: var(--qs-border); }
+.qs-dev-copy__btn { border-radius: 6px; }
+
+/* Tables like the dashboard table */
+.qs-settings .qs-table { font-size: 14px; }
+.qs-settings .qs-table thead th {
+  background: var(--qs-canvas);
+  color: var(--qs-text-muted);
+  font-weight: 500;
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0;
+  border-bottom: 1px solid var(--qs-border);
+}
+.qs-settings .qs-table tbody td { border-bottom: 1px solid var(--qs-border); }
+.qs-settings .qs-table tbody tr:last-child td { border-bottom: 0; }
+
+/* Status chips: tiny pill with dot */
+.qs-tag { border-radius: 999px; padding: 0 8px; font-size: 12px; background: var(--qs-surface); }
+.qs-tag svg { display: none; }
+.qs-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+/* Misc */
+.qs-set-wsicon { background: var(--qs-canvas); color: var(--qs-ink); border: 1px solid var(--qs-border); }
+.qs-set-plans__item, .qs-set-events__grid, .qs-set-test, .qs-set-mark, .qs-set-logo, .qs-codeblock { border-radius: 8px; }
+.qs-set-events__grid, .qs-set-test { background: var(--qs-canvas); }
+.qs-set-seats { border-bottom-color: var(--qs-border); }
+
+/* Danger zone: red-bordered panel */
+.qs-set-card.qs-set-danger { border-color: var(--qs-danger-border, #f3c2c2); }
+.qs-set-danger .qs-set-card__title { color: var(--qs-danger-strong, #b42318); }
+.qs-set-danger .qs-set-card__surface { border-color: var(--qs-danger-border, #f3c2c2); }
+
+@media (max-width: 759.98px) {
+  .qs-set-card { padding: var(--qs-space-4); }
+}
+/* Flatten the inner surface: the panel is the container; controls sit directly on the right. */
+.qs-set-card--split .qs-set-card__surface { border: 0; border-radius: 0; background: transparent; }
+.qs-set-card--split .qs-set-card__body { padding: 0; }
+.qs-set-card--split .qs-set-card__body--flush { border: 1px solid var(--qs-border); border-radius: 8px; overflow: hidden; }
+.qs-set-card--split .qs-set-card__foot { margin-top: var(--qs-space-5); padding: var(--qs-space-4) 0 0; min-height: 0; background: transparent; border-radius: 0; }
+.qs-set-danger .qs-set-card__foot { border-top-color: var(--qs-danger-border, #f3c2c2); }

@@ -42,3 +42,7 @@
   tab-size: 2;
 }
 .qsa-more { margin-top: var(--qs-space-2); }
+
+/* Design v3 D: calmer event titles (medium, not semibold), grey day overline. */
+.qsa-title strong { font-weight: 500; }
+.qsa-day > .qsx-overline { color: var(--qs-text-muted); letter-spacing: 0.04em; }

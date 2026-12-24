@@ -1694,3 +1694,89 @@ button.qs-stepper__btn:hover { background: var(--qs-surface-hover); color: var(-
 .qs-meter__bar:has(> .qs-meter__seg:only-child) { background: var(--qs-border); }
 .qs-meter__seg.is-done { background: var(--qs-success); }
 .qs-meter.is-compact { min-width: 48px; }
+
+/* =====================================================================
+ * Design v3 D layer (design/v3/d-reference/styles.css). Overrides the v2 rules above.
+ * Ink primary buttons, white bordered secondaries, Geist 500 control labels, hairline cards,
+ * dot-pill status chips, grey sentence-case table headers, ink underline tabs.
+ * ===================================================================== */
+.qs-btn {
+  border-radius: var(--qs-radius-button);
+  font-family: var(--qs-font-display);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.qs-btn--lg { font-size: 16px; }
+.qs-btn--primary {
+  background: var(--qs-ink);
+  border-color: rgb(255 255 255 / 24%);
+  color: var(--qs-surface);
+  box-shadow: var(--qs-shadow-primary);
+}
+.qs-btn--primary:hover:not(:disabled),
+.qs-btn--primary:active:not(:disabled) { background: var(--qs-ink-2); border-color: rgb(255 255 255 / 24%); }
+.qs-btn--secondary { border-color: var(--qs-line); box-shadow: var(--qs-shadow-xs); }
+.qs-btn--secondary:hover:not(:disabled) { background: var(--qs-fill); border-color: var(--qs-line); }
+.qs-btn--secondary svg { color: currentColor; }
+.qs-btn--subtle { color: var(--qs-text); }
+.qs-btn--subtle:hover:not(:disabled) { background: var(--qs-fill); }
+
+.qs-input { border-radius: var(--qs-radius-input); }
+
+.qs-card {
+  border: 1px solid var(--qs-line);
+  border-radius: var(--qs-radius-card);
+  box-shadow: none;
+}
+.qs-card.is-interactive:hover { border-color: var(--qs-grey-300); box-shadow: var(--qs-shadow-soft); }
+.qs-card__title { font-family: var(--qs-font-display); font-weight: 500; letter-spacing: -0.01em; }
+
+.qs-modal__title { font-family: var(--qs-font-display); font-weight: 500; letter-spacing: -0.02em; }
+.qs-modal { border-radius: var(--qs-radius-card); box-shadow: var(--qs-shadow-float); }
+.qs-menu__list { border-radius: var(--qs-radius-button); box-shadow: var(--qs-shadow-ring); }
+
+/* Tabs: grey labels, ink selected with ink underline, ink count pill */
+.qs-tabs--underline { gap: 24px; border-bottom-color: var(--qs-line); }
+.qs-tabs--underline .qs-tabs__tab { font-weight: 400; }
+.qs-tabs--underline .qs-tabs__tab.is-on { font-weight: 500; }
+.qs-tabs--underline .qs-tabs__tab.is-on::after { background: var(--qs-ink); }
+.qs-tabs__count { background: var(--qs-fill); color: var(--qs-text-muted); }
+.qs-tabs--underline .qs-tabs__tab.is-on .qs-tabs__count,
+.qs-tabs--pills .qs-tabs__tab.is-on .qs-tabs__count { background: var(--qs-ink); color: var(--qs-surface); }
+
+/* Tables: 14px Inter, grey sentence-case header */
+.qs-table th {
+  background: var(--qs-canvas);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  border-bottom-color: var(--qs-line);
+}
+.qs-table td { border-bottom-color: var(--qs-line); }
+
+/* Status chips: tiny pill, soft fill, coloured dot */
+.qs-badge {
+  height: 22px;
+  gap: 6px;
+  padding: 0 8px;
+  border-color: transparent;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.qs-badge--sm, .qs-badge--chip { height: 20px; font-size: 12px; padding: 0 7px; }
+.qs-badge__dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.qs-status--action { box-shadow: none; }
+.qs-status--voided { border-color: var(--qs-line); }
+
+/* Filter chips: dashed hairline, 8px radius like the mockup */
+.qs-filter { height: 32px; border-color: var(--qs-grey-300); border-radius: var(--qs-radius-button); color: var(--qs-text); font-size: 14px; }
+.qs-filter.is-set { border-style: solid; border-color: var(--qs-line); background: var(--qs-surface); }
+
+.qs-dropzone { border-radius: var(--qs-radius-card); }
+.qs-empty :is(h2, h3) { font-family: var(--qs-font-display); font-weight: 500; }
+/* Ghost: transparent, ink text, fill on hover (design v3 D .btn-ghost) */
+.qs-btn--ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--qs-text); }
+.qs-btn--ghost:hover:not(:disabled) { background: var(--qs-fill); }
+.qs-btn--ghost:active:not(:disabled) { background: var(--qs-surface-pressed); }

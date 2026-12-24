@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { cx } from './cx'
 import { Spinner } from './Spinner'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'subtle' | 'danger' | 'danger-subtle' | 'link'
+export type ButtonVariant = 'primary' | 'secondary' | 'subtle' | 'ghost' | 'danger' | 'danger-subtle' | 'link'
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonLookProps {

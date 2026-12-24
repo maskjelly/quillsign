@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { FAQ } from './faqContent'
 
 export function Faq() {
@@ -8,7 +8,7 @@ export function Faq() {
         <details key={item.q}>
           <summary>
             <span>{item.q}</span>
-            <ChevronDown size={18} aria-hidden className="qs-pr-chevron" />
+            <Plus size={20} strokeWidth={1.25} aria-hidden className="qs-pr-faq-icon" />
           </summary>
           <div className="qs-pr-faq-answer">
             {item.a.map((p) => (

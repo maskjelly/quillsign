@@ -2,7 +2,8 @@ import { Check, ChevronDown, Minus } from 'lucide-react'
 import { PLANS } from '@quillsign/core/plans'
 import { LinkButton } from '../../../ui'
 import { CLOUD_PLANS, comparison, planCards, type Billing, type Cell, type CloudPlanId, type CompareGroup } from './catalog'
-import { planCta, priceView } from './planDisplay'
+import type { CSSProperties } from 'react'
+import { PLAN_BAR, planCta, priceView } from './planDisplay'
 
 const FEATURED = new Set(planCards().filter((p) => p.featured).map((p) => p.id))
 
@@ -73,7 +74,12 @@ function PlanHeader({ id, billing }: { id: CloudPlanId; billing: Billing }) {
   const cta = planCta(id)
   const variant = FEATURED.has(id) ? 'primary' : 'secondary'
   return (
-    <th scope="col" className={FEATURED.has(id) ? 'qs-pr-compare-plan is-featured' : 'qs-pr-compare-plan'}>
+    <th
+      scope="col"
+      className={FEATURED.has(id) ? 'qs-pr-compare-plan is-featured' : 'qs-pr-compare-plan'}
+      style={{ '--pr-bar': PLAN_BAR[id] } as CSSProperties}
+    >
+      <span className="qs-pr-compare-plan-bar" aria-hidden />
       <span className="qs-pr-compare-plan-name">{PLANS[id].name}</span>
       <span className="qs-pr-compare-plan-price">
         <span className="qs-pr-compare-plan-amount">{price.amount}</span>
@@ -95,7 +101,7 @@ function PlanHeader({ id, billing }: { id: CloudPlanId; billing: Billing }) {
 function PlanAccordion({ id, groups, billing }: { id: CloudPlanId; groups: CompareGroup[]; billing: Billing }) {
   const price = priceView(id, billing)
   return (
-    <details className="qs-pr-compare-card">
+    <details className="qs-pr-compare-card" style={{ '--pr-bar': PLAN_BAR[id] } as CSSProperties}>
       <summary>
         <span className="qs-pr-compare-card-title">
           <span className="qs-pr-compare-card-name">{PLANS[id].name}</span>
@@ -104,7 +110,7 @@ function PlanAccordion({ id, groups, billing }: { id: CloudPlanId; groups: Compa
             {price.unit}
           </span>
         </span>
-        <ChevronDown size={18} aria-hidden className="qs-pr-chevron" />
+        <ChevronDown size={18} strokeWidth={1.5} aria-hidden className="qs-pr-chevron" />
       </summary>
       <div className="qs-pr-compare-card-body">
         {groups.map((g) => (
@@ -134,14 +140,14 @@ function CellValue({ value }: { value: Cell }) {
   if (value === true)
     return (
       <span className="qs-pr-cell-yes">
-        <Check size={16} strokeWidth={2.25} aria-hidden />
+        <Check size={16} strokeWidth={1.75} aria-hidden />
         <span className="qs-visually-hidden">Included</span>
       </span>
     )
   if (value === false)
     return (
       <span className="qs-pr-cell-no">
-        <Minus size={16} aria-hidden />
+        <Minus size={16} strokeWidth={1.5} aria-hidden />
         <span className="qs-visually-hidden">Not included</span>
       </span>
     )

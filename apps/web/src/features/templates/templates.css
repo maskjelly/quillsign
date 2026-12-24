@@ -124,3 +124,17 @@
   .qst-role-row.ordered .qsc-recipient-main { grid-template-columns: 16px minmax(0, 1fr) auto; }
   .qst-role-name { grid-column: 2 / 3; }
 }
+
+/* ---------- Design v3 D: same system as the Envelopes list (design/v3/d-reference/dashboard.html) ---------- */
+.qst-page .qs-page__title { font-family: var(--qs-font-display); font-weight: 500; font-size: 30px; line-height: 1.15; letter-spacing: -0.03em; }
+.qst-page .qs-page__lede { font-family: var(--qs-font-display); font-size: 15px; color: var(--qs-text-muted); margin-top: 4px; }
+.qst-page .qs-page__head .qs-btn--primary { background: var(--qs-ink); border-color: var(--qs-ink); color: #fff; }
+.qst-page .qs-table-wrap { border: 1px solid var(--qs-border); border-radius: 12px; box-shadow: none; }
+.qst-page .qs-table th { height: 40px; padding: 0 14px; background: var(--qs-canvas); color: var(--qs-text-muted); font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+@media (min-width: 760px) { .qst-page .qs-table td { height: 56px; padding: 8px 14px; font-size: 13.5px; border-bottom-color: var(--qs-bg-sunken); } }
+.qst-page .qs-table tbody tr:hover td { background: var(--qs-canvas); }
+.qst-doc { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.qst-fi { flex: none; width: 32px; height: 32px; border-radius: 7px; background: var(--qs-bg-sunken); display: grid; place-items: center; color: var(--qs-text-muted); }
+.qst-page .qst-title { font-weight: 500; color: var(--qs-ink); }
+.qst-page .qst-sub { font-size: 12px; color: var(--qs-text-muted); }
+@media (max-width: 759.98px) { .qst-fi { display: none; } }

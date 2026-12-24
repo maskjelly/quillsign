@@ -1218,3 +1218,135 @@
     height: calc(100dvh - 12px);
   }
 }
+
+/* =====================================================================
+ * Design v3 D layer (design/v3/d-reference/quicksign.html): monochrome chrome, ruled-grid canvas, hairline page,
+ * cobalt field highlight, ink primary. Visual only; the rules above keep layout and behaviour.
+ * ===================================================================== */
+.qs-sg-topbar {
+  background: var(--qs-canvas);
+  backdrop-filter: none;
+}
+.qs-sg-topbar-doc {
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+/* Our mark is ink in D, branded pages included (the sender's accent never recolours it). */
+.qs-sg-topbar.is-branded .qs-logo {
+  --qs-accent: var(--qs-ink);
+}
+
+/* Canvas: off-white with the 40px ruled grid of the quick-sign workspace. */
+.qs-sg-workspace,
+.qs-sg-cardmain.has-backdrop {
+  background-color: var(--qs-canvas);
+  background-image:
+    linear-gradient(var(--qs-rail) 1px, transparent 1px),
+    linear-gradient(90deg, var(--qs-rail) 1px, transparent 1px);
+  background-size: 40px 40px;
+  background-position: -1px -1px;
+}
+.qs-sg-doc .page {
+  box-shadow: 0 0 0 1px var(--qs-border), 0 12px 32px -18px rgb(9 9 11 / 22%);
+}
+.qs-sg-doc-title {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+/* Cards (consent, codes, edge states): white, hairline, 12px; shadow only when floating over the document. */
+.qs-sg-card {
+  border-radius: var(--qs-radius-card);
+  box-shadow: 0 0 0 1px var(--qs-border);
+}
+.qs-sg-cardmain.has-backdrop .qs-sg-card {
+  box-shadow: 0 0 0 1px var(--qs-border), 0 24px 48px -24px rgb(9 9 11 / 28%);
+}
+.qs-sg-intro-title,
+.qs-sg-display-s,
+.qs-sg-display-l,
+.qs-sg-heading,
+.qs-sg-state-body h1,
+.qs-sg-state-body h2 {
+  font-family: var(--qs-font-display);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.qs-sg-display-l,
+.qs-sg-intro-title {
+  letter-spacing: -0.03em;
+}
+.qs-sg-sender-avatar {
+  background: var(--qs-ink);
+  color: var(--qs-surface);
+}
+.qs-sg-message blockquote {
+  background: var(--qs-canvas);
+  border-left-color: var(--qs-ink);
+}
+.qs-sg-consent-box {
+  background: var(--qs-canvas);
+}
+.qs-sg-consent-check.is-checked {
+  border-color: var(--qs-ink);
+}
+/* Status badge on edge states: quiet hairline circle, colour only on the glyph. */
+.qs-sg-state-icon {
+  background: var(--qs-surface);
+  box-shadow: 0 0 0 1px var(--qs-border);
+}
+
+/* Fields: the current field gets the cobalt treatment of the quick-sign selection (tint + 1px cobalt edge). */
+.qs-sg-f-mine.is-current {
+  background: color-mix(in srgb, var(--qs-sg-accent) 8%, transparent);
+}
+.qs-sg-f.is-current .qs-sg-f-ring,
+.qs-sg-f-mine:has(.qs-sg-f-control:focus-visible) .qs-sg-f-ring {
+  outline-width: 1.5px;
+}
+.qs-sg-f-tag {
+  border-radius: var(--qs-radius-sm);
+  font-weight: 500;
+}
+
+/* Bottom bar: on desktop a floating toolbar over the canvas (like the zoom bar); on phones a full-width bar. */
+.qs-sg-meter span {
+  background: var(--qs-ink);
+}
+.qs-sg-nav-count strong {
+  font-weight: 500;
+}
+@media (min-width: 760px) {
+  .qs-sg-nav {
+    left: 50%;
+    right: auto;
+    bottom: max(var(--qs-space-4), env(safe-area-inset-bottom));
+    width: min(900px, calc(100vw - 48px));
+    transform: translateX(-50%);
+    padding-bottom: 0;
+    border: 1px solid var(--qs-border);
+    border-radius: var(--qs-radius-card);
+    box-shadow: 0 12px 32px -16px rgb(9 9 11 / 24%);
+  }
+  .qs-sg-nav-inner {
+    max-width: none;
+    height: 60px;
+    padding: 0 var(--qs-space-2) 0 var(--qs-space-5);
+  }
+  .qs-sg-workspace {
+    --qs-sg-nav-h: 80px;
+  }
+}
+@media (max-width: 759.98px) {
+  .qs-sg-nav {
+    box-shadow: none;
+  }
+}
+/* Phones: the card is the page, so no hairline frame or radius (keeps the rule in the phone block above). */
+@media (max-width: 479px) {
+  .qs-sg-card,
+  .qs-sg-cardmain.has-backdrop .qs-sg-card {
+    border-radius: 0;
+    box-shadow: none;
+  }
+}

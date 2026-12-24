@@ -34,10 +34,10 @@ export interface StatusBadgeProps {
 /** Envelope status badge: 22px (sm 20) rounded rectangle, icon + label + colour, never colour alone (DESIGN.md §3.2). */
 export function StatusBadge({ status, actionRequired, size = 'md', className }: StatusBadgeProps) {
   const key = statusKey(status, actionRequired)
-  const { label, Icon } = BADGE[key]
+  const { label } = BADGE[key]
   return (
     <span className={cx('qs-badge', `qs-badge--${size}`, `qs-status--${key}`, className)}>
-      <Icon size={size === 'sm' ? 13 : 14} aria-hidden />
+      <span className="qs-badge__dot" aria-hidden />
       {label}
     </span>
   )

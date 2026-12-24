@@ -1,7 +1,9 @@
-/* Global baseline for design v2 (docs/DESIGN.md §3.4 and §8.4). Imported right after tokens.css.
-   Inter everywhere; headings 600 with negative tracking; no italic or accent-coloured heading words. */
+/* Global baseline for design v3 D (design/v3/d-reference). Imported right after tokens.css.
+   Inter body 14px; headings Geist 500 with negative tracking (never bold); off-white canvas. */
 :root {
   font-family: var(--qs-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
   font-feature-settings: var(--qs-font-features);
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
@@ -22,16 +24,41 @@
 
 :is(h1, h2, h3, h4) {
   margin: 0;
+  font-family: var(--qs-font-display);
   font-weight: var(--qs-weight-display);
   letter-spacing: var(--qs-tracking-display);
+  color: var(--qs-text);
 }
 
-/* v1 headings used an italic, accent-coloured <em> word; v2 renders it upright in the heading colour. */
+h1 {
+  letter-spacing: -0.04em;
+}
+
+/* Two-tone headings: <h2>Lead <span class="qs-muted">continuation</span></h2> */
+.qs-muted {
+  color: var(--qs-text-muted);
+}
+
 :is(h1, h2, h3, h4) em {
   font-style: normal;
   color: inherit;
 }
 
+.qs-display {
+  font-family: var(--qs-font-display);
+  font-weight: 500;
+}
+
+.qs-mono {
+  font-family: var(--qs-font-mono);
+}
+
 .qs-tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Lucide icons: 1.5 stroke everywhere unless a component overrides it */
+svg.lucide {
+  stroke-width: 1.5;
+  flex: none;
 }

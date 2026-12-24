@@ -113,3 +113,63 @@
 
 /* #156 Sign now notice: confirmation after resending the verification email. */
 .qs-signnow__sent { display: inline-flex; align-items: center; gap: 6px; font-size: var(--qs-text-small); font-weight: var(--qs-weight-medium); color: var(--qs-success-strong); white-space: nowrap; }
+
+/* ---------- Design v3 D (design/v3/d-reference/dashboard.html). Local overrides of kit styles. ---------- */
+.qs-envs .qs-page__title { font-family: var(--qs-font-display); font-weight: 500; font-size: 30px; line-height: 1.15; letter-spacing: -0.03em; }
+.qs-envs .qs-page__lede { font-family: var(--qs-font-display); font-size: 15px; color: var(--qs-text-muted); margin-top: 4px; }
+.qs-envs__acts { display: flex; gap: 8px; }
+.qs-envs__acts .qs-btn--primary { background: var(--qs-ink); border-color: var(--qs-ink); color: #fff; }
+
+.qs-envs__tabs { margin: 22px 0 16px; }
+.qs-envs__tabs .qs-tabs--underline { gap: 24px; }
+.qs-envs__tabs .qs-tabs--underline .qs-tabs__tab { height: 42px; padding: 0; font-weight: 400; color: var(--qs-text-muted); }
+.qs-envs__tabs .qs-tabs--underline .qs-tabs__tab.is-on { color: var(--qs-ink); font-weight: 500; }
+.qs-envs__tabs .qs-tabs--underline .qs-tabs__tab.is-on::after { background: var(--qs-ink); border-radius: 0; }
+.qs-envs__tabs .qs-tabs__count { height: 20px; line-height: 20px; border-radius: 10px; font-size: 12px; background: var(--qs-bg-sunken); color: var(--qs-text-muted); }
+.qs-envs__tabs .qs-tabs--underline .qs-tabs__tab.is-on .qs-tabs__count { background: var(--qs-ink); color: #fff; }
+
+.qs-envs__toolbar { gap: 8px; margin-bottom: 16px; }
+.qs-envs__search { width: 300px; }
+.qs-envs .qs-filter:not(.is-set) { border-style: dashed; box-shadow: none; }
+.qs-envs .qs-filter { font-size: 13px; font-weight: 400; color: var(--qs-text-muted); }
+.qs-envs .qs-filter__trigger { font-weight: 400; }
+.qs-envs .qs-filter__plus { color: var(--qs-text-muted); }
+
+/* Bordered table, grey header, quiet hover */
+.qs-envs .qs-table-wrap { border: 1px solid var(--qs-border); border-radius: 12px; box-shadow: none; }
+.qs-envs .qs-table th {
+  height: 40px; padding: 0 14px; background: var(--qs-canvas); color: var(--qs-text-muted);
+  font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none;
+}
+@media (min-width: 760px) { .qs-envs .qs-table td { height: 56px; padding: 8px 14px; font-size: 13.5px; border-bottom-color: var(--qs-bg-sunken); } }
+.qs-envs .qs-table tbody tr:hover td { background: var(--qs-canvas); }
+.qs-envs .qs-table tbody tr:hover .qs-avatar-group { --qs-avatar-ring: var(--qs-canvas); }
+
+.qs-envs__doc { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.qs-envs__fi { flex: none; width: 32px; height: 32px; border-radius: 7px; background: var(--qs-bg-sunken); display: grid; place-items: center; color: var(--qs-text-muted); }
+.qs-envs .qs-envs__title-cell { flex-direction: column; align-items: stretch; gap: 1px; }
+.qs-envs .qs-envs__title { font-weight: 500; color: var(--qs-ink); }
+.qs-envs .qs-envs__to { flex: none; font-size: 12px; }
+
+.qs-envs__recipients { gap: 8px; }
+.qs-envs__prog { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--qs-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qs-envs__line { width: 56px; height: 4px; border-radius: 2px; background: var(--qs-bg-sunken); overflow: hidden; }
+.qs-envs__line i { display: block; height: 100%; background: var(--qs-ink); }
+
+/* Status pill chip with dot (icon hidden, label kept) */
+.qs-envs__st.qs-badge { height: 22px; gap: 6px; padding: 0 8px; border: 0; border-radius: 4px; font-size: 12px; box-shadow: none; }
+.qs-envs__st.qs-badge svg { display: none; }
+.qs-envs__st.qs-status--action { background: var(--qs-ink); color: #fff; }
+
+.qs-envs__time { font-size: 13.5px; }
+.qs-envs__sender { color: var(--qs-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.qs-envs__footer { margin-top: 14px; }
+.qs-envs__footer .qs-pagination--solo { text-align: left; color: var(--qs-text-muted); font-size: 13.5px; }
+.qs-envs__footer .qs-pagination { justify-content: space-between; width: 100%; }
+.qs-envs__footer .qs-pagination__range { margin-right: auto; color: var(--qs-text-muted); font-size: 13.5px; }
+
+@media (max-width: 1279.98px) { .qs-envs .qs-envs__c-sender { display: none; } }
+@media (max-width: 759.98px) {
+  .qs-envs__acts .qs-envs__upload { display: none; }
+  .qs-envs__fi { display: none; }
+}

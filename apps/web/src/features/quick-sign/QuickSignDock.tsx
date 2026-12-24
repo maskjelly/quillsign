@@ -1,4 +1,4 @@
-import { Keyboard, Maximize2, Minus, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Keyboard, Maximize, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { IconButton, Kbd } from '../../ui'
 
@@ -10,6 +10,9 @@ interface Props {
   fieldCount: number
   signatureCount: number
   showKeys: boolean
+  page: number
+  pageCount: number
+  onGoToPage: (index: number) => void
   onZoom: (delta: number) => void
   onFit: () => void
   onToggleKeys: (open: boolean) => void
@@ -31,7 +34,7 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
  * Floating toolbar at the bottom of the document well (DESIGN.md §4.7 zoom pill): zoom, fit width,
  * the placed-field count and the keyboard shortcut sheet.
  */
-export function QuickSignDock({ scale, fieldCount, signatureCount, showKeys, onZoom, onFit, onToggleKeys }: Props) {
+export function QuickSignDock({ scale, fieldCount, signatureCount, showKeys, page, pageCount, onGoToPage, onZoom, onFit, onToggleKeys }: Props) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -60,18 +63,32 @@ export function QuickSignDock({ scale, fieldCount, signatureCount, showKeys, onZ
       )}
       <div className="qs-quick-zoom" role="group" aria-label="Zoom">
         <IconButton label="Zoom out" disabled={scale <= MIN_ZOOM} onClick={() => onZoom(-0.2)}>
-          <Minus size={16} strokeWidth={1.75} />
+          <ZoomOut size={16} strokeWidth={1.5} />
         </IconButton>
         <span className="qs-quick-zoom__value" aria-live="polite">
           {Math.round(scale * 100)}%
         </span>
         <IconButton label="Zoom in" disabled={scale >= MAX_ZOOM} onClick={() => onZoom(0.2)}>
-          <Plus size={16} strokeWidth={1.75} />
-        </IconButton>
-        <IconButton label="Fit width" onClick={onFit}>
-          <Maximize2 size={15} strokeWidth={1.75} />
+          <ZoomIn size={16} strokeWidth={1.5} />
         </IconButton>
       </div>
+      <span className="qs-quick-vsep" aria-hidden />
+      <div className="qs-quick-pager" role="group" aria-label="Pages">
+        <IconButton label="Previous page" disabled={page <= 0} onClick={() => onGoToPage(page - 1)}>
+          <ChevronLeft size={16} strokeWidth={1.5} />
+        </IconButton>
+        <span className="qs-quick-zoom__value is-pages">
+          <span className="qs-visually-hidden">Page </span>
+          {page + 1} / {pageCount}
+        </span>
+        <IconButton label="Next page" disabled={page >= pageCount - 1} onClick={() => onGoToPage(page + 1)}>
+          <ChevronRight size={16} strokeWidth={1.5} />
+        </IconButton>
+      </div>
+      <span className="qs-quick-vsep" aria-hidden />
+      <IconButton label="Fit width" onClick={onFit}>
+        <Maximize size={16} strokeWidth={1.5} />
+      </IconButton>
       {fieldCount > 0 && (
         <div className="qs-quick-count" role="status">
           <span className={signatureCount ? 'qs-quick-count__dot is-ready' : 'qs-quick-count__dot'} aria-hidden />
@@ -88,7 +105,7 @@ export function QuickSignDock({ scale, fieldCount, signatureCount, showKeys, onZ
           onClick={() => onToggleKeys(!showKeys)}
           className={showKeys ? 'is-active' : undefined}
         >
-          <Keyboard size={16} strokeWidth={1.75} />
+          <Keyboard size={16} strokeWidth={1.5} />
         </IconButton>
       </div>
     </div>

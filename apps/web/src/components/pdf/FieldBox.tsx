@@ -1,4 +1,4 @@
-import { GripVertical, X } from 'lucide-react'
+import { Copy, GripVertical, PenLine, Trash2 } from 'lucide-react'
 import { useRef } from 'react'
 import type { Field, PageSize } from './types'
 import { LINE_FACTOR, TEXT_FONT, TEXT_PAD, textFieldWidth } from '../../lib/text'
@@ -12,14 +12,20 @@ interface Props {
   onSelect: () => void
   onChange: (patch: Partial<Field>) => void
   onDelete: () => void
+  /** Floating toolbar actions (Quick Sign). Omitted actions are not shown. */
+  onDuplicate?: () => void
+  onEdit?: () => void
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const LABELS = { signature: 'Signature', initials: 'Initials', text: 'Text', date: 'Date', check: 'Checkmark' } as const
 
-export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect, onChange, onDelete }: Props) {
+export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect, onChange, onDelete, onDuplicate, onEdit }: Props) {
   const drag = useRef<{ mode: 'move' | 'resize'; sx: number; sy: number; f: Field } | null>(null)
   const isText = f.kind === 'text' || f.kind === 'date'
+  const inputRef = useRef<HTMLInputElement>(null)
+  // Editing a text field means typing in it; other kinds hand off to the page (e.g. redo the mark).
+  const edit = onEdit && (isText ? () => inputRef.current?.focus() : onEdit)
 
   const start = (mode: 'move' | 'resize') => (e: React.PointerEvent) => {
     if (e.button !== 0) return
@@ -88,6 +94,7 @@ export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect,
     >
       {isText ? (
         <input
+          ref={inputRef}
           className="field-input"
           value={f.text ?? ''}
           autoFocus={autoFocus}
@@ -130,15 +137,24 @@ export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect,
               <GripVertical size={14} strokeWidth={2} aria-hidden />
             </button>
           )}
-          <button
-            className="field-delete"
-            title="Remove"
-            aria-label="Remove field"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onDelete}
-          >
-            <X size={12} strokeWidth={2.5} aria-hidden />
-          </button>
+          <div className="field-toolbar" role="toolbar" aria-label="Field actions" onPointerDown={(e) => e.stopPropagation()}>
+            {onDuplicate && (
+              <button type="button" title="Duplicate" aria-label="Duplicate field" onClick={onDuplicate}>
+                <Copy size={15} strokeWidth={1.5} aria-hidden />
+              </button>
+            )}
+            {edit && (
+              <button type="button" title="Edit" aria-label="Edit field" onClick={edit}>
+                <PenLine size={15} strokeWidth={1.5} aria-hidden />
+              </button>
+            )}
+            <button type="button" className="field-delete" title="Remove" aria-label="Remove field" onClick={onDelete}>
+              <Trash2 size={15} strokeWidth={1.5} aria-hidden />
+            </button>
+          </div>
+          <span className="field-handle is-tl" aria-hidden />
+          <span className="field-handle is-tr" aria-hidden />
+          <span className="field-handle is-bl" aria-hidden />
           <span
             className="field-resize"
             title={isText ? 'Drag to change text size' : 'Drag to resize'}

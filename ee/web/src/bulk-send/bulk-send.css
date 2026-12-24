@@ -156,3 +156,31 @@
   .qs-bulk__stats > div { padding: var(--qs-space-2) var(--qs-space-3); }
   .qs-bulk__columns-actions > .qs-btn { width: 100%; }
 }
+
+/* ---- Design v3 D restyle (ruled, monochrome) ---- */
+.qs-bulk .qs-card { box-shadow: none; border-radius: 12px; }
+.qs-bulk .qs-page__title,
+.qs-bulk .qs-card__title,
+.qs-bulk__subhead { font-family: var(--qs-font-display); font-weight: 500; letter-spacing: -0.02em; color: var(--qs-ink, var(--qs-text)); }
+.qs-bulk .qs-page__title { letter-spacing: -0.04em; }
+.qs-bulk .qs-table th { background: var(--qs-canvas, var(--qs-bg-subtle)); font-weight: 500; font-size: 12.5px; color: var(--qs-text-muted); height: 40px; }
+.qs-bulk .qs-table td { height: 52px; font-size: 13.5px; }
+.qs-bulk .qs-table tbody tr:hover td { background: var(--qs-canvas, var(--qs-bg-subtle)); }
+.qs-bulk__collist, .qs-bulk__stats, .qs-bulk__file { border-color: var(--qs-rail, var(--qs-border)); border-radius: 12px; }
+.qs-bulk__collist li + li, .qs-bulk__stats > div + div { border-color: var(--qs-rail, var(--qs-border)); }
+.qs-bulk__file { background: var(--qs-canvas, var(--qs-surface-subtle)); }
+.qs-bulk__stats { background: var(--qs-surface); }
+.qs-bulk__stats > div { padding: 16px 20px; }
+.qs-bulk__stats dd,
+.qs-bulk__progress-label strong { font-family: var(--qs-font-display); font-weight: 500; font-size: 28px; line-height: 1.15; letter-spacing: -0.04em; color: var(--qs-ink, var(--qs-text)); }
+.qs-bulk__stats > .is-bad dd { color: var(--qs-danger); }
+.qs-bulk__colname { border-radius: 6px; background: var(--qs-canvas, var(--qs-surface-subtle)); }
+/* Upsell: ruled panel with a field-colour band. */
+.qs-bulk__upsell-wrap { display: flex; border: 1px solid var(--qs-rail, var(--qs-border)); border-radius: 12px; overflow: hidden; background: var(--qs-surface); }
+.qs-bulk__upsell-band { flex: 0 0 8px; background: var(--qs-field-blue, var(--qs-accent)); }
+.qs-bulk__upsell-wrap > .qs-notice { flex: 1; min-width: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.qs-bulk__upsell-wrap .qs-notice__title { font-family: var(--qs-font-display); font-weight: 500; letter-spacing: -0.02em; color: var(--qs-ink, var(--qs-text)); }
+/* Stepper in a ruled strip */
+.qs-bulk .qs-stepper { padding: 12px 16px; border: 1px solid var(--qs-rail, var(--qs-border)); border-radius: 12px; background: var(--qs-surface); }
+.qs-bulk .qs-stepper__step.is-current, .qs-bulk .qs-stepper__step[aria-current] { color: var(--qs-ink, var(--qs-text)); }
+.qs-bulk .qs-stepper__step.is-complete:not(:last-child)::after { background: var(--qs-ink, var(--qs-text)); }

@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quillsign: sign any PDF in your browser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- shared SVG defs: logo nib, iso lattice -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="nib" viewBox="0 0 24 24">
+      <g transform="rotate(-40 12 12)">
+        <path fill="currentColor" d="M12 1.5 18.2 8.6 15.6 15.6 13.2 22.5h-2.4L8.4 15.6 5.8 8.6Z"/>
+        <path d="M12 9.6v7.4" stroke="var(--nib-cut,#09090b)" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="12" cy="9.2" r="1.7" fill="var(--nib-cut,#09090b)"/>
+      </g>
+    </symbol>
+    <pattern id="iso" width="104" height="60" patternUnits="userSpaceOnUse">
+      <path d="M0 0 52 30 104 0 M0 60 52 30 104 60 M52 30v30" stroke="#e6e6e9" fill="none"/>
+    </pattern>
+    <symbol id="cursor" viewBox="0 0 26 30"><path d="M2 2v22.5l6.2-5.6 4.1 9.3 4-1.8-4-9.1h8.6Z" fill="#09090b" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<header class="site-header">
+  <nav class="nav">
+    <div class="nav-left">
+      <a class="logo" href="#"><span class="logo-mark"><svg><use href="#nib"/></svg></span>Quillsign</a>
+      <div class="nav-links">
+        <a href="#">Product <i data-lucide="chevron-down"></i></a>
+        <a href="#">Solutions <i data-lucide="chevron-down"></i></a>
+        <a href="#">Developers <i data-lucide="chevron-down"></i></a>
+        <a href="#">Open source</a>
+        <a href="#">Enterprise</a>
+        <a href="#pricing">Pricing</a>
+      </div>
+    </div>
+    <div class="nav-right">
+      <a class="login" href="#">Login</a>
+      <a class="btn" href="#">Send for signature</a>
+      <a class="btn btn-primary" href="quicksign.html">Sign a PDF now</a>
+      <button class="nav-burger" aria-label="Menu"><i data-lucide="menu"></i></button>
+    </div>
+  </nav>
+</header>
+
+<main>
+<!-- ───────────── Hero ───────────── -->
+<section>
+  <div class="rail hero">
+    <div class="hero-split">
+      <div class="hero-copy">
+        <div class="hero-kicker"><span class="k-ico"><i data-lucide="check"></i></span><b>Free</b><span class="sep"></span>No account needed</div>
+        <h1 class="h1">Sign any PDF in your browser</h1>
+        <p class="lede">No printing, no scanning. <b>Open your PDF, add your signature, and download it signed.</b></p>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="quicksign.html">Sign a PDF now</a>
+          <a class="btn btn-lg" href="dashboard.html">Send for signature</a>
+        </div>
+      </div>
+      <div class="hero-field field field-blue field-center">
+        <div class="ui-card qs-card">
+          <div class="crumb"><span class="c1">Quick Sign</span><i data-lucide="chevron-right"></i><span>Consulting Agreement.pdf</span></div>
+          <div class="tool-chips">
+            <span class="chip on"><i data-lucide="signature"></i>Signature</span>
+            <span class="chip"><i data-lucide="pen-line"></i>Initials</span>
+            <span class="chip"><i data-lucide="type"></i>Text</span>
+            <span class="chip"><i data-lucide="calendar"></i>Date</span>
+          </div>
+          <div class="paper">
+            <div class="page tall">
+              <div class="pt">Consulting Agreement</div>
+              <div class="bar w90"></div><div class="bar"></div><div class="bar w80"></div><div class="bar w60"></div>
+              <div style="height:8px"></div>
+              <div class="bar w30" style="background:#e0e0e4"></div>
+              <div class="bar"></div><div class="bar w90"></div><div class="bar w70"></div>
+              <div style="height:8px"></div>
+              <div class="bar w30" style="background:#e0e0e4"></div>
+              <div class="bar w80"></div><div class="bar w45"></div>
+              <div style="height:8px"></div>
+              <div class="bar w30" style="background:#e0e0e4"></div>
+              <div class="bar"></div><div class="bar w90"></div><div class="bar"></div><div class="bar w60"></div>
+              <div class="sig-row">
+                <div class="sig-slot">
+                  <div class="placed">
+                    <span class="tag">You</span>
+                    <svg class="ink" viewBox="0 0 120 38" fill="none"><path d="M4 30C9 14 13 6 16 8s-2 22 2 22 7-18 11-18-1 14 4 14 6-10 9-10 0 8 4 8 5-12 9-12-3 13 3 13c4 0 6-5 10-5s4 4 8 4 8-6 14-6c5 0 9 2 22 0" stroke="#09090b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span class="h" style="left:-4px;top:-4px"></span><span class="h" style="right:-4px;top:-4px"></span><span class="h" style="left:-4px;bottom:-4px"></span><span class="h" style="right:-4px;bottom:-4px"></span>
+                  </div>
+                  <small>Client signature</small>
+                </div>
+                <div class="sig-slot"><span class="date-slot">25 Dec 2026</span><small>Date</small></div>
+              </div>
+              <div style="height:14px"></div>
+            </div>
+          </div>
+          <div class="qs-foot">
+            <span class="meta"><i data-lucide="shield-check"></i>Stays on this device</span>
+            <span class="btn btn-primary" style="height:36px;font-size:14px">Download signed PDF</span>
+          </div>
+          <svg class="cursor" style="right:20px;bottom:-12px"><use href="#cursor"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- trust facts grid, in the place of a logo grid -->
+  <div class="rail">
+    <div class="trust">
+      <div class="trust-cell"><span class="plus"></span><i data-lucide="github"></i>Open source AGPL-3.0</div>
+      <div class="trust-cell"><i data-lucide="fingerprint"></i>SHA-256 fingerprints</div>
+      <div class="trust-cell"><span class="plus"></span><i data-lucide="scroll-text"></i>Tamper-evident audit trail</div>
+      <div class="trust-cell"><i data-lucide="stamp"></i>Sealed PDFs</div>
+      <div class="trust-cell"><span class="plus"></span><i data-lucide="file-check-2"></i>Works on any PDF</div>
+      <div class="trust-cell last-row hide-m keep-m"><i data-lucide="user-x"></i>No account to sign</div>
+      <div class="trust-cell last-row hide-m"><span class="plus"></span><i data-lucide="hard-drive"></i>Nothing uploaded</div>
+      <div class="trust-cell last-row hide-m"><i data-lucide="list-ordered"></i>Signer order</div>
+      <div class="trust-cell last-row hide-m"><span class="plus"></span><i data-lucide="webhook"></i>REST API &amp; webhooks</div>
+      <div class="trust-cell last-row hide-m"><i data-lucide="server"></i>Self-host with Docker</div>
+    </div>
+  </div>
+</section>
+
+<div class="joint"><i></i></div>
+
+<!-- ───────────── Intro + three products + founder note ───────────── -->
+<section class="panel">
+  <div class="pad">
+    <h2 class="h2">Sign it yourself or send it to anyone <span class="muted">with one product for quick signatures, signing workflows and proof that holds up</span></h2>
+    <div class="iso-grid">
+      <a class="iso-card" href="#">
+        <div class="iso-art">
+          <svg class="bg"><rect width="100%" height="100%" fill="url(#iso)"/></svg>
+          <svg class="cube" viewBox="0 0 120 136"><path d="M60 0 120 34 60 68 0 34Z" fill="#c8158f"/><path d="M0 34 60 68v68L0 102Z" fill="#8f0566"/><path d="M60 68 120 34v68l-60 34Z" fill="#fe6737"/><g transform="matrix(1 .567 -1 .567 60 0) translate(16 16) scale(1.15)" fill="none" stroke="#fe8a5f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 18 9 15.5 16 13 22h-2l-2.5-6L6 9Z"/><path d="M12 9v7"/></g></svg>
+        </div>
+        <h3 class="h3">Quick Sign <i data-lucide="chevron-right"></i></h3>
+        <p>Open a PDF, sign it and download it in the browser. Free, no account, nothing uploaded.</p>
+      </a>
+      <a class="iso-card" href="#">
+        <div class="iso-art">
+          <svg class="bg"><rect width="100%" height="100%" fill="url(#iso)"/></svg>
+          <svg class="cube" viewBox="0 0 120 136"><path d="M60 0 120 34 60 68 0 34Z" fill="#3a50c9"/><path d="M0 34 60 68v68L0 102Z" fill="#2436a0"/><path d="M60 68 120 34v68l-60 34Z" fill="#59a7de"/><g transform="matrix(1 .567 -1 .567 60 0) translate(16 16) scale(1.15)" fill="none" stroke="#8cc5ee" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 21.7a.5.5 0 0 0 .9 0l6.5-19a.5.5 0 0 0-.6-.6l-19 6.5a.5.5 0 0 0 0 .9l7.9 3.2a2 2 0 0 1 1.1 1.1z"/><path d="m21.9 2.1-11 11"/></g></svg>
+        </div>
+        <h3 class="h3">Send for signature <i data-lucide="chevron-right"></i></h3>
+        <p>Upload PDFs, add signers in order, place fields and send. Signers need no account.</p>
+      </a>
+      <a class="iso-card" href="#">
+        <div class="iso-art">
+          <svg class="bg"><rect width="100%" height="100%" fill="url(#iso)"/></svg>
+          <svg class="cube" viewBox="0 0 120 136"><path d="M60 0 120 34 60 68 0 34Z" fill="#f7ab2a"/><path d="M0 34 60 68v68L0 102Z" fill="#ec9a13"/><path d="M60 68 120 34v68l-60 34Z" fill="#b0067e"/><g transform="matrix(1 .567 -1 .567 60 0) translate(16 16) scale(1.15)" fill="none" stroke="#b0067e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></g></svg>
+        </div>
+        <h3 class="h3">Verify a signed PDF <i data-lucide="chevron-right"></i></h3>
+        <p>Drop in any Quillsign PDF to check its fingerprint, seal and audit trail in seconds.</p>
+      </a>
+    </div>
+  </div>
+  <div class="pad" style="border-top:1px solid var(--line);background:var(--white)">
+    <div class="story">
+      <div>
+        <div class="stat">Why we built it</div>
+        <div class="stat-l">A note from the founder</div>
+        <blockquote>“I always had trouble signing documents properly. Printing, signing, scanning, emailing, for one line of ink. <span class="muted">So we made signing a PDF take less time than finding a pen, and made the proof something anyone can check.”</span></blockquote>
+        <div class="who">
+          <span class="av"><svg style="--nib-cut:#09090b;color:#fff"><use href="#nib"/></svg></span>
+          <div><b>Quillsign founder</b><span>Open-source e-signatures</span></div>
+        </div>
+      </div>
+      <div class="story-art">
+        <div class="field field-orange">
+          <div class="ui-card" style="width:290px;padding:18px">
+            <div style="display:flex;align-items:center;gap:10px">
+              <span style="width:34px;height:34px;border-radius:8px;background:var(--fill);display:grid;place-items:center"><i data-lucide="file-text"></i></span>
+              <div style="flex:1;min-width:0"><div style="font-family:var(--font-display);font-weight:500;font-size:14px">Lease renewal.pdf</div><div style="font-size:12px;color:var(--grey)">Signed by 2 of 2 · Sealed</div></div>
+              <span class="pill green">Completed</span>
+            </div>
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+              <div style="display:flex;justify-content:space-between"><span class="muted">Fingerprint</span><span class="mono" style="font-size:11.5px">9f3a…c21e</span></div>
+              <div style="display:flex;justify-content:space-between"><span class="muted">Audit events</span><span>14, chain intact</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="barline"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="joint"><i></i></div>
+
+<!-- ───────────── Product suite bento ───────────── -->
+<section class="panel">
+  <div class="pad">
+    <h2 class="h2">Everything between “please sign” and a signed PDF. <span class="muted">Quick signatures for you, signing workflows for everyone else, in one place.</span></h2>
+
+    <div class="bento c2">
+      <div class="cell">
+        <p class="tt">Quick Sign <span class="muted">keeps your PDF on your device. Nothing is uploaded, ever.</span></p>
+        <div class="art">
+          <div class="fade-x" style="display:flex;gap:10px;justify-content:center;margin:0 -32px">
+            <span class="chip" style="height:42px;padding:0 18px;font-size:14px;color:var(--grey-400)"><i data-lucide="file-text"></i>Lease renewal.pdf</span>
+            <span class="chip on" style="height:42px;padding:0 18px;font-size:14px"><i data-lucide="file-pen-line"></i>Consulting Agreement.pdf</span>
+            <span class="chip" style="height:42px;padding:0 18px;font-size:14px;color:var(--grey-400)"><i data-lucide="file-text"></i>W-9 form.pdf</span>
+          </div>
+          <div class="frag fade-b" style="width:410px;margin:28px auto 0;padding:14px 20px 0;height:250px">
+            <ol class="num-list">
+              <li><span>1.</span><span>Open the PDF. It renders right here in the browser.</span></li>
+              <li><span>2.</span><span>Draw, type or photograph your signature.</span></li>
+              <li><span>3.</span><span>Place it on any page, with initials, text or a date.</span></li>
+              <li><span>4.</span><span>Download the signed PDF <span class="tok"><i data-lucide="hard-drive"></i>0 bytes uploaded</span></span></li>
+              <li><span>5.</span><span>Close the tab. Nothing is kept.</span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+      <div class="cell">
+        <p class="tt">Draw <span class="muted">with your trackpad, type it, or hand off to your phone with a QR code.</span></p>
+        <div class="art" style="display:flex;justify-content:center;gap:16px">
+          <div class="frag" style="width:300px;height:250px;overflow:hidden">
+            <div style="display:flex;gap:4px;padding:10px;border-bottom:1px solid var(--line)">
+              <span class="chip on" style="height:28px">Draw</span><span class="chip" style="height:28px;border-color:transparent">Type</span><span class="chip" style="height:28px;border-color:transparent">Phone</span>
+            </div>
+            <div style="position:relative;height:150px;margin:14px;border:1px dashed var(--grey-300);border-radius:8px;background:var(--canvas)">
+              <svg viewBox="0 0 240 90" style="position:absolute;inset:14px 18px;width:calc(100% - 36px);height:calc(100% - 28px)" fill="none"><path d="M8 62C18 30 26 14 32 18s-4 44 4 44 14-36 22-36-2 28 8 28 12-20 18-20 0 16 8 16 10-24 18-24-6 26 6 26c8 0 12-10 20-10s8 8 16 8 16-12 28-12c10 0 18 4 44 0" stroke="#09090b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <div style="position:absolute;left:14px;right:14px;bottom:22px;border-top:1px solid var(--line)"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:0 14px;font-size:12px;color:var(--grey)"><span>Clear</span><span style="color:var(--ink);font-weight:500">Use signature</span></div>
+          </div>
+          <div class="frag" style="width:150px;height:200px;padding:14px;text-align:center;align-self:center">
+            <div id="qr" style="width:96px;height:96px;margin:4px auto 0"></div>
+            <div style="font-size:12px;font-weight:500;margin-top:12px">Sign on your phone</div>
+            <div style="font-size:11px;color:var(--grey);margin-top:4px">Scan to draw with your finger</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="bento c2">
+      <div class="cell">
+        <p class="tt">Envelopes <span class="muted">send one or many PDFs to every signer, in the order you choose.</span></p>
+        <div class="art">
+          <div class="frag fade-r" style="margin-right:-60px;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:0;height:100%">
+            <div class="frag-h">Recipients <span class="muted" style="font-size:13px;font-family:var(--font-body);font-weight:400">Signer order on</span></div>
+            <div class="frag-row frag-th"><span style="width:28px">#</span><span style="width:70px">Status</span><span style="width:130px">Name</span><span>Role</span></div>
+            <div class="frag-row"><span style="width:28px" class="muted">1</span><span style="width:70px"><span class="pill green">Signed</span></span><span style="width:130px;font-weight:500">Jane Cooper</span><span>Signer <span class="muted">· jane@northwind.co</span></span></div>
+            <div class="frag-row"><span style="width:28px" class="muted">2</span><span style="width:70px"><span class="pill blue">Sent</span></span><span style="width:130px;font-weight:500">Wade Warren</span><span>Signer <span class="muted">· wade@northwind.co</span></span></div>
+            <div class="frag-row"><span style="width:28px" class="muted">3</span><span style="width:70px"><span class="pill amber">Waiting</span></span><span style="width:130px;font-weight:500">Esther Howard</span><span>Approver <span class="muted">· esther@lumen.io</span></span></div>
+            <div class="frag-row"><span style="width:28px" class="muted">–</span><span style="width:70px"><span class="pill grey">CC</span></span><span style="width:130px;font-weight:500">Legal team</span><span>Copy <span class="muted">· legal@lumen.io</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cell">
+        <p class="tt">Reminders <span class="muted">go out on their own until everyone has signed. You just watch it finish.</span></p>
+        <div class="art" style="padding:0 30px">
+          <div style="font-size:13px;color:var(--grey-600);display:flex;align-items:center;gap:4px">Completed 3 reminders <i data-lucide="chevron-down" style="width:14px;height:14px"></i></div>
+          <div style="font-size:13px;margin:8px 0 14px">Master services agreement · Northwind</div>
+          <div class="frag" style="padding:16px 20px">
+            <ul class="rank">
+              <li><span class="b" style="width:72%">Envelope sent</span><span>Mon 09:00</span></li>
+              <li><span class="b" style="width:64%">Reminder to Wade</span><span>Wed 09:00</span></li>
+              <li><span class="b" style="width:56%">Wade signed</span><span>Wed 11:42</span></li>
+              <li><span class="b" style="width:48%">Reminder to Esther</span><span>Fri 09:00</span></li>
+              <li><span class="b" style="width:40%;background:rgba(22,163,74,.12)">Completed</span><span>Fri 14:12</span></li>
+            </ul>
+          </div>
+          <div class="ai-tag"><i data-lucide="bell"></i>Automatic reminders</div>
+        </div>
+      </div>
+    </div>
+    <div class="bento c3">
+      <div class="cell nb">
+        <p class="tt">Fields <span class="muted">for signatures, initials, text and dates.</span></p>
+        <div class="art">
+          <div class="frag fade-b" style="width:290px;padding:8px;height:200px">
+            <div class="frag-row" style="background:var(--fill);border-radius:8px;border:0"><i data-lucide="signature"></i><span style="flex:1;font-weight:500">Signature</span><i data-lucide="check"></i></div>
+            <div class="frag-row" style="border:0"><i data-lucide="pen-line"></i><span>Initials</span></div>
+            <div class="frag-row" style="border:0"><i data-lucide="type"></i><span>Text</span></div>
+            <div class="frag-row" style="border:0"><i data-lucide="calendar"></i><span>Date signed</span></div>
+            <div class="frag-row" style="border:0;color:var(--grey-400)"><i data-lucide="square-check"></i><span>Checkbox</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cell nb">
+        <p class="tt">Any PDF <span class="muted">works: contracts, leases, forms, even scans.</span></p>
+        <div class="art fade-x" style="display:flex;gap:12px;margin:32px -32px 0;justify-content:center">
+          <div class="page" style="width:92px;height:122px;padding:12px;flex:none"><div class="bar w60"></div><div class="bar"></div><div class="bar w80"></div><div class="bar w70"></div><div class="bar w45"></div></div>
+          <div class="page" style="width:92px;height:122px;padding:12px;flex:none"><div class="bar w45"></div><div class="bar"></div><div class="bar"></div><div class="bar w60"></div><div class="bar w90"></div></div>
+          <div class="page" style="width:92px;height:122px;padding:12px;flex:none;box-shadow:0 0 0 1.5px var(--ink)"><div class="bar w70"></div><div class="bar w90"></div><div class="bar w80"></div><div style="margin-top:22px;border-bottom:1px solid var(--grey-300);height:16px"><svg viewBox="0 0 60 16" style="width:52px;height:16px" fill="none"><path d="M2 13C5 6 7 3 8 4s-1 9 1 9 4-7 6-7-1 6 2 6 3-4 5-4 0 3 2 3 8-3 14-3 10 1 20 0" stroke="#09090b" stroke-width="1.2" stroke-linecap="round"/></svg></div></div>
+          <div class="page" style="width:92px;height:122px;padding:12px;flex:none"><div class="bar w80"></div><div class="bar"></div><div class="bar w60"></div><div class="bar w90"></div><div class="bar w30"></div></div>
+          <div class="page" style="width:92px;height:122px;padding:12px;flex:none"><div class="bar"></div><div class="bar w70"></div><div class="bar w80"></div><div class="bar w45"></div></div>
+        </div>
+      </div>
+      <div class="cell nb">
+        <p class="tt">Download <span class="muted">a sealed PDF with its certificate attached.</span></p>
+        <div class="art">
+          <div class="frag" style="width:290px;padding:6px">
+            <div class="frag-row" style="border-color:var(--line)"><span style="width:30px;height:30px;border-radius:6px;background:var(--fill);display:grid;place-items:center"><i data-lucide="file-check-2"></i></span><span style="flex:1"><b style="font-weight:500;display:block">NDA_signed.pdf</b><span class="muted" style="font-size:12px">Sealed · 3 pages</span></span></div>
+            <div class="frag-row"><span style="width:30px;height:30px;border-radius:6px;background:var(--fill);display:grid;place-items:center"><i data-lucide="scroll-text"></i></span><span style="flex:1"><b style="font-weight:500;display:block">Certificate.pdf</b><span class="muted" style="font-size:12px">Completion record</span></span></div>
+          </div>
+          <div style="position:relative;width:290px;margin-top:14px;display:flex;justify-content:flex-end">
+            <span class="btn btn-primary btn-sm"><i data-lucide="download"></i>Download</span>
+            <svg class="cursor" style="right:-6px;top:18px"><use href="#cursor"/></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="joint"><i></i></div>
+
+<!-- ───────────── Lifecycle ───────────── -->
+<section class="panel">
+  <div class="life">
+    <div class="life-copy">
+      <h2 class="h2">The envelope lifecycle</h2>
+      <div class="steps">
+        <div class="step"><span class="n">01</span><span class="t">Upload</span></div>
+        <div class="step on"><span class="n">02</span><span class="t">Place fields</span>
+          <p>Drag signature, initials, text and date fields onto each page, and assign every field to the right signer.</p></div>
+        <div class="step"><span class="n">03</span><span class="t">Send</span></div>
+        <div class="step"><span class="n">04</span><span class="t">Track</span></div>
+        <div class="step"><span class="n">05</span><span class="t">Complete</span></div>
+      </div>
+      <a class="btn btn-primary btn-lg" href="dashboard.html" style="margin-top:28px">Create envelope</a>
+    </div>
+    <div class="field field-magenta">
+      <div class="place-card">
+        <div class="top">
+          <div><b>Place fields</b><span>Master services agreement · page 2 of 6</span></div>
+          <span class="btn btn-sm"><i data-lucide="plus"></i>Add field</span>
+        </div>
+        <div style="margin-top:16px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:18px 22px 22px;height:390px;position:relative">
+          <div class="bar w45" style="background:#e3e3e7;height:6px;margin-bottom:12px"></div>
+          <div class="bar"></div><div class="bar w90"></div><div class="bar"></div><div class="bar w70"></div>
+          <div style="height:10px"></div>
+          <div class="bar w90"></div><div class="bar"></div><div class="bar w60"></div>
+          <div style="height:10px"></div>
+          <div class="bar"></div><div class="bar w80"></div><div class="bar w45"></div>
+          <div style="position:absolute;left:22px;top:212px;width:170px;height:46px;border:1.5px solid var(--field-magenta);border-radius:5px;background:rgba(176,6,126,.06);display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;font-weight:500;color:var(--field-magenta)"><i data-lucide="signature" style="width:14px;height:14px"></i>Signature · Jane</div>
+          <div style="position:absolute;left:210px;top:212px;width:110px;height:46px;border:1.5px solid var(--link-blue);border-radius:5px;background:rgba(37,99,235,.06);display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;font-weight:500;color:var(--link-blue)"><i data-lucide="calendar" style="width:14px;height:14px"></i>Date · Jane</div>
+          <div style="position:absolute;left:22px;top:290px;width:170px;height:46px;border:1.5px dashed var(--grey-400);border-radius:5px;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;font-weight:500;color:var(--grey)"><i data-lucide="signature" style="width:14px;height:14px"></i>Signature · Wade</div>
+          <svg class="cursor" style="left:178px;top:318px"><use href="#cursor"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="life-strip">
+    <div class="ico3"><span><i data-lucide="upload"></i></span><span class="on"><i data-lucide="send"></i></span><span><i data-lucide="circle-check"></i></span></div>
+    <p><b>Every step</b> is written to a hash-chained audit trail, from upload to the last signature.</p>
+    <a class="link-more" href="#">Learn more <i data-lucide="chevron-right"></i></a>
+  </div>
+</section>
+
+<div class="joint"><i></i></div>
+
+<!-- ───────────── Evidence ───────────── -->
+<section class="panel">
+  <div class="pad center" style="padding-bottom:72px">
+    <h2 class="h2" style="max-width:1020px">Evidence you can check <span class="muted">with a certificate, a seal and an audit trail in every signed PDF</span></h2>
+  </div>
+  <div class="tabs-row">
+    <button class="on">Certificate</button><button>Seal</button><button>Audit trail</button><button>Verify page</button>
+  </div>
+  <div class="field field-green" style="display:grid;place-items:center;padding:64px 0;min-height:560px">
+    <div class="ui-card" style="width:420px;padding:28px">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span class="logo" style="font-size:16px"><span class="logo-mark" style="width:22px;height:22px;border-radius:6px"><svg style="width:13px;height:13px"><use href="#nib"/></svg></span>Quillsign</span>
+        <span class="pill green"><i data-lucide="check" style="width:12px;height:12px"></i>Completed</span>
+      </div>
+      <div style="font-family:var(--font-display);font-weight:500;font-size:22px;letter-spacing:-.02em;margin-top:22px">Certificate of completion</div>
+      <div style="font-size:13px;color:var(--grey);margin-top:4px">Master services agreement · 6 pages</div>
+      <div style="margin-top:20px;border-top:1px solid var(--line)">
+        <div class="frag-row" style="padding:12px 0;border-color:var(--line)"><span class="muted" style="width:120px">Envelope ID</span><span class="mono" style="font-size:12px">env_8Kq2…Xr4</span></div>
+        <div class="frag-row" style="padding:12px 0;border-color:var(--line)"><span class="muted" style="width:120px">SHA-256</span><span class="mono" style="font-size:12px">9f3a 61d0 … 4b7e c21e</span></div>
+        <div class="frag-row" style="padding:12px 0;border-color:var(--line)"><span class="muted" style="width:120px">Jane Cooper</span><span>Signed 24 Dec, 10:14</span></div>
+        <div class="frag-row" style="padding:12px 0;border-color:var(--line)"><span class="muted" style="width:120px">Wade Warren</span><span>Signed 24 Dec, 11:42</span></div>
+        <div class="frag-row" style="padding:12px 0;border-color:var(--line)"><span class="muted" style="width:120px">Audit trail</span><span>14 events · chain intact</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="channels">Every completed envelope includes
+    <span class="chip"><i data-lucide="scroll-text"></i>Certificate</span>
+    <span class="chip"><i data-lucide="stamp"></i>Seal</span>
+    <span class="chip"><i data-lucide="link"></i>Audit trail</span>
+  </div>
+  <div class="bento c3" style="margin:0;border-left:0;border-right:0;border-bottom:0">
+    <div class="cell nb" style="min-height:360px">
+      <p class="tt">Seal <span class="muted">locks the finished PDF. Any later edit breaks it visibly.</span></p>
+      <div class="art"><div class="frag" style="width:300px;padding:6px">
+        <div class="frag-row"><i data-lucide="badge-check" style="color:var(--green)"></i><span style="flex:1;font-weight:500">Seal valid</span><span class="muted" style="font-size:12px">Quillsign</span></div>
+        <div class="frag-row"><i data-lucide="lock"></i><span style="flex:1">Document not modified</span></div>
+        <div class="frag-row"><i data-lucide="clock"></i><span style="flex:1">Sealed 24 Dec 2026, 11:42</span></div>
+      </div></div>
+    </div>
+    <div class="cell nb" style="min-height:360px">
+      <p class="tt">Audit trail <span class="muted">chains every event to the one before it.</span></p>
+      <div class="art fade-b"><div class="frag" style="width:300px;padding:6px 6px 0">
+        <div class="frag-row"><span class="mono muted" style="font-size:11px">#12</span><span style="flex:1">Wade viewed the document</span></div>
+        <div class="frag-row"><span class="mono muted" style="font-size:11px">#13</span><span style="flex:1">Wade signed</span></div>
+        <div class="frag-row"><span class="mono muted" style="font-size:11px">#14</span><span style="flex:1">Envelope completed</span><span class="tok" style="font-size:11px">a91c…</span></div>
+        <div class="frag-row"><span class="mono muted" style="font-size:11px">#15</span><span style="flex:1;color:var(--grey-400)">Copies sent to 3 people</span></div>
+      </div></div>
+    </div>
+    <div class="cell nb" style="min-height:360px">
+      <p class="tt">Verify page <span class="muted">lets anyone check a PDF without an account.</span></p>
+      <div class="art"><div class="frag" style="width:300px;padding:16px">
+        <div style="border:1px dashed var(--grey-300);border-radius:8px;height:70px;display:grid;place-items:center;color:var(--grey);font-size:12.5px;background:var(--canvas)"><span style="display:flex;align-items:center;gap:6px"><i data-lucide="upload"></i>Drop a signed PDF</span></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;font-weight:500;color:var(--green)"><i data-lucide="circle-check"></i>Matches the original</div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<div class="joint"><i></i></div>
+
+<!-- ───────────── Open source & API (dark) ───────────── -->
+<section class="dark">
+  <div class="rail">
+    <div class="dark-split">
+      <h2 class="h2">Open source at the core, <span class="muted">with an API for everything else.</span></h2>
+      <div class="code">
+        <div class="bar-top"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:8px">send-envelope.ts</span></div>
+<pre><span class="k">const</span> <span class="p">res</span> = <span class="k">await</span> <span class="p">fetch</span>(<span class="s">"/api/envelopes"</span>, {
+  <span class="p">method</span>: <span class="s">"POST"</span>,
+  <span class="p">headers</span>: { <span class="p">Authorization</span>: <span class="s">`Bearer ${key}`</span> },
+  <span class="p">body</span>: <span class="p">JSON</span>.<span class="p">stringify</span>({
+    <span class="p">title</span>: <span class="s">"Master services agreement"</span>,
+    <span class="p">signers</span>: [
+      { <span class="p">name</span>: <span class="s">"Jane Cooper"</span>, <span class="p">order</span>: <span class="s">1</span> },
+      { <span class="p">name</span>: <span class="s">"Wade Warren"</span>, <span class="p">order</span>: <span class="s">2</span> },
+    ],
+  }),
+})
+<span class="c">// → 201 Created</span>  <span class="g">status: "sent"</span></pre>
+      </div>
+    </div>
+    <div class="feat3">
+      <div><h4><i data-lucide="github"></i>AGPL-3.0 core</h4><p>The whole signing product is open source. Read it, run it, change it.</p></div>
+      <div><h4><i data-lucide="webhook"></i>REST API and webhooks</h4><p>Create envelopes, add signers and get an event the moment a document completes.</p></div>
+      <div><h4><i data-lucide="server"></i>Self-host with Docker</h4><p>Run Quillsign on your own servers with one container and a SQLite file.</p></div>
+    </div>
+  </div>
+</section>
+
+<div class="joint"><i></i></div>
+
+<!-- ───────────── Pricing ───────────── -->
+<section class="panel" id="pricing">
+  <div class="price-head">
+    <h2 class="h1">Pricing</h2>
+    <span class="toggle"><span class="sw"></span>Yearly <span class="badge-o">2 months free</span></span>
+  </div>
+  <div class="tiers">
+    <div class="tier" style="--c:var(--bar-free)">
+      <div class="tier-top"><div class="cbar"></div></div>
+      <div class="tier-body">
+        <div class="tier-name">Free</div>
+        <div class="price-wrap"><div class="price">$0 <small>/month</small></div></div>
+        <p class="tier-desc">Quick Sign forever, plus a few envelopes a month.</p>
+        <div class="quota"><i data-lucide="send"></i>10 envelopes/month</div>
+        <a class="btn btn-lg btn-block" href="quicksign.html">Sign a PDF now</a>
+      </div>
+      <div class="tier-feats"><ul>
+        <li><i data-lucide="signature"></i><span>Unlimited Quick Sign</span></li>
+        <li><i data-lucide="users"></i><span>Up to 10 signers per envelope</span></li>
+        <li><i data-lucide="layout-template"></i><span>3 templates</span></li>
+        <li><i data-lucide="scroll-text"></i><span>Certificate of completion</span></li>
+        <li><i data-lucide="link"></i><span>Audit trail and verify page</span></li>
+        <li><i data-lucide="code"></i><span>100 API requests/day</span></li>
+      </ul></div>
+    </div>
+    <div class="tier" style="--c:var(--bar-pro)">
+      <div class="tier-top"><div class="cbar"></div></div>
+      <div class="tier-body">
+        <div class="tier-name">Pro <span class="badge-ink">Popular</span></div>
+        <div class="price-wrap"><div class="price">$12 <small>/month</small></div></div>
+        <p class="tier-desc">For freelancers and owners who send every week.</p>
+        <div class="quota"><i data-lucide="send"></i>200 envelopes/month</div>
+        <a class="btn btn-primary btn-lg btn-block" href="#">Start with Pro</a>
+      </div>
+      <div class="tier-feats"><p class="plus-l">Everything in Free, plus</p><ul>
+        <li><i data-lucide="layout-template"></i><span>Unlimited templates</span></li>
+        <li><i data-lucide="users"></i><span>50 signers per envelope</span></li>
+        <li><i data-lucide="palette"></i><span>Your logo and colours</span></li>
+        <li><i data-lucide="webhook"></i><span>Webhooks</span></li>
+        <li><i data-lucide="code"></i><span>10,000 API requests/day</span></li>
+        <li><i data-lucide="archive"></i><span>Unlimited retention</span></li>
+      </ul></div>
+    </div>
+    <div class="tier" style="--c:var(--bar-team)">
+      <div class="tier-top"><div class="cbar"></div></div>
+      <div class="tier-body">
+        <div class="tier-name">Team</div>
+        <div class="price-wrap"><div class="price">$25 <small>per user<br>/month</small></div></div>
+        <p class="tier-desc">For teams that share templates. Minimum 2 seats.</p>
+        <div class="quota"><i data-lucide="send"></i>500 envelopes/user/month</div>
+        <a class="btn btn-lg btn-block" href="#">Start with Team</a>
+      </div>
+      <div class="tier-feats"><p class="plus-l">Everything in Pro, plus</p><ul>
+        <li><i data-lucide="users-round"></i><span>Teams and shared templates</span></li>
+        <li><i data-lucide="send-horizontal"></i><span>Bulk send</span></li>
+        <li><i data-lucide="app-window"></i><span>Embedded signing</span></li>
+        <li><i data-lucide="plug"></i><span>Integrations</span></li>
+        <li><i data-lucide="chart-line"></i><span>Analytics</span></li>
+        <li><i data-lucide="message-square"></i><span>SMS verification</span></li>
+      </ul></div>
+    </div>
+    <div class="tier" style="--c:var(--bar-ent)">
+      <div class="tier-top"><div class="cbar"></div></div>
+      <div class="tier-body">
+        <div class="tier-name">Enterprise</div>
+        <div class="price-wrap"><div class="price">Custom</div><span class="badge-o">Cloud or self-hosted</span></div>
+        <p class="tier-desc">For companies with security reviews and scale.</p>
+        <div class="quota"><i data-lucide="send"></i>Unlimited envelopes</div>
+        <a class="btn btn-lg btn-block" href="#">Talk to us</a>
+      </div>
+      <div class="tier-feats"><p class="plus-l">Everything in Team, plus</p><ul>
+        <li><i data-lucide="key-round"></i><span>SSO and SCIM</span></li>
+        <li><i data-lucide="file-search"></i><span>Organization audit log</span></li>
+        <li><i data-lucide="archive"></i><span>Retention policies and legal hold</span></li>
+        <li><i data-lucide="id-card"></i><span>ID verification</span></li>
+        <li><i data-lucide="brush"></i><span>White-label</span></li>
+        <li><i data-lucide="server"></i><span>Self-hosted license</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<div class="joint"><i></i></div>
+
+<!-- ───────────── Security (dark) ───────────── -->
+<section class="dark">
+  <div class="rail">
+    <div class="pad" style="padding-bottom:64px">
+      <div class="sec-head">
+        <div>
+          <h2 class="h2">Security you can verify</h2>
+          <p class="lede" style="margin-top:20px;font-size:17px;line-height:27px;font-weight:400;color:var(--night-grey);max-width:560px">Every document gets a SHA-256 fingerprint, every event is chained into the audit trail, and the code is open for anyone to read.</p>
+        </div>
+        <a class="link-more" href="#" style="font-size:16px">Learn more <i data-lucide="chevron-right"></i></a>
+      </div>
+      <div class="sec-cells">
+        <div class="sec-cell">
+          <svg class="lines" preserveAspectRatio="none" viewBox="0 0 345 335"><path d="M0 0 172 112 345 0M0 112h345M50 0 0 50M295 0l50 50" stroke="#27272a" fill="none"/></svg>
+          <div class="emblem" style="--c:var(--field-blue)"><span class="ring"><i data-lucide="fingerprint"></i></span></div>
+          <h4>SHA-256 fingerprints</h4><p>Each PDF is hashed at every step, so any change shows.</p>
+        </div>
+        <div class="sec-cell">
+          <svg class="lines" preserveAspectRatio="none" viewBox="0 0 345 335"><path d="M0 0 172 112 345 0M0 112h345M50 0 0 50M295 0l50 50" stroke="#27272a" fill="none"/></svg>
+          <div class="emblem" style="--c:var(--field-green)"><span class="ring"><i data-lucide="link"></i></span></div>
+          <h4>Hash-chained audit trail</h4><p>Events link to the one before. Nothing can be removed quietly.</p>
+        </div>
+        <div class="sec-cell">
+          <svg class="lines" preserveAspectRatio="none" viewBox="0 0 345 335"><path d="M0 0 172 112 345 0M0 112h345M50 0 0 50M295 0l50 50" stroke="#27272a" fill="none"/></svg>
+          <div class="emblem" style="--c:var(--field-magenta)"><span class="ring"><i data-lucide="stamp"></i></span></div>
+          <h4>Sealed PDFs</h4><p>Completed documents are sealed, with the certificate inside.</p>
+        </div>
+      </div>
+    </div>
+    <div class="feat3">
+      <div><h4><i data-lucide="hard-drive"></i>Quick Sign never uploads</h4><p>Your PDF is opened, signed and saved in the browser. It never reaches our servers.</p></div>
+      <div><h4><i data-lucide="code"></i>Open code you can audit</h4><p>Security reviews can read every line that handles your documents.</p></div>
+      <div><h4><i data-lucide="server"></i>Self-host on your servers</h4><p>Keep documents inside your own network when policy requires it.</p></div>
+    </div>
+  </div>
+</section>
+
+<div class="joint"><i></i></div>
+
+<!-- ───────────── FAQ ───────────── -->
+<section class="panel">
+  <div class="pad center">
+    <h2 class="h2">Frequently asked questions</h2>
+    <div class="faq" style="text-align:left">
+      <details open><summary>Is Quick Sign really free? <i data-lucide="plus"></i></summary><p class="ans">Yes. Signing your own PDF with Quick Sign is free with no account, no watermark and no limit. Paid plans are for sending envelopes to other people at volume.</p></details>
+      <details><summary>Does my PDF get uploaded when I use Quick Sign? <i data-lucide="plus"></i></summary><p class="ans">No. The file is opened, signed and saved inside your browser.</p></details>
+      <details><summary>Are Quillsign signatures legally binding? <i data-lucide="plus"></i></summary><p class="ans">Electronic signatures are accepted for most agreements in many countries. Quillsign records consent, identity details and every event so you can show who signed and when.</p></details>
+      <details><summary>How can someone check that a signed PDF wasn't changed? <i data-lucide="plus"></i></summary><p class="ans">Open the verify page and drop in the PDF. It checks the fingerprint, the seal and the audit trail.</p></details>
+      <details><summary>Can I self-host Quillsign? <i data-lucide="plus"></i></summary><p class="ans">Yes. The community edition is AGPL-3.0 and runs from a single Docker container.</p></details>
+      <details><summary>What is the difference between Free and Pro? <i data-lucide="plus"></i></summary><p class="ans">Free includes Quick Sign and 10 envelopes a month. Pro raises that to 200, removes template limits and adds branding and webhooks.</p></details>
+    </div>
+  </div>
+</section>
+
+<div class="joint"><i></i></div>
+
+<!-- ───────────── Final CTA ───────────── -->
+<section class="panel white">
+  <div class="cta">
+    <h2 class="h1">Your next signature is one PDF away</h2>
+    <p class="lede">Open a PDF, sign it, download it. When you need other people to sign, send an envelope and watch it complete.</p>
+    <div class="row">
+      <a class="btn btn-primary btn-lg" href="quicksign.html">Sign a PDF now</a>
+      <a class="btn btn-lg" href="dashboard.html">Send for signature</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ───────────── Footer ───────────── -->
+<footer class="footer">
+  <div class="frail">
+    <div class="fcols">
+      <div><h5>Product</h5><ul><li><a href="#">Quick Sign</a></li><li><a href="#">Envelopes</a></li><li><a href="#">Templates</a></li><li><a href="#">Verify a PDF</a></li></ul></div>
+      <div><h5>Features</h5><ul><li><a href="#">Certificate of completion</a></li><li><a href="#">Audit trail</a></li><li><a href="#">Sealed PDFs</a></li><li><a href="#">Signer order</a></li><li><a href="#">Reminders</a></li></ul></div>
+      <div><h5>Developers</h5><ul><li><a href="#">API reference</a></li><li><a href="#">Webhooks</a></li><li><a href="#">Self-hosting</a></li><li><a href="#">GitHub</a></li></ul></div>
+      <div><h5>Open source</h5><ul><li><a href="#">AGPL-3.0 license</a></li><li><a href="#">Commercial license</a></li><li><a href="#">Contributing</a></li></ul></div>
+      <div><h5>Resources</h5><ul><li><a href="#">Docs</a></li><li><a href="#">Changelog</a></li><li><a href="#">Blog</a></li><li><a href="#">Contact us</a></li></ul></div>
+      <div><h5>Company</h5><ul><li><a href="#">About</a></li><li><a href="#">Security</a></li><li><a href="#">Enterprise</a></li><li><a href="#">Pricing</a></li></ul></div>
+      <div><h5>Policy</h5><ul><li><a href="#">Privacy policy</a></li><li><a href="#">Terms</a></li><li><a href="#">DPA</a></li><li><a href="#">Cookie policy</a></li></ul></div>
+      <div><h5>Follow us</h5><div class="fsocial"><i data-lucide="github"></i><i data-lucide="twitter"></i><i data-lucide="linkedin"></i><i data-lucide="youtube"></i></div></div>
+    </div>
+    <div class="fmark"><div class="big"><span class="bigmark"><svg style="--nib-cut:#1c1c20"><use href="#nib"/></svg></span>Quillsign</div></div>
+  </div>
+  <div class="fbase"><div class="in" style="padding:0 80px"><span>© 2026 Quillsign</span><span><i data-lucide="sparkle" style="width:14px;height:14px"></i>Open source under AGPL-3.0</span><span></span></div></div>
+</footer>
+
+<a class="launcher" href="quicksign.html" aria-label="Sign a PDF"><span class="lbl">Sign a PDF</span><i data-lucide="signature"></i></a>
+
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script>
+  lucide.createIcons({ attrs: { 'stroke-width': 1.5 } });
+  // QR-like grid for the phone hand-off fragment (deterministic, decorative)
+  (function () {
+    const n = 21, s = 96 / n; let seed = 7; const r = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    let svg = `<svg viewBox="0 0 96 96" width="96" height="96"><rect width="96" height="96" fill="#fff"/>`;
+    const finder = (x, y) => `<rect x="${x*s}" y="${y*s}" width="${7*s}" height="${7*s}" fill="#09090b"/><rect x="${(x+1)*s}" y="${(y+1)*s}" width="${5*s}" height="${5*s}" fill="#fff"/><rect x="${(x+2)*s}" y="${(y+2)*s}" width="${3*s}" height="${3*s}" fill="#09090b"/>`;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const inF = (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12);
+      if (!inF && r() > 0.52) svg += `<rect x="${x*s}" y="${y*s}" width="${s+.2}" height="${s+.2}" fill="#09090b"/>`;
+    }
+    svg += finder(0,0) + finder(14,0) + finder(0,14) + `</svg>`;
+    const el = document.getElementById('qr'); if (el) el.innerHTML = svg;
+  })();
+</script>
+</body>
+</html>

@@ -155,3 +155,33 @@ td .qs-an-none { padding: 0; }
   .qs-an-age { align-items: flex-start; }
   .qs-an-waiting__name { max-width: none; }
 }
+
+/* ---- Design v3 D restyle (ruled, monochrome, Geist numbers) ---- */
+.qs-an-kpicard.qs-card { border: 1px solid var(--qs-rail, var(--qs-border)); border-radius: 12px; box-shadow: none; background: var(--qs-surface); overflow: hidden; }
+.qs-an-kpi { padding: 20px 22px; gap: 6px; transition: background .2s ease; }
+.qs-an-kpi:hover { background: var(--qs-canvas, var(--qs-bg)); }
+.qs-an-kpi + .qs-an-kpi { border-left-color: var(--qs-rail, var(--qs-border)); }
+.qs-an-kpi__label { font-size: 12.5px; color: var(--qs-text-muted); font-weight: 500; }
+.qs-an-kpi__value { font-family: var(--qs-font-display); font-weight: 500; font-size: 32px; line-height: 1.1; letter-spacing: -0.04em; color: var(--qs-ink, var(--qs-text)); font-variant-numeric: tabular-nums; }
+.qs-an-kpi__detail { font-size: 12.5px; }
+.qs-an__body .qs-card { box-shadow: none; border-radius: 12px; }
+.qs-an-section__title,
+.qs-an__body .qs-card__title { font-family: var(--qs-font-display); font-weight: 500; letter-spacing: -0.02em; color: var(--qs-ink, var(--qs-text)); }
+.qs-an-section__title { font-size: 18px; }
+.qs-an-chart__fill-top { stop-color: var(--qs-accent); stop-opacity: 0.16; }
+.qs-an-chart__fill-bottom { stop-color: var(--qs-accent); stop-opacity: 0; }
+.qs-an-chart__area { pointer-events: none; }
+.qs-an-chart__grid { stroke-dasharray: 2 3; }
+.qs-an-chart__grid.is-base { stroke-dasharray: none; }
+.qs-an-chart__series.is-completed { color: var(--qs-ink, var(--qs-text)); }
+.qs-an-key.is-completed, .qs-an-swatch.is-completed { color: var(--qs-ink, var(--qs-text)); }
+.qs-an-chart__line { stroke-width: 1.75; }
+.qs-an-tip { border-radius: 10px; }
+.qs-an-outcome__bar { height: 10px; gap: 2px; border-radius: 999px; background: var(--qs-canvas, var(--qs-bg-sunken)); }
+.qs-an-outcome__part.is-sent { background: var(--qs-accent); }
+.qs-an-outcome__part.is-completed { background: var(--qs-success); }
+/* Breakdown tables like the dashboard table: grey header row, hairlines, 56px rows. */
+.qs-an__body .qs-table { font-size: 13.5px; }
+.qs-an__body .qs-table th { background: var(--qs-canvas, var(--qs-bg-subtle)); font-weight: 500; font-size: 12.5px; color: var(--qs-text-muted); height: 40px; }
+.qs-an__body .qs-table td { height: 52px; }
+.qs-an__body .qs-table tbody tr:hover td { background: var(--qs-canvas, var(--qs-bg-subtle)); }

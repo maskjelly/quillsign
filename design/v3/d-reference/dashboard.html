@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Envelopes · Quillsign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="nib" viewBox="0 0 24 24"><g transform="rotate(-40 12 12)"><path fill="currentColor" d="M12 1.5 18.2 8.6 15.6 15.6 13.2 22.5h-2.4L8.4 15.6 5.8 8.6Z"/><path d="M12 9.6v7.4" stroke="#09090b" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="9.2" r="1.7" fill="#09090b"/></g></symbol>
+</defs></svg>
+
+<div class="app">
+  <aside class="side">
+    <a class="logo" href="landing.html"><span class="logo-mark"><svg><use href="#nib"/></svg></span>Quillsign</a>
+    <div class="ws"><span class="sq">N</span><b>Northwind Studio</b><i data-lucide="chevrons-up-down"></i></div>
+    <a class="btn btn-primary btn-block" href="#"><i data-lucide="plus"></i>New envelope</a>
+    <nav class="snav">
+      <a href="#"><i data-lucide="house"></i>Home</a>
+      <a class="on" href="#"><i data-lucide="inbox"></i>Envelopes<span class="ct">8</span></a>
+      <a href="#"><i data-lucide="layout-template"></i>Templates</a>
+      <a href="quicksign.html"><i data-lucide="signature"></i>Quick Sign</a>
+      <a href="#"><i data-lucide="shield-check"></i>Verify a PDF</a>
+      <a href="#"><i data-lucide="contact"></i>Contacts</a>
+      <div class="snav-h">Workspace</div>
+      <a href="#"><i data-lucide="users"></i>Team</a>
+      <a href="#"><i data-lucide="palette"></i>Branding</a>
+      <a href="#"><i data-lucide="webhook"></i>API &amp; webhooks</a>
+      <a href="#"><i data-lucide="settings"></i>Settings</a>
+    </nav>
+    <div class="plan">
+      <div class="row"><b style="font-weight:500">Free plan</b><span class="muted">7 of 10</span></div>
+      <div class="meter"><i></i></div>
+      <div class="muted" style="font-size:12px;margin-bottom:10px">Envelopes sent this month</div>
+      <a class="btn btn-sm btn-block" href="landing.html#pricing">Upgrade to Pro</a>
+    </div>
+    <div class="me"><span class="av-c" style="background:var(--field-green)">AS</span><div style="flex:1;min-width:0"><div style="font-weight:500">Alex Singh</div><div class="muted" style="font-size:12px">alex@northwind.studio</div></div><i data-lucide="ellipsis" style="color:var(--grey)"></i></div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="crumbs">Northwind Studio <i data-lucide="chevron-right"></i><b>Envelopes</b></div>
+      <div style="flex:1"></div>
+      <span class="search" style="width:260px"><i data-lucide="search"></i>Search<span style="flex:1"></span><span class="kbd">⌘K</span></span>
+      <span class="icon-btn"><i data-lucide="bell"></i></span>
+      <span class="icon-btn"><i data-lucide="circle-help"></i></span>
+    </div>
+    <div class="content">
+      <div class="page-h">
+        <div><h1>Envelopes</h1><p>Everything you have sent for signature, and where it stands.</p></div>
+        <div class="acts"><a class="btn" href="#"><i data-lucide="upload"></i>Upload PDF</a><a class="btn btn-primary" href="#"><i data-lucide="plus"></i>New envelope</a></div>
+      </div>
+      <div class="utabs">
+        <a href="#">Action required <span class="n">0</span></a>
+        <a href="#">Waiting for others <span class="n">3</span></a>
+        <a href="#">Completed <span class="n">3</span></a>
+        <a href="#">Drafts <span class="n">1</span></a>
+        <a href="#">Declined · voided · expired <span class="n">1</span></a>
+        <a class="on" href="#">All <span class="n">8</span></a>
+      </div>
+      <div class="filters">
+        <span class="search"><i data-lucide="search"></i>Search by title, recipient or ID</span>
+        <span class="fchip"><i data-lucide="circle-plus"></i>Status</span>
+        <span class="fchip"><i data-lucide="circle-plus"></i>Sender</span>
+        <span class="fchip set"><i data-lucide="calendar"></i>Last 30 days<i data-lucide="x"></i></span>
+        <span style="flex:1"></span>
+        <span class="fchip set"><i data-lucide="arrow-down-wide-narrow"></i>Last activity</span>
+      </div>
+      <table class="tbl">
+        <thead><tr><th style="width:36px"><span class="cb"></span></th><th>Document</th><th>Recipients</th><th>Status</th><th>Last activity</th><th>Sender</th><th style="width:40px"></th></tr></thead>
+        <tbody>
+          <tr><td><span class="cb"></span></td><td><div class="doc"><span class="fi"><i data-lucide="file-text"></i></span><div><b>Master services agreement</b><span>Northwind × Lumen · 2 files</span></div></div></td>
+            <td><div class="prog"><div class="avs"><span class="av-c" style="background:#2c41b3">JC</span><span class="av-c" style="background:#b0067e">WW</span><span class="av-c" style="background:#ec9a13">EH</span></div><span class="m"><i style="width:66%"></i></span>2 of 3</div></td>
+            <td><span class="st wait">Waiting for others</span></td><td class="muted">Today, 11:42</td><td>Alex Singh</td><td><i data-lucide="ellipsis" style="color:var(--grey)"></i></td></tr>
+          <tr><td><span class="cb"></span></td><td><div class="doc"><span class="fi"><i data-lucide="file-text"></i></span><div><b>Office lease renewal 2027</b><span>Harbor Properties · 1 file</span></div></div></td>
+            <td><div class="prog"><div class="avs"><span class="av-c" style="background:#224f2e">MR</span><span class="av-c" style="background:#3888c1">AS</span></div><span class="m"><i style="width:50%"></i></span>1 of 2</div></td>
+            <td><span class="st wait">Waiting for others</span></td><td class="muted">Today, 09:05</td><td>Alex Singh</td><td><i data-lucide="ellipsis" style="color:var(--grey)"></i></td></tr>
+          <tr><td><span class="cb"></span></td><td><div class="doc"><span class="fi"><i data-lucide="file-text"></i></span><div><b>Contractor NDA · Priya Patel</b><span>Template: Mutual NDA</span></div></div></td>
+            <td><div class="prog"><div class="avs"><span class="av-c" style="background:#c24722">PP</span></div><span class="m"><i style="width:0%"></i></span>0 of 1</div></td>
+            <td><span class="st wait">Waiting for others</span></td><td class="muted">Yesterday</td><td>Jordan Lee</td><td><i data-lucide="ellipsis" style="color:var(--grey)"></i></td></tr>
+          <tr><td><span class="cb"></span></td><td><div class="doc"><span class="fi"><i data-lucide="file-check-2"></i></span><div><b>Statement of work · Q1 retainer</b><span>Lumen Health · 1 file</span></div></div></td>
+            <td><div class="prog"><div class="avs"><span class="av-c" style="background:#2c41b3">JC</span><span class="av-c" style="background:#59a7de">AS</span></div><span class="m"><i style="width:100%"></i></span>2 of 2</div></td>
+            <td><span class="st done">Completed</span></td><td class="muted">23 Dec</td><td>Alex Singh</td><td><i data-lucide="ellipsis" style="color:var(--grey)"></i></td></tr>
+          <tr><td><span class="cb"></span></td><td><div class="doc"><span class="fi"><i data-lucide="file-check-2"></i></span><div><b>Photo release · Spring campaign</b><span>Bulk · 1 file</span></div></div></td>
+            <td><div class="prog"><div class="avs"><span class="av-c" style="background:#b0067e">KT</span></div><span class="m"><i style="width:100%"></i></span>1 of 1</div></td>
+            <td><span class="st done">Completed</span></td><td class="muted">21 Dec</td><td>Jordan Lee</td><td><i data-lucide="ellipsis" style="color:var(--grey)"></i></td></tr>
+          <tr><td><span class="cb"></span></td><td><div class="doc"><span class="fi"><i data-lucide="file-check-2"></i></span><div><b>Offer letter · Sam Okafor</b><span>Template: Offer letter</span></div></div></td>
+            <td><div class="prog"><div class="avs"><span class="av-c" style="background:#224f2e">SO</span><span class="av-c" style="background:#3f3f46">AS</span></div><span class="m"><i style="width:100%"></i></span>2 of 2</div></td>
+            <td><span class="st done">Completed</span></td><td class="muted">18 Dec</td><td>Alex Singh</td><td><i data-lucide="ellipsis" style="color:var(--grey)"></i></td></tr>
+          <tr><td><span class="cb"></span></td><td><div class="doc"><span class="fi"><i data-lucide="file-pen-line"></i></span><div><b>Vendor agreement · Copperline</b><span>Draft · 3 fields placed</span></div></div></td>
+            <td><div class="prog"><span class="muted">No recipients yet</span></div></td>
+            <td><span class="st draft">Draft</span></td><td class="muted">17 Dec</td><td>Alex Singh</td><td><i data-lucide="ellipsis" style="color:var(--grey)"></i></td></tr>
+          <tr><td><span class="cb"></span></td><td><div class="doc"><span class="fi"><i data-lucide="file-x"></i></span><div><b>Equipment rental · Studio B</b><span>Declined by recipient</span></div></div></td>
+            <td><div class="prog"><div class="avs"><span class="av-c" style="background:#ec9a13">DM</span></div><span class="m"><i style="width:0%"></i></span>0 of 1</div></td>
+            <td><span class="st decl">Declined</span></td><td class="muted">12 Dec</td><td>Jordan Lee</td><td><i data-lucide="ellipsis" style="color:var(--grey)"></i></td></tr>
+        </tbody>
+      </table>
+      <div class="tfoot"><span>8 envelopes</span><span style="display:flex;gap:8px"><span class="btn btn-sm">Previous</span><span class="btn btn-sm">Next</span></span></div>
+    </div>
+  </main>
+</div>
+
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons({ attrs: { 'stroke-width': 1.5 } });</script>
+</body>
+</html>

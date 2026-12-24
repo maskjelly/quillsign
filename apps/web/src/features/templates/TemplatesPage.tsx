@@ -1,6 +1,6 @@
 import type { TemplateSummary } from '@quillsign/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { Layers, LayoutTemplate, Pencil, Plus, RotateCw, Send, Trash, Type } from 'lucide-react'
+import { FileText, Layers, LayoutTemplate, Pencil, Plus, RotateCw, Send, Trash, Type } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { editTemplatePath, templateUsePath } from '../../app/routes'
@@ -45,13 +45,18 @@ export default function TemplatesPage() {
       header: 'Template',
       mobile: 'primary',
       cell: (t) => (
-        <div className="qst-title-cell">
-          <Link to={editTemplatePath(t.id)} className="qst-title">
-            {t.title}
-          </Link>
-          <span className="qst-sub">
-            {t.documentCount ? `${plural(t.documentCount, 'document')} · ${plural(t.pageCount, 'page')}` : 'No documents yet'}
+        <div className="qst-doc">
+          <span className="qst-fi" aria-hidden>
+            <FileText size={16} strokeWidth={1.5} />
           </span>
+          <div className="qst-title-cell">
+            <Link to={editTemplatePath(t.id)} className="qst-title">
+              {t.title}
+            </Link>
+            <span className="qst-sub">
+              {t.documentCount ? `${plural(t.documentCount, 'document')} · ${plural(t.pageCount, 'page')}` : 'No documents yet'}
+            </span>
+          </div>
         </div>
       ),
     },

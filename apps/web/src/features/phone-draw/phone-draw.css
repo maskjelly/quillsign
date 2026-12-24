@@ -135,3 +135,31 @@
   background: var(--qs-accent-soft);
   color: var(--qs-accent-strong);
 }
+
+/* Design v3 D: off-white canvas with the ruled grid, ink accents, hairline paper. */
+.qs-pd {
+  background-color: var(--qs-canvas);
+  background-image:
+    linear-gradient(var(--qs-rail) 1px, transparent 1px),
+    linear-gradient(90deg, var(--qs-rail) 1px, transparent 1px);
+  background-size: 40px 40px;
+  background-position: -1px -1px;
+}
+.qs-pd-title,
+.qs-pd--message h1 {
+  font-family: var(--qs-font-display);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.qs-pd-paper {
+  border-radius: var(--qs-radius-card);
+  box-shadow: 0 0 0 1px var(--qs-border), 0 12px 32px -18px rgb(9 9 11 / 22%);
+}
+.qs-pd-badge,
+.qs-pd-badge--ok {
+  background: var(--qs-surface);
+  box-shadow: 0 0 0 1px var(--qs-border);
+}
+.qs-pd-badge--ok {
+  color: var(--qs-ink);
+}

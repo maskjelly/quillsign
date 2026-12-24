@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, FileCheck2, Info, ShieldAlert, ShieldCheck, S
 import type { ReactNode } from 'react'
 import { CopyableId, cx, formatDate, formatDateTime, formatDateTimeUtc, HashText, KeyValueList, plural, StatusBadge, type KeyValueItem } from '../../ui'
 import { formatBytes } from './hashFile'
-import type { CheckedFile, SealState } from './types'
+import type { CheckedFile, SealState, VerifyState } from './types'
 
 // Result of a verification, laid out like a statement (DESIGN.md §1.4, §5.12): outcome line + badge,
 // a meta strip, then Details (key/value) and Events (newest first).
@@ -42,6 +42,16 @@ function summaryOf(result: VerifyResult): EvidenceSummary | null {
   return s && typeof s === 'object' ? (s as EvidenceSummary) : null
 }
 
+export type VerdictField = 'neutral' | 'blue' | 'green' | 'orange'
+
+/** Colour of the field behind the panel: the seal verdict wins when it says something definite. */
+export function verdictField(state: VerifyState, seal: SealState): VerdictField {
+  if (state.step !== 'done') return state.step === 'failed' ? 'orange' : 'neutral'
+  if (seal.status === 'done' && seal.result.verdict === 'sealed_modified') return 'orange'
+  if (seal.status === 'done' && seal.result.verdict === 'sealed_intact') return 'green'
+  return state.result.match === 'none' ? 'orange' : state.result.match === 'original' ? 'blue' : 'green'
+}
+
 export interface VerifyOutcomeProps {
   file: CheckedFile
   sha256: string
@@ -66,15 +76,17 @@ export function VerifyOutcome({ file, sha256, result, checkedAt, seal, actions }
   return (
     <section className={cx('qs-verify-card qs-verify-report', `is-${m.tone}`)} aria-labelledby="verify-outcome-title">
       <header className="qs-verify-outcome" role="status">
-        <p className="qs-verify-overline">Verification result</p>
+        <div className="qs-verify-band">
+          <p className="qs-verify-overline">Verification result</p>
+          <span className={cx('qs-verify-badge', `qs-verify-badge--${m.tone}`)}>
+            <m.Icon size={14} strokeWidth={1.75} aria-hidden />
+            {m.badge}
+          </span>
+        </div>
         <div className="qs-verify-outcome__line">
           <h2 id="verify-outcome-title">
             <Verdict result={result} part="title" />
           </h2>
-          <span className={cx('qs-verify-badge', `qs-verify-badge--${m.tone}`)}>
-            <m.Icon size={14} aria-hidden />
-            {m.badge}
-          </span>
         </div>
         <p className="qs-verify-outcome__text">
           <Verdict result={result} part="text" />
