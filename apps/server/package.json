@@ -1,0 +1,40 @@
+{
+  "name": "@quillsign/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false --env-file-if-exists=../../.env src/main.ts",
+    "build": "node build.mjs",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "db:push": "drizzle-kit push"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@libsql/client": "^0.18.0",
+    "@quillsign/core": "workspace:*",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.5",
+    "nodemailer": "^11.1.0",
+    "pdf-lib": "^1.17.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "~7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "optionalDependencies": {
+    "@quillsign/ee-server": "workspace:*"
+  },
+  "exports": {
+    "./plugin-api": "./src/platform/plugin-api.ts"
+  }
+}

@@ -1,0 +1,54 @@
+/* Minimal styles for the scaffold shells and in-progress screens. Owner: frontend-shell (#38). */
+.qs-public-shell,
+.qs-app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--qs-bg);
+  color: var(--qs-text);
+}
+
+.qs-public-shell .topbar a,
+.qs-app-shell .topbar a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.qs-shell-nav {
+  display: flex;
+  gap: 18px;
+  margin-left: auto;
+  font-size: 14px;
+}
+
+.qs-shell-nav a.active {
+  color: var(--qs-accent);
+}
+
+.qs-shell-user {
+  font-size: 14px;
+  color: var(--qs-text-muted);
+}
+
+.qs-in-progress {
+  max-width: 640px;
+  margin: 12vh auto 0;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.qs-in-progress h1 {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-weight: 400;
+  font-size: 40px;
+  margin: 0 0 12px;
+}
+
+.qs-in-progress p {
+  color: var(--qs-text-muted);
+  line-height: 1.6;
+}
+
+.qs-route-loading {
+  min-height: 50vh;
+}

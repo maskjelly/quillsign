@@ -2,15 +2,23 @@
 logs
 *.log
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
 
 node_modules
 dist
 dist-ssr
 *.local
+*.tsbuildinfo
+
+# Runtime data (SQLite DBs, stored files, dev outbox) and local env
+.data/
+.env
+!.env.example
+
+# Test output
+test-results/
+playwright-report/
+e2e/.cache/
 
 # Editor directories and files
 .vscode/*

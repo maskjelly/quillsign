@@ -1,0 +1,50 @@
+import { serve } from '@hono/node-server'
+import { createApp } from './app'
+import { ConfigError, loadConfig } from './platform/config'
+import { buildDeps } from './platform/deps'
+import { startJobs } from './platform/jobs'
+import { createLogger } from './platform/logger'
+import { loadPlugins } from './platform/plugins'
+import { SchemaSyncError } from './platform/schema-sync'
+
+async function main() {
+  const config = loadConfig()
+  const log = createLogger(config.logLevel, { service: 'quillsign' })
+  const plugins = await loadPlugins(log)
+  const { deps, dbHandle } = await buildDeps(config, log, { plugins })
+  // Serve the built web app unless running the Vite dev server (development).
+  const app = await createApp(deps, { plugins, serveWeb: config.nodeEnv !== 'development' })
+  const stopJobs = startJobs(deps)
+
+  const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
+    log.info('quillsign server listening', {
+      url: `http://${info.address}:${info.port}`,
+      appUrl: config.appUrl,
+      mode: config.mode,
+      dataDir: config.dataDir,
+      mail: config.mailDriver,
+      edition: plugins.length ? 'community+ee' : 'community',
+    })
+  })
+
+  const shutdown = (signal: string) => {
+    log.info('shutting down', { signal })
+    stopJobs()
+    server.close(() => {
+      dbHandle.close()
+      process.exit(0)
+    })
+    setTimeout(() => process.exit(0), 3000).unref()
+  }
+  process.on('SIGINT', () => shutdown('SIGINT'))
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
+}
+
+main().catch((err) => {
+  if (err instanceof ConfigError || err instanceof SchemaSyncError) {
+    console.error(err.message)
+  } else {
+    console.error(err)
+  }
+  process.exit(1)
+})

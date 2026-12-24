@@ -1,32 +1,79 @@
-# React + TypeScript + Vite
+# Quillsign
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Open-source electronic signatures. Sign a PDF yourself in the browser in under a minute — no account,
+nothing uploaded — or send documents to several people for signature, with a certificate of
+completion and a tamper-evident audit trail.
 
-Currently, two official plugins are available:
+- **Quick Sign** (`/`): open a PDF, draw, type or photograph your signature, place it, download.
+  Runs entirely in your browser; the document never leaves your device. Free, forever, no watermark.
+- **Envelopes**: upload PDFs, add signers (sequential or parallel) and CC recipients, place fields,
+  send. Signers sign from an emailed link, no account needed. Everyone gets the completed PDF with a
+  certificate of completion; every event is recorded in a hash-chained audit trail you can verify.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Open core
 
-## React Compiler
+| Part | Where | License |
+|---|---|---|
+| Community edition: the whole signing product (Quick Sign, accounts, envelopes, signing, certificate, audit trail, verification, API) | everything outside `ee/` | [AGPL-3.0](LICENSE) |
+| Commercial features (teams, branding, SSO, bulk send, …), unlocked by a Quillsign Cloud plan or an Enterprise license key | `ee/` | [Quillsign Commercial License](ee/LICENSE) |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Community code never imports `ee/`; it asks the entitlements service whether a feature is enabled.
+Delete `ee/` and you have a complete, fully working AGPL build.
 
-## Expanding the Oxlint configuration
+## Repository layout
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```
+apps/web        @quillsign/web     React 19 + Vite: Quick Sign, sender app, signer pages
+apps/server     @quillsign/server  Node + Hono + Drizzle (SQLite via libsql): the REST API
+packages/core   @quillsign/core    shared, DOM-free TypeScript: API types, plans, ids, hashing, PDF stamping
+ee/server       @quillsign/ee-server  commercial server plugin
+ee/web          @quillsign/ee-web     commercial web routes
+e2e             @quillsign/e2e     Playwright end-to-end tests
+tools/          repo tooling (screenshot runner)
+docs/           PRODUCT.md, ARCHITECTURE.md, DESIGN.md
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Running it
+
+Requirements: Node 26+, pnpm 11.
+
+```sh
+pnpm install
+pnpm dev            # API on :8787, web on :5173 (proxies /api to the API)
+```
+
+Open http://localhost:5173. Data (SQLite database, stored files, dev email outbox) lives in
+`.data/default`; delete that folder to start fresh. Tables are created automatically on first start.
+
+Configuration is environment-driven; see [.env.example](.env.example) (copy it to `.env`). To run
+several instances side by side, give each its own ports and data directory:
+
+```sh
+PORT=8811 WEB_PORT=5311 DATA_DIR=.data/mine pnpm dev
+```
+
+In development, emails are not sent: they are written to `${DATA_DIR}/outbox/*.json` (with an `.html`
+twin you can open in a browser). Each JSON file has `meta.links` with every link in the mail.
+
+### Scripts
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | API + web dev servers together |
+| `pnpm build` | build the web app (`apps/web/dist`) and the server bundle (`apps/server/dist`) |
+| `pnpm start` | production server: API and built web app on `PORT` |
+| `pnpm typecheck` | TypeScript across all packages |
+| `pnpm test` | unit and server integration tests (Vitest) |
+| `pnpm test:e2e` | Playwright against an isolated built instance (run `pnpm build` first) |
+| `pnpm lint` | oxlint |
+| `pnpm screenshot <url> [options]` | headless screenshots into `.swarm/screenshots` (`--help` for options) |
+
+## Self-hosting
+
+`pnpm build && NODE_ENV=production SMTP_URL=smtp://… APP_URL=https://sign.example.com pnpm start`
+serves everything on one port. Back up by copying `DATA_DIR`. A Docker image and a full guide
+(`docs/SELF_HOSTING.md`) are on the way.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).

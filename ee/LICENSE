@@ -1,0 +1,72 @@
+Quillsign Commercial License
+Version 1.0
+
+Copyright (c) 2026 the Quillsign authors ("we", "us").
+
+This license covers everything inside the ee/ directory of the Quillsign repository
+(the "Commercial Software"). Everything outside ee/ is licensed separately under the
+GNU Affero General Public License v3.0 (see the LICENSE file at the repository root).
+
+In short: you can read this code, try it, and change it, but running it for real work
+requires a paid Quillsign subscription or license key.
+
+1. What you may do without paying
+
+   a. Read, copy and modify the Commercial Software.
+   b. Run it for development, testing, evaluation and demonstrations, as long as no
+      production data or real signing requests go through it.
+   c. Send us changes (contributions). See section 5.
+
+2. What needs a paid entitlement
+
+   Using the Commercial Software in production -- that is, for real documents, real
+   signers or real customers -- requires one of:
+
+   a. an active Quillsign Cloud plan that includes the feature you are using, or
+   b. a valid Quillsign Enterprise license key for a self-hosted instance, covering at
+      least the number of users who send documents with it.
+
+   The entitlement covers only the features, users and term it was issued for.
+
+3. What you may not do
+
+   a. Remove, disable or work around license checks, entitlement checks or license keys.
+   b. Sell, rent, sublicense or redistribute the Commercial Software, or a modified
+      version of it, on its own or as part of another product, except to your own
+      employees and contractors working for you.
+   c. Offer the Commercial Software to third parties as a hosted or managed service
+      without a written agreement with us.
+   d. Remove or change copyright, license or attribution notices.
+
+4. Modifications
+
+   You own your changes, but you may only use modified Commercial Software under the
+   same conditions as the original: in production only with a paid entitlement (section 2).
+
+5. Contributions
+
+   If you send us a contribution to the Commercial Software, you allow us to use,
+   change and distribute it under this license and under any other license we choose.
+   You confirm you have the right to grant that.
+
+6. Third-party code
+
+   Third-party components keep their own licenses. Nothing here changes those terms.
+
+7. Ending this license
+
+   If you break these terms, your rights under this license end automatically. If you
+   fix the problem within 30 days of our written notice, your rights are restored,
+   unless it is the second time.
+
+8. No warranty, limited liability
+
+   The Commercial Software is provided "as is", without warranty of any kind, express or
+   implied, including fitness for a particular purpose and non-infringement. To the
+   extent the law allows, we are not liable for any damages arising from its use. A
+   separate written agreement (for example an Enterprise order form) may give you
+   different warranties or support; if it does, that agreement wins over this section.
+
+9. Questions
+
+   If you are not sure whether your use needs an entitlement, ask us before you rely on it.

@@ -1,0 +1,436 @@
+/*
+ * Quillsign design tokens — v1
+ * Source of truth: docs/DESIGN.md (section 3). Owner: design.
+ *
+ * Evolved from the Quick Sign MVP (src/index.css): warm paper + ink blue,
+ * Instrument Serif for display, Geist for UI. The MVP variable names
+ * (--paper, --ink, --line, ...) are kept at the bottom as aliases so the
+ * Quick Sign CSS ports into apps/web without edits.
+ *
+ * Layers:
+ *   1. Primitives  --qs-<hue>-<step>     raw palette, never used directly in components
+ *   2. Semantic    --qs-<role>           what components use (bg, surface, text, accent, ...)
+ *   3. Component   --qs-status-*, --qs-recipient-*, --qs-field-*
+ *
+ * Theming: light is default. Dark applies with [data-theme="dark"] on <html>.
+ * "System" is resolved by the app (see note above .qs-on-page); there is no CSS-only fallback.
+ * PDF pages are ALWAYS rendered on white, in every theme.
+ *
+ * Fonts to load (Google Fonts or self-hosted, display=swap):
+ *   Geist 400/500/600, Geist Mono 400/500, Instrument Serif 400 + italic,
+ *   and, for typed signatures only: Dancing Script 600, Great Vibes,
+ *   Caveat 600, Mrs Saint Delafield.
+ */
+
+:root {
+  /* ===================================================================
+   * 1. PRIMITIVES
+   * =================================================================== */
+
+  /* Paper: warm neutrals (backgrounds, lines) */
+  --qs-paper-0: #ffffff;
+  --qs-paper-50: #fffdf9;   /* MVP --card */
+  --qs-paper-100: #f5f2ec;  /* MVP --paper */
+  --qs-paper-200: #ece8df;  /* MVP --paper-2 */
+  --qs-paper-300: #ddd7ca;  /* MVP --line */
+  --qs-paper-400: #c9c2b3;
+  --qs-paper-500: #aaa59a;
+
+  /* Stone: warm greys for text */
+  --qs-stone-500: #8a877f;
+  --qs-stone-600: #62615d;  /* MVP --muted #6b6a66 darkened: AA (>=5:1) on paper-100 AND paper-200 */
+  --qs-stone-700: #4a4945;
+  --qs-stone-800: #2c2d33;
+  --qs-stone-900: #1b1c22;  /* MVP --text */
+
+  /* Ink: the brand blue (fountain-pen ink) */
+  --qs-ink-50: #f2f4fc;
+  --qs-ink-100: #e6e9f8;    /* MVP --ink-soft */
+  --qs-ink-200: #c9d0f0;
+  --qs-ink-300: #9aa8e3;
+  --qs-ink-400: #5f74d3;
+  --qs-ink-500: #2a42c4;    /* MVP --ink-2 (hover) */
+  --qs-ink-600: #1c2f8f;    /* MVP --ink (primary) */
+  --qs-ink-700: #16236b;
+  --qs-ink-800: #0f1848;
+
+  /* Moss green: success / completed */
+  --qs-green-50: #e6f2ea;
+  --qs-green-200: #c5e0cf;
+  --qs-green-500: #2f8a5c;
+  --qs-green-600: #24704a;  /* MVP --ok */
+  --qs-green-700: #1b5838;
+
+  /* Brick red: danger / declined / errors */
+  --qs-red-50: #fbe9e5;
+  --qs-red-200: #f0c8bf;
+  --qs-red-500: #cc4a35;
+  --qs-red-600: #b4321f;    /* MVP --danger */
+  --qs-red-700: #8f2617;
+
+  /* Amber: warning / expiring / waiting on you */
+  --qs-amber-50: #fbf1dc;
+  --qs-amber-200: #f0d9a6;
+  --qs-amber-500: #c58a16;
+  --qs-amber-600: #9a6408;
+  --qs-amber-700: #7a4f06;
+
+  /* ===================================================================
+   * 2. SEMANTIC — light theme
+   * =================================================================== */
+
+  color-scheme: light;
+
+  /* Surfaces */
+  --qs-bg: var(--qs-paper-100);            /* app background */
+  --qs-bg-sunken: var(--qs-paper-200);     /* document viewer well, table header, code */
+  --qs-surface: var(--qs-paper-50);        /* cards, modals, sidebars, inputs-on-paper */
+  --qs-surface-raised: var(--qs-paper-0);  /* inputs, popovers, menus */
+  --qs-surface-hover: var(--qs-paper-200);
+  --qs-topbar-bg: color-mix(in srgb, var(--qs-paper-100) 85%, white);
+  --qs-overlay: rgb(20 20 30 / 40%);       /* modal backdrop */
+  --qs-busy-overlay: rgb(245 242 236 / 70%);
+  --qs-page: #ffffff;                      /* PDF page: always white */
+
+  /* Lines */
+  --qs-border: var(--qs-paper-300);
+  --qs-border-strong: var(--qs-paper-400);
+  --qs-divider: color-mix(in srgb, var(--qs-paper-300) 70%, transparent);
+
+  /* Text */
+  --qs-text: var(--qs-stone-900);
+  --qs-text-muted: var(--qs-stone-600);
+  --qs-text-subtle: var(--qs-stone-500);   /* placeholders, disabled; never for essential info */
+  --qs-text-on-accent: #ffffff;
+  --qs-text-link: var(--qs-ink-600);
+
+  /* Accent (ink) */
+  --qs-accent: var(--qs-ink-600);
+  --qs-accent-hover: var(--qs-ink-500);
+  --qs-accent-active: var(--qs-ink-700);
+  --qs-accent-soft: var(--qs-ink-100);
+  --qs-accent-softer: var(--qs-ink-50);
+  --qs-accent-border: color-mix(in srgb, var(--qs-ink-600) 40%, var(--qs-paper-300));
+
+  /* Feedback */
+  --qs-success: var(--qs-green-600);
+  --qs-success-soft: var(--qs-green-50);
+  --qs-success-border: var(--qs-green-200);
+  --qs-danger: var(--qs-red-600);
+  --qs-danger-hover: var(--qs-red-700);
+  --qs-danger-soft: var(--qs-red-50);
+  --qs-danger-border: var(--qs-red-200);
+  --qs-warning: var(--qs-amber-700);
+  --qs-warning-soft: var(--qs-amber-50);
+  --qs-warning-border: var(--qs-amber-200);
+  --qs-info: var(--qs-ink-600);
+  --qs-info-soft: var(--qs-ink-100);
+  --qs-info-border: var(--qs-ink-200);
+
+  /* Focus: always visible on keyboard focus */
+  --qs-focus-ring: 0 0 0 3px color-mix(in srgb, var(--qs-ink-600) 22%, transparent);
+  --qs-focus-outline: 2px solid var(--qs-ink-500);
+  --qs-focus-offset: 2px;
+
+  /* Signature ink colours offered in "Adopt signature" (from MVP) */
+  --qs-sig-ink-black: #111318;
+  --qs-sig-ink-blue: #1c3aa9;
+
+  /* ===================================================================
+   * 3. COMPONENT TOKENS
+   * =================================================================== */
+
+  /* Envelope status badges: fg / bg / border. Always paired with icon + label. */
+  --qs-status-draft-fg: var(--qs-stone-700);
+  --qs-status-draft-bg: var(--qs-paper-200);
+  --qs-status-draft-border: var(--qs-paper-300);
+
+  --qs-status-sent-fg: var(--qs-ink-600);        /* "Waiting for others" */
+  --qs-status-sent-bg: var(--qs-ink-100);
+  --qs-status-sent-border: var(--qs-ink-200);
+
+  --qs-status-action-fg: #ffffff;                /* "Needs your signature" (solid) */
+  --qs-status-action-bg: var(--qs-ink-600);
+  --qs-status-action-border: var(--qs-ink-600);
+
+  --qs-status-completed-fg: var(--qs-green-700);
+  --qs-status-completed-bg: var(--qs-green-50);
+  --qs-status-completed-border: var(--qs-green-200);
+
+  --qs-status-declined-fg: var(--qs-red-700);
+  --qs-status-declined-bg: var(--qs-red-50);
+  --qs-status-declined-border: var(--qs-red-200);
+
+  --qs-status-expired-fg: var(--qs-amber-700);
+  --qs-status-expired-bg: var(--qs-amber-50);
+  --qs-status-expired-border: var(--qs-amber-200);
+
+  --qs-status-voided-fg: var(--qs-stone-600);
+  --qs-status-voided-bg: transparent;
+  --qs-status-voided-border: var(--qs-paper-400);
+
+  /*
+   * Recipient colours: assigned by recipient order (1-based, cycles after 8).
+   * -fg: label text, field border, chip background (white text on it passes AA)
+   * -bg: field fill on the page (used at full opacity; page is white)
+   * Never the only cue: fields also show the recipient's initials chip.
+   * Ink blue is deliberately NOT a recipient colour: it means "selected / you".
+   */
+  --qs-recipient-1-fg: #925c06;  --qs-recipient-1-bg: #fdf1d8;  /* saffron */
+  --qs-recipient-2-fg: #0f7470;  --qs-recipient-2-bg: #dcf2f0;  /* teal */
+  --qs-recipient-3-fg: #833b97;  --qs-recipient-3-bg: #f3e6f7;  /* plum */
+  --qs-recipient-4-fg: #52741a;  --qs-recipient-4-bg: #ebf2db;  /* moss */
+  --qs-recipient-5-fg: #b02f62;  --qs-recipient-5-bg: #fae3ec;  /* rose */
+  --qs-recipient-6-fg: #23689f;  --qs-recipient-6-bg: #e0edf8;  /* sky */
+  --qs-recipient-7-fg: #85562c;  --qs-recipient-7-bg: #f2e8dc;  /* sienna */
+  --qs-recipient-8-fg: #4f5d75;  --qs-recipient-8-bg: #e6e9ef;  /* slate */
+
+  /* Placed fields on the PDF page */
+  --qs-field-radius: 2px;
+  --qs-field-border-width: 1.5px;
+  --qs-field-required-marker: var(--qs-red-600);
+  --qs-field-active-outline: 2px solid var(--qs-ink-600);  /* signer: the "current" field */
+  --qs-field-done-fg: var(--qs-green-600);                  /* signer: completed field tick */
+
+  /* ===================================================================
+   * TYPOGRAPHY
+   * =================================================================== */
+
+  --qs-font-display: 'Instrument Serif', ui-serif, Georgia, 'Times New Roman', serif;
+  --qs-font-sans: Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --qs-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --qs-weight-regular: 400;
+  --qs-weight-medium: 500;
+  --qs-weight-semibold: 600;
+
+  /* Display (serif, weight 400 always). <em> inside display = italic + accent colour. */
+  --qs-text-display-xl: clamp(40px, 6vw, 68px);  --qs-leading-display-xl: 1.02;
+  --qs-text-display-l: clamp(34px, 4.5vw, 48px);  --qs-leading-display-l: 1.05;
+  --qs-text-display-m: 32px;                      --qs-leading-display-m: 1.1;
+  --qs-text-display-s: 28px;                      --qs-leading-display-s: 1.15;
+  --qs-tracking-display: -0.01em;
+
+  /* UI (Geist) */
+  --qs-text-heading-l: 20px;  --qs-leading-heading-l: 1.3;   /* 600 */
+  --qs-text-heading-m: 17px;  --qs-leading-heading-m: 1.35;  /* 600 */
+  --qs-text-heading-s: 15px;  --qs-leading-heading-s: 1.4;   /* 600 */
+  --qs-text-body-l: 17px;     --qs-leading-body-l: 1.5;      /* ledes */
+  --qs-text-body: 15px;       --qs-leading-body: 1.5;        /* reading text */
+  --qs-text-ui: 14px;         --qs-leading-ui: 1.4;          /* controls, table cells */
+  --qs-text-small: 13px;      --qs-leading-small: 1.4;       /* hints, meta */
+  --qs-text-caption: 12px;    --qs-leading-caption: 1.35;    /* labels under pages, timestamps */
+  --qs-text-overline: 12px;   --qs-tracking-overline: 0.08em; /* uppercase, 600, muted */
+
+  /* ===================================================================
+   * SPACING (4px base)
+   * =================================================================== */
+
+  --qs-space-0: 0;
+  --qs-space-0-5: 2px;
+  --qs-space-1: 4px;
+  --qs-space-1-5: 6px;
+  --qs-space-2: 8px;
+  --qs-space-3: 12px;
+  --qs-space-4: 16px;
+  --qs-space-5: 20px;
+  --qs-space-6: 24px;
+  --qs-space-8: 32px;
+  --qs-space-10: 40px;
+  --qs-space-12: 48px;
+  --qs-space-16: 64px;
+  --qs-space-20: 80px;
+  --qs-space-24: 96px;
+
+  /* Layout */
+  --qs-topbar-height: 52px;
+  --qs-sidebar-width: 270px;          /* MVP tool sidebar */
+  --qs-nav-width: 232px;              /* app navigation rail */
+  --qs-inspector-width: 300px;        /* builder right panel */
+  --qs-content-max: 1120px;           /* dashboard / settings content */
+  --qs-prose-max: 680px;              /* reading width */
+  --qs-form-max: 440px;               /* auth & single-column forms */
+  --qs-control-height-sm: 30px;
+  --qs-control-height-md: 36px;
+  --qs-control-height-lg: 44px;       /* min touch target on signer mobile */
+
+  /* ===================================================================
+   * RADIUS
+   * =================================================================== */
+
+  --qs-radius-xs: 3px;    /* resize handles, kbd */
+  --qs-radius-sm: 6px;    /* icon buttons, small chips */
+  --qs-radius-md: 8px;    /* buttons, inputs, notices */
+  --qs-radius-lg: 10px;   /* cards, tool tiles, table container */
+  --qs-radius-xl: 12px;   /* signature pad, upload drop */
+  --qs-radius-2xl: 16px;  /* modals, dropzone, sheets */
+  --qs-radius-pill: 999px;
+
+  /* ===================================================================
+   * ELEVATION (warm-tinted shadows)
+   * =================================================================== */
+
+  --qs-shadow-xs: 0 1px 2px rgb(30 25 10 / 6%);
+  --qs-shadow-sm: 0 1px 2px rgb(30 25 10 / 6%), 0 8px 24px -12px rgb(30 25 10 / 18%);  /* MVP --shadow */
+  --qs-shadow-md: 0 2px 4px rgb(30 25 10 / 6%), 0 16px 32px -16px rgb(30 25 10 / 24%);  /* menus, toasts */
+  --qs-shadow-lg: 0 24px 60px -20px rgb(0 0 0 / 45%);                                   /* modals */
+  --qs-shadow-page: 0 1px 3px rgb(0 0 0 / 10%), 0 10px 30px -12px rgb(0 0 0 / 22%);    /* PDF pages */
+  --qs-shadow-handle: 0 1px 4px rgb(0 0 0 / 25%);                                       /* field handles */
+
+  /* ===================================================================
+   * MOTION — calm, short, never bouncy
+   * =================================================================== */
+
+  --qs-duration-instant: 50ms;   /* press */
+  --qs-duration-fast: 150ms;     /* hover, colour */
+  --qs-duration-base: 200ms;     /* modal rise, toast in */
+  --qs-duration-slow: 300ms;     /* field-to-field scroll highlight, sheets */
+  --qs-ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --qs-ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
+
+  /* ===================================================================
+   * Z-INDEX
+   * =================================================================== */
+
+  --qs-z-page-fields: 1;
+  --qs-z-field-handles: 2;
+  --qs-z-sticky: 10;      /* topbar, sticky table header, signer action bar */
+  --qs-z-dropdown: 20;
+  --qs-z-busy: 30;
+  --qs-z-modal: 40;
+  --qs-z-toast: 50;
+  --qs-z-tooltip: 60;
+
+  /*
+   * Breakpoints (CSS vars can't be used in @media; use these literal values):
+   *   sm 480px · md 760px (MVP mobile switch) · lg 1024px · xl 1280px
+   */
+}
+
+/* =====================================================================
+ * DARK THEME ("night desk") — app chrome only. PDF pages stay white.
+ * ===================================================================== */
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --qs-bg: #15161b;
+  --qs-bg-sunken: #101115;
+  --qs-surface: #1d1f26;
+  --qs-surface-raised: #242731;
+  --qs-surface-hover: #2a2d38;
+  --qs-topbar-bg: color-mix(in srgb, #15161b 88%, black);
+  --qs-overlay: rgb(0 0 0 / 60%);
+  --qs-busy-overlay: rgb(21 22 27 / 75%);
+
+  --qs-border: #2e313b;
+  --qs-border-strong: #3d414d;
+  --qs-divider: #262932;
+
+  --qs-text: #ece8df;
+  --qs-text-muted: #a8a59d;
+  --qs-text-subtle: #7d7a73;
+  --qs-text-on-accent: #0f1848;
+  --qs-text-link: #a9b6f5;
+
+  --qs-accent: #8ea0f0;
+  --qs-accent-hover: #a9b6f5;
+  --qs-accent-active: #7287e6;
+  --qs-accent-soft: #232a4d;
+  --qs-accent-softer: #1b2038;
+  --qs-accent-border: #3b4680;
+
+  --qs-success: #6cc497;
+  --qs-success-soft: #16291f;
+  --qs-success-border: #24503a;
+  --qs-danger: #f08a77;
+  --qs-danger-hover: #f5a596;
+  --qs-danger-soft: #341914;
+  --qs-danger-border: #5c2a20;
+  --qs-warning: #e7b85a;
+  --qs-warning-soft: #2e2512;
+  --qs-warning-border: #5a4618;
+  --qs-info: #8ea0f0;
+  --qs-info-soft: #232a4d;
+  --qs-info-border: #3b4680;
+
+  --qs-focus-ring: 0 0 0 3px rgb(142 160 240 / 30%);
+  --qs-focus-outline: 2px solid #a9b6f5;
+
+  --qs-status-draft-fg: #c9c5bc;      --qs-status-draft-bg: #262932;      --qs-status-draft-border: #3d414d;
+  --qs-status-sent-fg: #a9b6f5;       --qs-status-sent-bg: #232a4d;       --qs-status-sent-border: #3b4680;
+  --qs-status-action-fg: #0f1848;     --qs-status-action-bg: #8ea0f0;     --qs-status-action-border: #8ea0f0;
+  --qs-status-completed-fg: #6cc497;  --qs-status-completed-bg: #16291f;  --qs-status-completed-border: #24503a;
+  --qs-status-declined-fg: #f08a77;   --qs-status-declined-bg: #341914;   --qs-status-declined-border: #5c2a20;
+  --qs-status-expired-fg: #e7b85a;    --qs-status-expired-bg: #2e2512;    --qs-status-expired-border: #5a4618;
+  --qs-status-voided-fg: #a8a59d;     --qs-status-voided-bg: transparent; --qs-status-voided-border: #3d414d;
+
+  /* Recipient -fg lifted for contrast on dark chrome (chips, lists).
+     On the white PDF page keep using the light values: see .qs-on-page below. */
+  --qs-recipient-1-fg: #e3a43a;
+  --qs-recipient-2-fg: #4cc3bd;
+  --qs-recipient-3-fg: #cb8ade;
+  --qs-recipient-4-fg: #9cc45a;
+  --qs-recipient-5-fg: #ec7aa6;
+  --qs-recipient-6-fg: #6fb0e6;
+  --qs-recipient-7-fg: #d1a173;
+  --qs-recipient-8-fg: #a3afc4;
+
+  --qs-shadow-xs: 0 1px 2px rgb(0 0 0 / 40%);
+  --qs-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px -12px rgb(0 0 0 / 60%);
+  --qs-shadow-md: 0 2px 4px rgb(0 0 0 / 40%), 0 16px 32px -16px rgb(0 0 0 / 70%);
+  --qs-shadow-lg: 0 24px 60px -20px rgb(0 0 0 / 80%);
+  --qs-shadow-page: 0 1px 3px rgb(0 0 0 / 50%), 0 10px 30px -12px rgb(0 0 0 / 70%);
+}
+
+/* Theme selection: the app writes data-theme="light" | "dark" on <html> from the
+   user's setting (Light / Dark / System). For "System" it resolves
+   prefers-color-scheme itself; an inline <head> script does this before first
+   paint so there is no light flash. No partial @media theme lives here on purpose. */
+
+/* Anything drawn ON a PDF page (fields, recipient labels) uses light-theme values
+   regardless of the app theme, because the page itself is always white. */
+.qs-on-page {
+  --qs-recipient-1-fg: #925c06;
+  --qs-recipient-2-fg: #0f7470;
+  --qs-recipient-3-fg: #833b97;
+  --qs-recipient-4-fg: #52741a;
+  --qs-recipient-5-fg: #b02f62;
+  --qs-recipient-6-fg: #23689f;
+  --qs-recipient-7-fg: #85562c;
+  --qs-recipient-8-fg: #4f5d75;
+  --qs-accent: #1c2f8f;
+  --qs-text: #1b1c22;
+  color-scheme: light;
+}
+
+/* Respect reduced motion everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --qs-duration-instant: 0ms;
+    --qs-duration-fast: 0ms;
+    --qs-duration-base: 0ms;
+    --qs-duration-slow: 0ms;
+  }
+}
+
+/* =====================================================================
+ * MVP ALIASES — lets the Quick Sign stylesheet port unchanged.
+ * New code should use --qs-* names. Do not add new aliases.
+ * ===================================================================== */
+
+:root {
+  --paper: var(--qs-bg);
+  --paper-2: var(--qs-bg-sunken);
+  --card: var(--qs-surface);
+  --line: var(--qs-border);
+  --text: var(--qs-text);
+  --muted: var(--qs-text-muted);
+  --ink: var(--qs-accent);
+  --ink-2: var(--qs-accent-hover);
+  --ink-soft: var(--qs-accent-soft);
+  --danger: var(--qs-danger);
+  --ok: var(--qs-success);
+  --radius: var(--qs-radius-lg);
+  --shadow: var(--qs-shadow-sm);
+}

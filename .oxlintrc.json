@@ -1,8 +1,76 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
+  "plugins": [
+    "react",
+    "typescript",
+    "oxc"
+  ],
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    ".data/**"
+  ],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+    "react/only-export-components": [
+      "warn",
+      {
+        "allowConstantExport": true
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "apps/**",
+        "packages/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@quillsign/ee-*",
+                  "**/ee/server/**",
+                  "**/ee/web/**"
+                ],
+                "message": "Community code never imports ee/. Use entitlements (server hooks) or app/ee.ts (web glob loader)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/features/quick-sign/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@quillsign/ee-*",
+                  "**/ee/server/**",
+                  "**/ee/web/**"
+                ],
+                "message": "Community code never imports ee/. Use entitlements (server hooks) or app/ee.ts (web glob loader)."
+              },
+              {
+                "group": [
+                  "**/lib/api",
+                  "**/lib/api/**"
+                ],
+                "message": "Quick Sign is client-only: it must never call the API or upload document bytes (decision product:quick-sign)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

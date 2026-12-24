@@ -1,0 +1,26 @@
+{
+  "name": "@quillsign/ee-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN ../LICENSE",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@quillsign/core": "workspace:*",
+    "hono": "^5.0.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@quillsign/server": "workspace:*",
+    "@types/node": "^26.6.12",
+    "typescript": "~7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
