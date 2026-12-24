@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { newId, sha256Hex, type AuditEvent, type CertificateAuthMethod, type CertificateInput } from '@quillsign/core'
-import { assembleCompletedPdf, buildCertificate, certificatePageSizeFor, fieldsToStampItems } from '@quillsign/core/completion'
+import { newId, type AuditEvent, type CertificateAuthMethod, type CertificateInput } from '@quillsign/core'
+import { certificatePageSizeFor, fieldsToStampItems } from '@quillsign/core/completion'
 import { loadFontSet } from '@quillsign/core/fonts-node'
 import { and, eq, exists, gt, isNotNull, lt, not, notExists, or, sql, type SQL } from 'drizzle-orm'
 import type { Deps } from '../../platform/context'
@@ -10,12 +10,15 @@ import { AuditIntegrityError, certifiedEvents, NO_REQUEST, recordEvent, runInTx,
 import { getEnvelopeRow, loadAggregate, type EnvelopeAggregate } from '../envelopes/load'
 import { envelopes, recipients } from '../envelopes/schema'
 import { iso, toField } from '../envelopes/serialize'
-import { readFileById } from '../files/service'
+import { FileIntegrityError, readFileById } from '../files/service'
 import { files } from '../files/schema'
 import { consents } from '../signing/schema'
 import { CompletionIntegrityError, findIntegrityProblems } from './integrity'
 import { dispatchCompletionMail, enqueueCompletionMail } from './mail'
-import { envelopeCompletions } from './schema'
+import { PdfFlattenError } from '@quillsign/core/pdf/errors'
+import { envelopeCompletions, type CompletionFailure } from './schema'
+import { MAX_COMPLETION_ATTEMPTS } from './status'
+import { renderCompletionBounded } from './render-pool'
 
 // Completion (docs/ARCHITECTURE.md §6.5, decision product:certificate). Runs in-process after the last signature
 // and from the retry job; any number of workers may call it at once:
@@ -28,7 +31,10 @@ import { envelopeCompletions } from './schema'
 // 5. mail: dispatch the outbox (retried by the completion-mail job on failure or crash).
 // A failed attempt releases its lease and deletes its unpublished blobs; a crashed one's lease simply expires.
 
-export const MAX_COMPLETION_ATTEMPTS = 5
+// Deterministic failures stop retries (envelope_completions.failure, shown to the sender as
+// Envelope.completionProblem, completion/status.ts): integrity failures, and documents whose form cannot be
+// flattened (PdfFlattenError, #117).
+export { MAX_COMPLETION_ATTEMPTS }
 /** How long one attempt may render before another worker may take over (its publish then fails). */
 export const COMPLETION_LEASE_MS = 10 * 60_000
 
@@ -40,6 +46,8 @@ export type CompletionOutcome =
   | 'in_progress'
   /** stored bytes or audit history failed verification; retries stop until an operator intervenes */
   | 'integrity_failed'
+  /** a document's form cannot be flattened (PdfFlattenError); retries stop, the sender must void and resend */
+  | 'render_failed'
   /** MAX_COMPLETION_ATTEMPTS used up */
   | 'gave_up'
 
@@ -52,7 +60,7 @@ function attemptKeys(envelopeId: string, attemptId: string) {
 }
 
 /** SQL: the envelope (outer `envelopes` row) has at least one signer and every signer signed. */
-function allSignersSigned(db: Db | Tx): SQL {
+export function allSignersSigned(db: Db | Tx): SQL {
   const signerOf = (cond: SQL) =>
     db.select({ one: sql`1` }).from(recipients).where(and(eq(recipients.envelopeId, envelopes.id), eq(recipients.role, 'signer'), cond))
   return and(exists(signerOf(eq(recipients.status, 'signed'))), notExists(signerOf(sql`${recipients.status} <> 'signed'`)))!
@@ -109,28 +117,73 @@ async function refusalReason(deps: Deps, envelopeId: string): Promise<Completion
   if (env.status === 'completed') return 'already_completed'
   if (env.status !== 'sent') return 'not_ready'
   const [c] = await deps.db.select().from(envelopeCompletions).where(eq(envelopeCompletions.envelopeId, envelopeId)).limit(1)
-  if (c?.failure) return 'integrity_failed'
+  if (c?.failure) return c.failure === 'unrenderable' ? 'render_failed' : 'integrity_failed'
   if (c?.leaseId && c.leaseUntil && c.leaseUntil.getTime() > deps.clock().getTime()) return 'in_progress'
   if (env.completionAttempts >= MAX_COMPLETION_ATTEMPTS) return 'gave_up'
   return 'not_ready'
 }
 
+interface StopReason {
+  failure: CompletionFailure | null
+  /** 'unrenderable': the document at fault, also recorded as envelope.completion_failed in the audit trail. */
+  document?: { id: string; index: number; filename: string }
+}
+
+/** Deterministic failures stop retries; anything else (storage, DB, render limits, crash) stays retryable. */
+function stopReason(err: unknown, agg: EnvelopeAggregate | null): StopReason {
+  // FileIntegrityError: readFileById refused a blob that no longer matches its files row (task #195).
+  if (err instanceof CompletionIntegrityError || err instanceof AuditIntegrityError || err instanceof FileIntegrityError) return { failure: 'integrity' }
+  if (err instanceof PdfFlattenError) {
+    const doc = agg?.documents[err.documentIndex]
+    return { failure: 'unrenderable', document: doc ? { id: doc.id, index: err.documentIndex, filename: doc.filename } : undefined }
+  }
+  return { failure: null }
+}
+
 /** Give the lease back (only if still ours), recording why the attempt stopped. */
-async function releaseCompletion(deps: Deps, envelopeId: string, leaseId: string, error: string, failure: 'integrity' | null): Promise<void> {
+async function releaseCompletion(deps: Deps, envelopeId: string, leaseId: string, error: string, stop: StopReason): Promise<void> {
   await runInTx(deps.db, async (tx) => {
-    await tx
+    const [released] = await tx
       .update(envelopeCompletions)
-      .set({ leaseId: null, leaseUntil: null, lastError: error.slice(0, 1000), failure, updatedAt: deps.clock() })
+      .set({
+        leaseId: null,
+        leaseUntil: null,
+        lastError: error.slice(0, 1000),
+        failure: stop.failure,
+        failedDocumentId: stop.document?.id ?? null,
+        updatedAt: deps.clock(),
+      })
       .where(and(eq(envelopeCompletions.envelopeId, envelopeId), eq(envelopeCompletions.leaseId, leaseId)))
+      .returning({ envelopeId: envelopeCompletions.envelopeId })
+    // Only the lease holder records the stop, so the event is written once even with overlapping workers.
+    if (released && stop.failure === 'unrenderable') {
+      await recordEvent(deps, tx, {
+        envelopeId,
+        type: 'envelope.completion_failed',
+        actor: SYSTEM_ACTOR,
+        meta: NO_REQUEST,
+        data: {
+          reason: 'unrenderable',
+          documentId: stop.document?.id ?? null,
+          documentIndex: stop.document?.index ?? null,
+          filename: stop.document?.filename ?? null,
+        },
+      })
+    }
   })
 }
 
 /**
- * How the recipient proved who they are, for the certificate: always the email link; the access code when one was
- * set; the SMS code when the audit trail shows they entered one (ee SMS verification, task #129).
+ * How the recipient proved who they are, for the certificate: the email link, or their Quillsign account when the
+ * audit trail shows they signed from the dashboard ("Sign now", recipient.signed data.authentication
+ * 'account_session', task #153); the access code when one was set; the SMS code when the audit trail shows they
+ * entered one (ee SMS verification, task #129).
  */
 export function authenticationOf(r: { id: string; accessCodeHash: string | null }, events: AuditEvent[]): CertificateAuthMethod[] {
-  const methods: CertificateAuthMethod[] = ['email_link']
+  const signedViaAccount = events.some(
+    (e) => e.type === 'recipient.signed' && e.data.recipientId === r.id && e.data.authentication === 'account_session',
+  )
+  const methods: CertificateAuthMethod[] = [signedViaAccount ? 'account_session' : 'email_link']
   if (r.accessCodeHash) methods.push('access_code')
   if (events.some((e) => e.type === 'recipient.sms_verified' && e.data.recipientId === r.id)) methods.push('sms_code')
   return methods
@@ -223,20 +276,15 @@ async function render(deps: Deps, agg: EnvelopeAggregate): Promise<Rendered> {
     bytes: inputs.documents.get(d.id)!,
     items: fieldsToStampItems(apiFields.filter((f) => f.documentId === d.id), inputs.marks),
   }))
-  const certificateOptions = { pageSize: certificatePageSizeFor(agg.documents[0]?.pages[0]) }
-  const completedBytes = await assembleCompletedPdf({
-    envelopeId: env.id,
-    title: env.title,
-    documents,
-    certificate,
-    fonts,
-    certificateOptions,
-    completedAt,
-    onWarning: (message) => deps.log.warn('completion stamping warning', { envelopeId: env.id, message }),
-  })
-  const completedSha256 = await sha256Hex(completedBytes)
-  const standalone = await buildCertificate({ ...certificate, completedSha256 }, { fonts, ...certificateOptions })
-  return { completedAt, completedBytes, completedSha256, certificateBytes: standalone.bytes, certificateSha256: await sha256Hex(standalone.bytes) }
+  // White label (#166) drops 'Generated by Quillsign' from the certificate footer.
+  const certificateOptions = { pageSize: certificatePageSizeFor(agg.documents[0]?.pages[0]), whiteLabel: certificate.branding?.whiteLabel === true }
+  // Stamping, flattening, merging and both certificates run in a bounded worker (#154): heap cap + deadline,
+  // off the event loop. PdfFlattenError is re-thrown here as itself; limits throw CompletionRenderLimitError.
+  const out = await renderCompletionBounded(
+    { envelopeId: env.id, title: env.title, documents, certificate, fonts, certificateOptions, completedAt },
+    (message) => deps.log.warn('completion stamping warning', { envelopeId: env.id, message }),
+  )
+  return { completedAt, ...out }
 }
 
 /** Thrown inside the publish transaction to roll it back when the envelope left `sent` underneath us. */
@@ -318,8 +366,9 @@ export async function completeEnvelope(deps: Deps, envelopeId: string): Promise<
   const keys = attemptKeys(envelopeId, leaseId)
   const written: string[] = []
   let published = false
+  let agg: EnvelopeAggregate | null = null
   try {
-    const agg = await loadAggregate(deps.db, envelopeId)
+    agg = await loadAggregate(deps.db, envelopeId)
     const out = await render(deps, agg)
     await deps.storage.put(keys.completed, out.completedBytes, 'application/pdf')
     written.push(keys.completed)
@@ -328,13 +377,17 @@ export async function completeEnvelope(deps: Deps, envelopeId: string): Promise<
     published = await publish(deps, agg, leaseId, keys, out)
   } catch (err) {
     await deleteBlobs(deps, [keys.completed, keys.certificate])
-    const integrity = err instanceof CompletionIntegrityError || err instanceof AuditIntegrityError
-    await releaseCompletion(deps, envelopeId, leaseId, err instanceof Error ? err.message : String(err), integrity ? 'integrity' : null).catch(
+    const stop = stopReason(err, agg)
+    await releaseCompletion(deps, envelopeId, leaseId, err instanceof Error ? err.message : String(err), stop).catch(
       (releaseErr) => deps.log.error('completion lease release failed', { envelopeId, err: releaseErr }),
     )
-    if (integrity) {
+    if (stop.failure === 'integrity') {
       deps.log.error('completion stopped: integrity check failed', { envelopeId, err })
       return 'integrity_failed'
+    }
+    if (stop.failure === 'unrenderable') {
+      deps.log.error('completion stopped: a document cannot be flattened', { envelopeId, documentId: stop.document?.id, err })
+      return 'render_failed'
     }
     throw err
   }

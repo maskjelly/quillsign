@@ -14,7 +14,7 @@ export interface AppNavEntry {
   match: string[]
   /** Action-required count, accent pill. */
   count?: string
-  /** Plan name when the workspace lacks the entry's feature (quiet PlanBadge). */
+  /** Plan name when the workspace lacks the entry's feature: shown as a lock icon + tooltip (decision design:locked-nav-badge). */
   plan?: string
   /** Leaves the signed-in shell (Quick Sign). */
   external?: boolean
@@ -75,6 +75,9 @@ export function useAppNav(): AppNavGroup[] {
     },
   ]
 }
+
+/** Tooltip / accessible text for a locked entry. */
+export const lockedHint = (plan: string) => `Available on the ${plan} plan`
 
 export const isNavActive = (entry: AppNavEntry, pathname: string) =>
   entry.match.some((p) => pathname === p || pathname.startsWith(`${p}/`))

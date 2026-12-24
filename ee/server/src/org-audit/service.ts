@@ -1,7 +1,10 @@
 import { GENESIS_HASH, canonicalJson, newId, sha256Hex, type OrgAuditChainStatus, type OrgAuditEvent } from '@quillsign/core'
-import { ORG_EVENT_TYPE_RE, entitlementsFor, memberships, users, type Deps, type OrgEvent } from '@quillsign/server/plugin-api'
-import { and, asc, eq } from 'drizzle-orm'
-import { orgAuditEvents, orgAuditHeads } from './schema'
+import { ORG_EVENT_TYPE_RE, entitlementsFor, memberships, users, type Deps, type OrgEvent, type Tx } from '@quillsign/server/plugin-api'
+import { and, asc, eq, gt, lte } from 'drizzle-orm'
+import { orgAuditAnchors, orgAuditEvents, orgAuditHeads } from './schema'
+
+/** Recorded by every retention purge; its data carries the new anchor (throughSeq, throughHash). */
+export const PURGE_EVENT_TYPE = 'audit_log.purged'
 
 // Organization audit log storage (task #101). Events are appended to a per-workspace hash chain:
 //   hash = sha256Hex(prevHash + "\n" + canonicalJson(payload)), genesis prevHash = 64 zeros,
@@ -75,9 +78,8 @@ function isUniqueViolation(err: unknown): boolean {
   return false
 }
 
-/** Append one event to a workspace chain. Retries when a concurrent writer took the same seq. */
-export async function appendOrgEvent(deps: DbDeps, workspaceId: string, event: OrgEvent): Promise<OrgAuditRow> {
-  const base = {
+function rowBase(workspaceId: string, event: OrgEvent) {
+  return {
     workspaceId,
     type: event.type,
     outcome: event.outcome ?? 'success',
@@ -93,29 +95,35 @@ export async function appendOrgEvent(deps: DbDeps, workspaceId: string, event: O
     userAgent: cap(event.userAgent, 512),
     occurredAt: event.occurredAt,
   } satisfies Omit<OrgAuditRow, 'id' | 'seq' | 'prevHash' | 'hash'>
+}
 
+/** Append one event inside the caller's transaction (no retry: wrap the transaction in withAppendRetry). */
+export async function appendOrgEventInTx(tx: Tx, clock: Deps['clock'], workspaceId: string, event: OrgEvent): Promise<OrgAuditRow> {
+  const [head] = await tx.select().from(orgAuditHeads).where(eq(orgAuditHeads.workspaceId, workspaceId)).limit(1)
+  const seq = (head?.seq ?? 0) + 1
+  const prevHash = head?.hash ?? GENESIS_HASH
+  const unhashed = { ...rowBase(workspaceId, event), seq }
+  const row: OrgAuditRow = { id: newId('oae'), ...unhashed, prevHash, hash: await hashOrgEvent(prevHash, unhashed) }
+  await tx.insert(orgAuditEvents).values(row)
+  const now = clock()
+  if (head) {
+    // A racing writer with the same seq already failed on the unique (workspace_id, seq) index above.
+    await tx
+      .update(orgAuditHeads)
+      .set({ seq, hash: row.hash, updatedAt: now })
+      .where(and(eq(orgAuditHeads.workspaceId, workspaceId), eq(orgAuditHeads.seq, head.seq)))
+  } else {
+    await tx.insert(orgAuditHeads).values({ workspaceId, seq, hash: row.hash, updatedAt: now })
+  }
+  return row
+}
+
+/** Run a transaction that appends to a chain, retrying when a concurrent writer took the same seq. */
+export async function withAppendRetry<T>(deps: Pick<Deps, 'db'>, fn: (tx: Tx) => Promise<T>): Promise<T> {
   let lastErr: unknown
   for (let attempt = 0; attempt < APPEND_ATTEMPTS; attempt++) {
     try {
-      return await deps.db.transaction(async (tx) => {
-        const [head] = await tx.select().from(orgAuditHeads).where(eq(orgAuditHeads.workspaceId, workspaceId)).limit(1)
-        const seq = (head?.seq ?? 0) + 1
-        const prevHash = head?.hash ?? GENESIS_HASH
-        const unhashed = { ...base, seq }
-        const row: OrgAuditRow = { id: newId('oae'), ...unhashed, prevHash, hash: await hashOrgEvent(prevHash, unhashed) }
-        await tx.insert(orgAuditEvents).values(row)
-        const now = deps.clock()
-        if (head) {
-          // A racing writer with the same seq already failed on the unique (workspace_id, seq) index above.
-          await tx
-            .update(orgAuditHeads)
-            .set({ seq, hash: row.hash, updatedAt: now })
-            .where(and(eq(orgAuditHeads.workspaceId, workspaceId), eq(orgAuditHeads.seq, head.seq)))
-        } else {
-          await tx.insert(orgAuditHeads).values({ workspaceId, seq, hash: row.hash, updatedAt: now })
-        }
-        return row
-      })
+      return await deps.db.transaction(fn)
     } catch (err) {
       lastErr = err
       if (!isUniqueViolation(err)) throw err
@@ -123,6 +131,11 @@ export async function appendOrgEvent(deps: DbDeps, workspaceId: string, event: O
     }
   }
   throw lastErr
+}
+
+/** Append one event to a workspace chain. Retries when a concurrent writer took the same seq. */
+export async function appendOrgEvent(deps: DbDeps, workspaceId: string, event: OrgEvent): Promise<OrgAuditRow> {
+  return withAppendRetry(deps, (tx) => appendOrgEventInTx(tx, deps.clock, workspaceId, event))
 }
 
 /**
@@ -192,35 +205,58 @@ export function toOrgAuditEvent(row: OrgAuditRow): OrgAuditEvent {
   }
 }
 
-/** Recompute the whole chain of a workspace and compare it with the retained head. */
+/**
+ * Recompute the chain of a workspace and compare it with the retained head. After a retention purge the chain
+ * starts at the anchor (seq throughSeq + 1, prevHash = hash of the last removed event); the anchor must match the
+ * newest audit_log.purged event, which is itself part of the chain.
+ */
 export async function verifyOrgChain(deps: Pick<Deps, 'db'>, workspaceId: string): Promise<OrgAuditChainStatus> {
-  const [head] = await deps.db.select().from(orgAuditHeads).where(eq(orgAuditHeads.workspaceId, workspaceId)).limit(1)
-  let prev = GENESIS_HASH
+  const [[head], [anchor]] = await Promise.all([
+    deps.db.select().from(orgAuditHeads).where(eq(orgAuditHeads.workspaceId, workspaceId)).limit(1),
+    deps.db.select().from(orgAuditAnchors).where(eq(orgAuditAnchors.workspaceId, workspaceId)).limit(1),
+  ])
+  const base = anchor?.throughSeq ?? 0
+  const trim = { trimmedBefore: anchor ? anchor.trimmedBefore.toISOString() : null, trimmedThroughSeq: base }
+  let prev = anchor?.hash ?? GENESIS_HASH
   let count = 0
+  let lastPurge: OrgAuditRow | null = null
   const PAGE = 1000
-  for (let after = 0; ; ) {
+  for (let after = base; ; ) {
     const rows = await deps.db
       .select()
       .from(orgAuditEvents)
-      .where(eq(orgAuditEvents.workspaceId, workspaceId))
+      .where(and(eq(orgAuditEvents.workspaceId, workspaceId), gt(orgAuditEvents.seq, after)))
       .orderBy(asc(orgAuditEvents.seq))
       .limit(PAGE)
-      .offset(after)
     for (const row of rows) {
-      const expectedSeq = count + 1
+      const expectedSeq = base + count + 1
       const { id: _id, prevHash, hash, ...unhashed } = row
       if (row.seq !== expectedSeq || prevHash !== prev || (await hashOrgEvent(prev, unhashed)) !== hash) {
-        return { valid: false, brokenAtSeq: expectedSeq, headHash: prev, count }
+        return { valid: false, brokenAtSeq: expectedSeq, headHash: prev, count, ...trim }
       }
+      if (row.type === PURGE_EVENT_TYPE) lastPurge = row
       prev = hash
       count++
     }
     if (rows.length < PAGE) break
-    after += PAGE
+    after = rows[rows.length - 1]!.seq
   }
+  // Rows before the anchor that were not purged mean the anchor was moved by hand.
+  const [stale] = anchor
+    ? await deps.db
+        .select({ seq: orgAuditEvents.seq })
+        .from(orgAuditEvents)
+        .where(and(eq(orgAuditEvents.workspaceId, workspaceId), lte(orgAuditEvents.seq, base)))
+        .limit(1)
+    : []
+  const anchorOk =
+    !anchor || (!stale && lastPurge !== null && lastPurge.data.throughSeq === anchor.throughSeq && lastPurge.data.throughHash === anchor.hash)
+  if (!anchorOk) return { valid: false, brokenAtSeq: base + 1, headHash: prev, count, ...trim }
   // Rows removed from the end (or a head that disagrees) break completeness even if what remains is consistent.
   const headSeq = head?.seq ?? 0
   const headHash = head?.hash ?? GENESIS_HASH
-  if (headSeq !== count || headHash !== prev) return { valid: false, brokenAtSeq: Math.min(headSeq, count) + 1, headHash: prev, count }
-  return { valid: true, brokenAtSeq: null, headHash: prev, count }
+  if (headSeq !== base + count || headHash !== prev) {
+    return { valid: false, brokenAtSeq: Math.min(headSeq, base + count) + 1, headHash: prev, count, ...trim }
+  }
+  return { valid: true, brokenAtSeq: null, headHash: prev, count, ...trim }
 }

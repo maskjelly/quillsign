@@ -133,6 +133,12 @@
   font-size: 8px;
   line-height: 12px;
 }
+/* Tiny boxes (<16px tall or <20px wide): the chip sits outside, its bottom 2px above the box's top-left corner, so it never
+   hides the box yet still names the recipient (colour alone is not enough). */
+.qs-rfield.chip-outside .qs-rfield-chip {
+  top: auto;
+  bottom: calc(100% + var(--_bw) + 2px);
+}
 .qs-rfield.dense .qs-rfield-face {
   gap: 4px;
   padding: 0 4px;

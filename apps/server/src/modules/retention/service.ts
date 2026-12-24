@@ -5,6 +5,7 @@ import type { Db, Tx } from '../../platform/db'
 import { AppError } from '../../platform/errors'
 import type { LegalHoldInfo, RetentionRuleResult } from '../../platform/hooks'
 import { entitlementsFor } from '../entitlements/index'
+import { storedLegalHolds } from './holds'
 import type { envelopes } from '../envelopes/schema'
 import { retentionPurges, retentionWarnings } from './schema'
 
@@ -55,17 +56,29 @@ export async function retentionRuleFor(deps: Pick<Deps, 'db' | 'hooks' | 'clock'
   return rule
 }
 
-/** Active legal holds among `envelopeIds` (empty without ee). Pass the transaction to read consistently. */
+/**
+ * Active legal holds among `envelopeIds`. Pass the transaction to read consistently. With ee loaded its hook
+ * answers; without it (license lapsed, ee removed) holds already stored in `legal_holds` still count (task #190),
+ * so no community delete or purge path can remove a held envelope.
+ */
 export async function legalHoldsFor(deps: Pick<Deps, 'hooks'>, db: Db | Tx, envelopeIds: string[]): Promise<Map<string, LegalHoldInfo>> {
-  if (!deps.hooks.retention || envelopeIds.length === 0) return new Map()
+  if (envelopeIds.length === 0) return new Map()
+  if (!deps.hooks.retention) return storedLegalHolds(db, envelopeIds)
   return deps.hooks.retention.legalHolds(db, envelopeIds)
 }
 
-/** Throws 409 legal_hold when the envelope is under an active legal hold (blocks deletion). */
-export async function assertNotOnLegalHold(deps: Pick<Deps, 'hooks' | 'db'>, envelopeId: string, db: Db | Tx = deps.db): Promise<void> {
+const HOLD_MESSAGE = 'This envelope is under legal hold, so it cannot be deleted. An admin must release the hold first.'
+
+/** Throws 409 legal_hold when the envelope is under an active legal hold (blocks deletion of it or its files). */
+export async function assertNotOnLegalHold(
+  deps: Pick<Deps, 'hooks' | 'db'>,
+  envelopeId: string,
+  db: Db | Tx = deps.db,
+  message: string = HOLD_MESSAGE,
+): Promise<void> {
   const hold = (await legalHoldsFor(deps, db, [envelopeId])).get(envelopeId)
   if (hold) {
-    throw new AppError('legal_hold', 'This envelope is under legal hold, so it cannot be deleted. An admin must release the hold first.', {
+    throw new AppError('legal_hold', message, {
       holdId: hold.id,
       placedAt: hold.placedAt.toISOString(),
     })

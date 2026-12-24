@@ -12,7 +12,8 @@ import type { ActorType, Id, IsoDateTime } from './common'
 // case and treats spaces, '_', '-', '.' and ':' alike ("client_email" == "Client Email").
 
 export type BulkSendStatus = 'queued' | 'processing' | 'paused' | 'completed' | 'cancelled' | 'failed'
-export type BulkSendPauseReason = 'quota_exceeded' | 'feature_locked'
+/** send_blocked: the batch creator may no longer send (cloud: email_not_verified); resume once they can. */
+export type BulkSendPauseReason = 'quota_exceeded' | 'feature_locked' | 'send_blocked'
 export type BulkSendRowStatus = 'pending' | 'processing' | 'sent' | 'failed' | 'cancelled'
 
 /** A problem with one cell or row. `row` is the 1-based data row (the header is row 0); null = the whole file. */

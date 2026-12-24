@@ -11,6 +11,7 @@ import { bulkSendSchema, registerBulkSend } from './bulk-send/index'
 import { embeddedSchema, registerEmbedded } from './embedded/index'
 import { createEeEntitlementProvider } from './licensing/provider'
 import { orgAuditSchema, registerOrgAudit, type OrgAuditOptions } from './org-audit/index'
+import { migrateSinkSecrets } from './org-audit/sinks/secrets'
 import { eeOpenApi } from './openapi/index'
 import { adminPlanRoutes } from './plans/routes'
 import { registerRetention, retentionSchema } from './retention/index'
@@ -33,7 +34,7 @@ export function createEePlugin(
     name: 'quillsign-ee',
     openapi: eeOpenApi, // API description of every route below (decision platform:openapi)
     schema: { branding, billingEvents, billingSubscriptions, ...orgAuditSchema, ...teamsSchema, ...embeddedSchema, ...smsSchema, ...bulkSendSchema, ...ssoSchema, ...retentionSchema },
-    register(app, deps) {
+    async register(app, deps) {
       // Licensing (self-host) / subscriptions (cloud) decide the plan of every workspace.
       // Cloud: past_due subscriptions keep their plan only inside the renewal grace window.
       deps.hooks.entitlementProvider = withRenewalGrace(deps, createEeEntitlementProvider(deps, deps.hooks.entitlementProvider))
@@ -51,6 +52,8 @@ export function createEePlugin(
       // Embedded signing: API-key sessions + per-workspace framing origins; sets deps.hooks.embeddedFrameOrigins.
       registerEmbedded(app, deps)
       // Organization audit log + SIEM streaming; replaces deps.hooks.orgAudit (decision commercial:org-audit).
+      // Sink secrets stored before task #188 are encrypted first (idempotent; logged, never blocks startup).
+      await migrateSinkSecrets(deps).catch((err) => deps.log.error('audit sink secret migration failed', { err: String(err) }))
       registerOrgAudit(app, deps, { env: opts.env ?? process.env, ...opts.orgAudit })
       // SMS one-time codes for signers; sets deps.hooks.signerVerification.
       registerSms(app, deps, { env: opts.env ?? process.env, fetch: opts.fetch, ...opts.sms })

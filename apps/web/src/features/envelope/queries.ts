@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getAuditTrail, getEnvelope } from '../../lib/api'
+import { getSmsVerification, smsKey } from '../composer/api'
 import { getEnvelopeRetention, getLegalHolds, getReminderSchedule } from './api'
 
 // Query keys for one envelope, shared by the builder and the detail page. Everything lives under
@@ -20,3 +21,6 @@ export const useLegalHolds = (id: string, enabled = true) =>
   useQuery({ queryKey: holdsKey(id), queryFn: () => getLegalHolds(id), enabled, staleTime: 30_000, retry: false })
 export const useReminderSchedule = (id: string, enabled = true) =>
   useQuery({ queryKey: remindersKey(id), queryFn: () => getReminderSchedule(id), enabled, staleTime: 30_000 })
+/** Signers asked for a texted code (ee; 404 on Community reads as unavailable with no items). Key shared with the composer. */
+export const useSmsVerification = (id: string, enabled = true) =>
+  useQuery({ queryKey: smsKey(id), queryFn: () => getSmsVerification(id), enabled, staleTime: 30_000, retry: false })

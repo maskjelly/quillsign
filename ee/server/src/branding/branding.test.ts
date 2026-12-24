@@ -17,7 +17,7 @@ const json = { 'content-type': 'application/json' }
 let t: TestApp
 afterEach(() => t?.close())
 
-async function setup(plan: 'free' | 'pro' = 'pro') {
+async function setup(plan: 'free' | 'pro' | 'enterprise' = 'pro') {
   t = await createTestApp({ mode: 'cloud' }, { plugins: [createEePlugin({ env: {} })] })
   const owner = await seedUser(t.deps)
   await setSubscription(t.deps, owner.workspaceId, { plan, provider: 'manual' })
@@ -120,6 +120,24 @@ describe('branding API', () => {
     expect((await t.app.request(`/api/branding/${u.workspaceId}/logo`)).status).toBe(404)
     // Settings are kept for when the workspace upgrades again.
     expect(((await (await t.request('/api/ee/branding', { headers: u.headers() })).json()) as Branding).accentColor).toBe('#1c2f8f')
+  })
+})
+
+describe('white label (#166)', () => {
+  it('hooks.branding adds whiteLabel + workspace name only while white_label is entitled', async () => {
+    const u = await setup('pro')
+    await putColor(u, '#1c2f8f')
+    const pro = await t.deps.hooks.branding(u.workspaceId)
+    expect(pro).toEqual({ accentColor: '#1c2f8f', logoUrl: null }) // branding without white label
+
+    await setSubscription(t.deps, u.workspaceId, { plan: 'enterprise', provider: 'manual' })
+    expect(await t.deps.hooks.branding(u.workspaceId)).toEqual({ accentColor: '#1c2f8f', logoUrl: null, whiteLabel: true, name: 'Personal' })
+    // White label applies even when no custom logo or accent is set.
+    await putColor(u, null)
+    expect(await t.deps.hooks.branding(u.workspaceId)).toEqual({ accentColor: null, logoUrl: null, whiteLabel: true, name: 'Personal' })
+
+    await setSubscription(t.deps, u.workspaceId, { plan: 'free', provider: 'manual' })
+    expect(await t.deps.hooks.branding(u.workspaceId)).toBeNull()
   })
 })
 

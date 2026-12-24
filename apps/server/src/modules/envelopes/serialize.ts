@@ -1,5 +1,6 @@
 import type { DocumentInfo, Envelope, EnvelopeSummary, Field, Recipient } from '@quillsign/core'
 import type { Deps } from '../../platform/context'
+import { completionProblemFor } from '../completion/status'
 import { readFileById } from '../files/service'
 import type { DocumentRow, EnvelopeAggregate, EnvelopeRow, FieldRow, RecipientRow, SignatureRow } from './load'
 import { currentRoutingOrder, type RoutingRecipient } from '@quillsign/core/envelope'
@@ -103,7 +104,7 @@ export function toSummary(
   }
 }
 
-export async function signatureDataUrls(deps: Pick<Deps, 'storage' | 'db'>, sigs: SignatureRow[]): Promise<Map<string, string>> {
+export async function signatureDataUrls(deps: Pick<Deps, 'storage' | 'db' | 'log'>, sigs: SignatureRow[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   await Promise.all(
     sigs.map(async (s) => {
@@ -118,7 +119,7 @@ export async function signatureDataUrls(deps: Pick<Deps, 'storage' | 'db'>, sigs
   return out
 }
 
-export async function toEnvelope(deps: Pick<Deps, 'storage' | 'db'>, agg: EnvelopeAggregate, viewerEmail: string | null): Promise<Envelope> {
+export async function toEnvelope(deps: Pick<Deps, 'storage' | 'db' | 'clock' | 'log'>, agg: EnvelopeAggregate, viewerEmail: string | null): Promise<Envelope> {
   const { envelope } = agg
   const images = await signatureDataUrls(deps, agg.signatures)
   return {
@@ -137,5 +138,6 @@ export async function toEnvelope(deps: Pick<Deps, 'storage' | 'db'>, agg: Envelo
     signatures: agg.signatures
       .filter((s) => images.has(s.id))
       .map((s) => ({ id: s.id, recipientId: s.recipientId, kind: s.kind, imageDataUrl: images.get(s.id)! })),
+    completionProblem: await completionProblemFor(deps.db, envelope, deps.clock()),
   }
 }

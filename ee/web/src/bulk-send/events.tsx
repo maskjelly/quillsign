@@ -1,9 +1,17 @@
-import type { BulkSendEvent } from '@quillsign/core'
+import type { BulkSendEvent, BulkSendPauseReason } from '@quillsign/core'
 import { Ban, CircleCheck, CircleX, Pause, Play, Plus, Send } from 'lucide-react'
 import { plural, type TimelineItem } from './community'
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
+
+/** Exhaustive: a new pause reason must get a title here. */
+const PAUSE_TITLES: Record<BulkSendPauseReason, string> = {
+  quota_exceeded: 'Paused: monthly envelope limit reached',
+  feature_locked: 'Paused: bulk send isn’t in the current plan',
+  send_blocked: 'Paused: the sender’s email address isn’t verified',
+}
+const pauseTitle = (reason: unknown) => (typeof reason === 'string' && Object.hasOwn(PAUSE_TITLES, reason) ? PAUSE_TITLES[reason as BulkSendPauseReason] : 'Paused')
 
 /** Plain-language activity entries for a batch's event log. */
 export function eventItem(e: BulkSendEvent): TimelineItem {
@@ -22,7 +30,7 @@ export function eventItem(e: BulkSendEvent): TimelineItem {
         ...base,
         icon: <Pause />,
         tone: 'warning',
-        title: d.reason === 'quota_exceeded' ? 'Paused: monthly envelope limit reached' : d.reason === 'feature_locked' ? 'Paused: bulk send isn’t in the current plan' : 'Paused',
+        title: pauseTitle(d.reason),
         details: str(d.message) ?? undefined,
       }
     case 'bulk_send.resumed':

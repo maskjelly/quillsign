@@ -5,6 +5,7 @@ import { nextColorIndex } from '../../../components/pdf/recipients'
 import { Button, ConfirmDialog, IconButton, plural, Select, Switch, TextField, Textarea } from '../../../ui'
 import { RecipientDot } from '../../envelope/kit'
 import { tempKey } from '../../composer/model'
+import { StepHead } from '../../composer/steps/StepHead'
 import { roleProblems, type DraftRole, type TemplateMeta, type TemplateStore } from './store'
 
 const EXPIRY_OPTIONS = [7, 14, 30, 60, 90, 180, 365]
@@ -61,10 +62,12 @@ export function RolesStep({ store, roles, meta, fieldCount }: { store: TemplateS
 
   return (
     <div className="qsc-step-page qsc-recipients qst-roles-step">
-      <div className="qsc-step-head">
-        <h1>Who signs this template?</h1>
-        <p>Add a role for each person, like Client or Landlord. You choose the real people each time you use the template.</p>
-      </div>
+      <StepHead
+        index={1}
+        total={3}
+        title="Who signs this template?"
+        lede="Add a role for each person, like Client or Landlord. You choose the real people each time you use the template."
+      />
 
       <Switch
         checked={orderOn}

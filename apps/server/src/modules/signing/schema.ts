@@ -6,8 +6,11 @@ import { files } from '../files/schema'
 
 // Owner: signing module (task #6). docs/ARCHITECTURE.md §3.2, §5.
 
-/** 'sign': emailed link. 'embedded': short-lived link for an ee embedded signing session (docs/EMBEDDING.md). */
-export type SigningTokenPurpose = 'sign' | 'embedded'
+/**
+ * 'sign': emailed link. 'embedded': short-lived link for an ee embedded signing session (docs/EMBEDDING.md).
+ * 'account': dashboard "Sign now" (POST /api/envelopes/:id/sign-link) for a signed-in, verified account (#153).
+ */
+export type SigningTokenPurpose = 'sign' | 'embedded' | 'account'
 
 export const signingTokens = sqliteTable(
   'signing_tokens',

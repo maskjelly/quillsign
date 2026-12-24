@@ -6,13 +6,14 @@ import {
   getMembershipRole,
   getTemplateRow,
   NO_REQUEST,
+  senderSendProblems,
   users,
   type AuthContext,
   type Deps,
   type Job,
   type TemplateRow,
 } from '@quillsign/server/plugin-api'
-import type { SendProblem } from '@quillsign/core'
+import type { BulkSendPauseReason, SendProblem } from '@quillsign/core'
 import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm'
 import { bulkSendRows, bulkSends, type BulkSendRecord, type BulkSendRowRecord } from './schema'
 import { recordBulkEvent, SYSTEM } from './service'
@@ -28,6 +29,14 @@ const BATCHES_PER_RUN = 3
 
 /** Errors that would fail every remaining row the same way: stop the batch instead of burning through it. */
 const BATCH_FATAL = new Set(['send_blocked', 'invalid_state', 'not_found', 'forbidden'])
+
+/**
+ * Send problems about the sender rather than the envelope (task #174). The sender can fix these (e.g. verify
+ * their email), so the batch pauses and resumes instead of failing; content problems stay batch-fatal.
+ */
+const SENDER_PROBLEMS = new Set<SendProblem['code']>(['email_not_verified'])
+/** Pause message: an admin may read it too, so it names the creator's role rather than saying "you". */
+const SENDER_UNVERIFIED_MESSAGE = 'The person who started this bulk send must verify their email address before the remaining envelopes can be sent.'
 
 export interface ProcessOptions {
   /** Max envelopes created per call, across batches. */
@@ -124,7 +133,7 @@ async function stopBatch(deps: Deps, batch: BulkSendRecord, reason: string, code
   await recordBulkEvent(deps, deps.db, { bulkSendId: batch.id, type: 'bulk_send.failed', actor: SYSTEM, data: { code, reason, cancelledRows: rows.length } })
 }
 
-async function pause(deps: Deps, batch: BulkSendRecord, reason: 'quota_exceeded' | 'feature_locked', message: string): Promise<void> {
+async function pause(deps: Deps, batch: BulkSendRecord, reason: BulkSendPauseReason, message: string): Promise<void> {
   if (!(await setBatchStatus(deps, batch, { status: 'paused', pausedReason: reason }))) return
   await recordBulkEvent(deps, deps.db, { bulkSendId: batch.id, type: 'bulk_send.paused', actor: SYSTEM, data: { reason, message } })
 }
@@ -189,6 +198,12 @@ async function processBatch(deps: Deps, batch: BulkSendRecord, owner: string, bu
     await stopBatch(deps, batch, 'The person who started this bulk send can no longer send envelopes in this workspace.', 'forbidden')
     return out
   }
+  // Checked before any row is claimed, so an unverified creator pauses the batch without touching its rows.
+  const senderProblems = await senderSendProblems(deps, batch.createdBy)
+  if (senderProblems.length) {
+    await pause(deps, batch, 'send_blocked', SENDER_UNVERIFIED_MESSAGE)
+    return out
+  }
   let tpl: TemplateRow | null = await getTemplateRow(deps.db, batch.templateId).catch(() => null)
   if (tpl && (tpl.workspaceId !== batch.workspaceId || tpl.createdBy !== batch.createdBy)) tpl = null
   if (!tpl) {
@@ -225,8 +240,8 @@ async function processBatch(deps: Deps, batch: BulkSendRecord, owner: string, bu
     const outcome = await sendRow(deps, auth, tpl, batch, row)
     if (outcome.kind === 'sent') out.sent += 1
     else if (outcome.kind === 'failed') out.failed += 1
-    if (outcome.kind === 'quota') {
-      await pause(deps, batch, 'quota_exceeded', outcome.message)
+    if (outcome.kind === 'pause') {
+      await pause(deps, batch, outcome.reason, outcome.message)
       break
     }
     if (outcome.kind === 'fatal') {
@@ -242,7 +257,7 @@ async function processBatch(deps: Deps, batch: BulkSendRecord, owner: string, bu
 type RowOutcome =
   | { kind: 'sent' }
   | { kind: 'failed' }
-  | { kind: 'quota'; message: string }
+  | { kind: 'pause'; reason: BulkSendPauseReason; message: string }
   | { kind: 'fatal'; code: string; message: string }
 
 async function sendRow(deps: Deps, auth: AuthContext, tpl: TemplateRow, batch: BulkSendRecord, row: BulkSendRowRecord): Promise<RowOutcome> {
@@ -270,10 +285,12 @@ async function sendRow(deps: Deps, auth: AuthContext, tpl: TemplateRow, batch: B
   } catch (err) {
     const code = err instanceof AppError ? err.code : 'internal'
     // The templates module deletes the half-built draft on failure, so a failed row has no envelope.
-    if (code === 'quota_exceeded') {
-      // Race with another sender: put the row back so resume picks it up.
+    const pauseReason = pauseReasonOf(err)
+    if (pauseReason) {
+      // Fixable outside the batch (quota race with another sender, sender lost send rights mid-run):
+      // put the row back so resume picks it up.
       await deps.db.update(bulkSendRows).set({ status: 'pending' }).where(and(eq(bulkSendRows.id, row.id), eq(bulkSendRows.status, 'processing')))
-      return { kind: 'quota', message: (err as Error).message }
+      return { kind: 'pause', reason: pauseReason, message: pauseReason === 'send_blocked' ? SENDER_UNVERIFIED_MESSAGE : (err as Error).message }
     }
     const message = rowErrorMessage(err)
     if (!(err instanceof AppError)) deps.log.error('bulk send row failed', { bulkSendId: batch.id, row: row.rowNumber, err })
@@ -284,6 +301,16 @@ async function sendRow(deps: Deps, auth: AuthContext, tpl: TemplateRow, batch: B
     if (BATCH_FATAL.has(code)) return { kind: 'fatal', code, message }
     return { kind: 'failed' }
   }
+}
+
+/** Row errors that pause the batch (row goes back to pending) instead of failing it. */
+function pauseReasonOf(err: unknown): BulkSendPauseReason | null {
+  if (!(err instanceof AppError)) return null
+  if (err.code === 'quota_exceeded') return 'quota_exceeded'
+  if (err.code === 'send_blocked' && Array.isArray(err.details) && (err.details as SendProblem[]).some((p) => SENDER_PROBLEMS.has(p.code))) {
+    return 'send_blocked'
+  }
+  return null
 }
 
 /** What the sender reads on the row (and as the batch failureReason): the specific send problem, never the generic one. */

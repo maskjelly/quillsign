@@ -4,6 +4,7 @@ import { and, count, desc, eq, lt, or } from 'drizzle-orm'
 import type { Deps } from '../../platform/context'
 import { AppError, notFound, validationFailed } from '../../platform/errors'
 import { webhookDeliveries, webhookEndpoints, webhookEvents } from './schema'
+import { sealWebhookSecret } from './secrets'
 import { newWebhookSecret, secretPrefixOf } from './signature'
 import { checkUrlPolicy, hostOf, isBlockedAddress, SsrfError } from './ssrf'
 import { isIP } from 'node:net'
@@ -82,7 +83,7 @@ export async function loadEndpoint(deps: Pick<Deps, 'db'>, workspaceId: string, 
 }
 
 export async function createEndpoint(
-  deps: Pick<Deps, 'db' | 'clock' | 'config'>,
+  deps: Pick<Deps, 'db' | 'clock' | 'config' | 'secrets'>,
   input: { workspaceId: string; userId: string; body: CreateWebhookRequest },
 ): Promise<{ endpoint: WebhookEndpoint; secret: string }> {
   const url = assertAcceptableUrl(deps, input.body.url)
@@ -92,15 +93,16 @@ export async function createEndpoint(
   }
   const now = deps.clock()
   const secret = newWebhookSecret()
+  const id = newId('whk')
   const row: EndpointRow = {
-    id: newId('whk'),
+    id,
     workspaceId: input.workspaceId,
     createdBy: input.userId,
     url,
     description: input.body.description?.trim() || null,
     events: input.body.events,
     enabled: input.body.enabled ?? true,
-    secret,
+    secret: sealWebhookSecret(deps, id, secret),
     secretPrefix: secretPrefixOf(secret),
     createdAt: now,
     updatedAt: now,
@@ -133,10 +135,10 @@ export async function deleteEndpoint(deps: Pick<Deps, 'db'>, workspaceId: string
 }
 
 /** New secret, effective immediately for every later attempt (including pending retries). */
-export async function rotateSecret(deps: Pick<Deps, 'db' | 'clock'>, workspaceId: string, id: string): Promise<{ endpoint: WebhookEndpoint; secret: string }> {
+export async function rotateSecret(deps: Pick<Deps, 'db' | 'clock' | 'secrets'>, workspaceId: string, id: string): Promise<{ endpoint: WebhookEndpoint; secret: string }> {
   const row = await loadEndpoint(deps, workspaceId, id)
   const secret = newWebhookSecret()
-  const patch = { secret, secretPrefix: secretPrefixOf(secret), updatedAt: deps.clock() }
+  const patch = { secret: sealWebhookSecret(deps, row.id, secret), secretPrefix: secretPrefixOf(secret), updatedAt: deps.clock() }
   await deps.db.update(webhookEndpoints).set(patch).where(eq(webhookEndpoints.id, row.id))
   return { endpoint: toEndpoint({ ...row, ...patch }), secret }
 }

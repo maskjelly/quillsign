@@ -766,6 +766,8 @@
 .qs-quick .qs-quick-viewer {
   background: var(--qs-bg-sunken);
   padding: var(--qs-space-8) var(--qs-space-8) 112px;
+  /* Keep focus/nudge scrolling clear of the floating dock (44px + its 20px offset + 20px room). */
+  scroll-padding-bottom: calc(44px + 2 * var(--qs-space-5));
 }
 
 /* Floating toolbar: zoom, fit, field count, shortcuts. */
@@ -1078,6 +1080,7 @@
 
   .qs-quick .qs-quick-viewer {
     padding: var(--qs-space-4) var(--qs-space-3) 80px;
+    scroll-padding-bottom: calc(40px + 2 * var(--qs-space-3));
   }
 
   .qs-quick-dock {

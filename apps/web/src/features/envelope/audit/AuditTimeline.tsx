@@ -2,7 +2,7 @@ import type { AuditEvent, AuditEventType, Envelope } from '@quillsign/core'
 import { actorName, describeAuditEvent } from '@quillsign/core/audit-text'
 import {
   AppWindow, Ban, Bell, BellRing, CircleCheck, CircleX, Download, Eye, FilePlus2, FileX2, Gavel, Hourglass, KeyRound, Mail,
-  MessageSquare, PenLine, Pencil, Send, ShieldCheck, Unlock, type LucideIcon,
+  MessageSquare, PenLine, Pencil, Send, ShieldAlert, ShieldCheck, Unlock, UserX, type LucideIcon,
 } from 'lucide-react'
 import { useState } from 'react'
 import { Button, formatDateTimeUtc, HashText, KeyValueList, plural, Timeline, type TimelineItem } from '../../../ui'
@@ -32,6 +32,7 @@ const FAMILY: Record<AuditEventType, { Icon: LucideIcon; tone: Tone }> = {
   'envelope.completed': { Icon: CircleCheck, tone: 'success' },
   'envelope.voided': { Icon: Ban, tone: 'neutral' },
   'envelope.expired': { Icon: Hourglass, tone: 'warning' },
+  'envelope.completion_failed': { Icon: ShieldAlert, tone: 'danger' },
   'document.downloaded': { Icon: Download, tone: 'neutral' },
   'recipient.embedded_session': { Icon: AppWindow, tone: 'neutral' },
   'recipient.sms_sent': { Icon: MessageSquare, tone: 'neutral' },
@@ -40,6 +41,8 @@ const FAMILY: Record<AuditEventType, { Icon: LucideIcon; tone: Tone }> = {
   'envelope.files_purged': { Icon: FileX2, tone: 'warning' },
   'envelope.legal_hold_placed': { Icon: Gavel, tone: 'accent' },
   'envelope.legal_hold_released': { Icon: Unlock, tone: 'neutral' },
+  'document.integrity_failed': { Icon: ShieldAlert, tone: 'danger' },
+  'user.deleted': { Icon: UserX, tone: 'neutral' },
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
@@ -164,7 +167,7 @@ export function AuditTimeline({ events, envelope, initial = 8 }: { events: Audit
       {groups.map((g) => (
         <section key={g.key} className="qsa-day" aria-label={g.label}>
           <h3 className="qsx-overline">{g.label}</h3>
-          <Timeline label={`Events on ${g.label}`} items={g.events.map((e) => toItem(e, envelope))} />
+          <Timeline timeOnly label={`Events on ${g.label}`} items={g.events.map((e) => toItem(e, envelope))} />
         </section>
       ))}
       {sorted.length > shown.length && (

@@ -1,11 +1,13 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFRawStream, rgb } from 'pdf-lib'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadFontSet } from '../fonts-node'
 import { EMPTY_FONT_SET, type FontSet } from '../pdf/fonts'
 import { sampleCertificateInput } from '../testing/certificate-input'
 import { buildCertificate, certificatePageSizeFor } from './build'
 import { hashLines, isoUtc, localTime, summarizeUserAgent } from './format'
+import { wrapAtSeparator, type Style } from './layout'
+import { Typography } from './typography'
 
 async function pageTexts(bytes: Uint8Array): Promise<string[]> {
   const task = getDocument({ data: bytes.slice(), verbosity: 0 })
@@ -74,6 +76,33 @@ describe('buildCertificate', () => {
     expect(pages.join('\n')).toContain('#130 document.downloaded')
   })
 
+  it('never leaves the verification block alone on the last page (task #164)', async () => {
+    for (const extraEvents of [0, 1, 2, 3, 5, 8, 12, 20, 40]) {
+      for (const pageSize of ['letter', 'a4'] as const) {
+        const cert = await buildCertificate(await sampleCertificateInput({ extraEvents }), { fonts, pageSize })
+        const last = (await pageTexts(cert.bytes)).at(-1)!
+        const where = `extraEvents=${extraEvents} ${pageSize}`
+        expect(last, where).toContain('VERIFICATION')
+        expect(last.match(/^#\d+ /gm)?.length ?? 0, where).toBeGreaterThanOrEqual(2)
+      }
+    }
+  })
+
+  it('wraps IPv6 addresses in the event log only after a colon (task #164)', async () => {
+    const lines = (await pageTexts((await buildCertificate(await sampleCertificateInput(), { fonts })).bytes)).join('\n').split('\n')
+    expect(lines).toContain('2001:db8:85a3::')
+    expect(lines).toContain('8a2e:370:7334')
+    expect(lines.some((l) => /^2001:db8:85a3::8a$/.test(l))).toBe(false)
+    const typo = await Typography.create(await PDFDocument.create(), fonts)
+    const cell: Style = { role: 'mono', size: 7.5, color: rgb(0, 0, 0) }
+    for (const ip of ['2001:0db8:85a3:0000:0000:8a2e:0370:7334', '::ffff:192.0.2.128', 'fe80::1ff:fe23:4567:890a']) {
+      const wrapped = wrapAtSeparator(typo, cell, ip, 78)
+      expect(wrapped.join(''), ip).toBe(ip)
+      for (const l of wrapped.slice(0, -1)) expect(l.endsWith(':'), `${ip} → ${wrapped.join(' | ')}`).toBe(true)
+    }
+    expect(wrapAtSeparator(typo, cell, '203.0.113.7', 78)).toEqual(['203.0.113.7'])
+  })
+
   it('uses A4 when asked and white-label drops the Quillsign footer', async () => {
     const cert = await buildCertificate(await sampleCertificateInput(), { fonts, pageSize: 'a4', whiteLabel: true })
     const page = cert.pages.getPage(0)
@@ -116,6 +145,16 @@ describe('buildCertificate', () => {
     const text = (await pageTexts((await buildCertificate(input, { fonts })).bytes)).join('\n')
     expect(text).toContain('Email link, Access code, SMS code')
     expect(text).toContain('Email link, SMS code')
+  })
+
+  it('labels a signer who signed from the dashboard Quillsign account, apart from the emailed link (task #153)', async () => {
+    const input = await sampleCertificateInput()
+    input.recipients[0]!.authentication = ['account_session', 'access_code']
+    input.recipients[1]!.authentication = ['email_link']
+    const text = (await pageTexts((await buildCertificate(input, { fonts })).bytes)).join('\n')
+    expect(text).toContain('Quillsign account, Access code')
+    expect(text).toContain('Email link')
+    expect(text).not.toContain('account_session')
   })
 
   it('draws a supplied brand logo instead of the Quillsign mark', async () => {

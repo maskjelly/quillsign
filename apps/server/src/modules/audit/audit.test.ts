@@ -60,6 +60,31 @@ describe('audit trail', () => {
     expect(head).toMatchObject({ seq: 9, hash: trail.events[8]!.hash })
   })
 
+  it('queues concurrent appends behind the write gate: each transaction runs once, no clash or busy retries (#193)', async () => {
+    const envs = [await createDraft(dana), await createDraft(dana, 'NDA')]
+    const perEnvelope = 15
+    let attempts = 0
+    await Promise.all([
+      ...Array.from({ length: perEnvelope * envs.length }, (_, n) =>
+        runInTx(t.deps.db, async (tx) => {
+          attempts++
+          // Yield between BEGIN and the chain-head read so un-queued transactions would interleave here.
+          await new Promise((r) => setImmediate(r))
+          await recordEvent(t.deps, tx, { envelopeId: envs[n % envs.length]!.id, type: 'document.downloaded', actor: SYSTEM_ACTOR, meta: NO_REQUEST, data: { n } })
+        }),
+      ),
+      // Plain writes outside any transaction compete for the same gate.
+      ...envs.map((e) => t.deps.db.update(envelopes).set({ updatedAt: new Date() }).where(eq(envelopes.id, e.id))),
+    ])
+    // runInTx re-runs its callback on a seq clash or SQLITE_BUSY; one attempt each means none was needed.
+    expect(attempts).toBe(perEnvelope * envs.length)
+    for (const env of envs) {
+      const trail = await json<VerifiedAuditTrail>(await dana.request(`/api/envelopes/${env.id}/audit`), 200)
+      expect(trail.events.map((e) => e.seq)).toEqual(Array.from({ length: perEnvelope + 1 }, (_, i) => i + 1))
+      expect(trail.chain).toMatchObject({ valid: true, consistent: true, complete: true, recordedHead: { seq: perEnvelope + 1 } })
+    }
+  })
+
   it("is private to the envelope's workspace", async () => {
     const env = await createDraft(dana)
     const eve = await signupAndLogin(t, { email: 'eve@example.com' })

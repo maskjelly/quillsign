@@ -59,9 +59,9 @@ export function DevCode() {
     }
   }
   return (
-    <div className="qs-code">
-      <div className="qs-code-bar">
-        <div role="tablist" aria-label="Code samples" className="qs-code-tabs">
+    <div className="qs-mktcode">
+      <div className="qs-mktcode-bar">
+        <div role="tablist" aria-label="Code samples" className="qs-mktcode-tabs">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -70,7 +70,7 @@ export function DevCode() {
               id={`${id}-${t.id}`}
               aria-selected={t.id === tab}
               aria-controls={`${id}-panel`}
-              className="qs-code-tab"
+              className="qs-mktcode-tab"
               onClick={() => setTab(t.id)}
             >
               {t.label}
@@ -84,7 +84,7 @@ export function DevCode() {
       <pre id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} tabIndex={0}>
         <code>
           {active.lines.map((line, i) => (
-            <span className="qs-code-line" key={i}>
+            <span className="qs-mktcode-line" key={i}>
               {line.map(([c, t], j) => (
                 <Span key={j} c={c}>
                   {t}
@@ -102,7 +102,7 @@ export function DevCode() {
 function Span({ c, children }: { c: Tok[0]; children: ReactNode }) {
   if (!c) return <>{children}</>
   return (
-    <span className={`qs-code-${c}`} aria-hidden={c === 'p' || undefined}>
+    <span className={`qs-mktcode-${c}`} aria-hidden={c === 'p' || undefined}>
       {children}
     </span>
   )

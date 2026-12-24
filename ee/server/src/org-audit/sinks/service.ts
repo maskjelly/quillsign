@@ -5,8 +5,10 @@ import { and, count, eq, gt, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { orgAuditEvents, orgAuditHeads, orgAuditSinks } from '../schema'
 import type { SinkRow } from './deliver'
+import { openSinkSecret, sealSinkSecret } from './secrets'
 
-// SIEM sink configuration (task #101). Secrets (signing secret, auth header value, CA) are write-only in the API.
+// SIEM sink configuration (task #101). Secrets (signing secret, auth header value, CA) are write-only in the API;
+// the signing secret and auth header value are sealed at rest with the instance key (task #188, ./secrets.ts).
 
 export const MAX_SINKS_PER_WORKSPACE = 5
 const SECRET_PREFIX = 'qsaudit_'
@@ -81,7 +83,17 @@ async function headSeq(deps: Pick<Deps, 'db'>, workspaceId: string): Promise<num
   return head?.seq ?? 0
 }
 
-export async function toSinkView(deps: Pick<Deps, 'db'>, row: SinkRow): Promise<OrgAuditSink> {
+/** First characters of the signing secret, to tell secrets apart (null when it cannot be opened). */
+function secretPrefixOf(deps: Pick<Deps, 'secrets'>, row: SinkRow): string | null {
+  if (!row.secret) return null
+  try {
+    return openSinkSecret(deps.secrets, row, 'secret')!.slice(0, SECRET_PREFIX.length + 4)
+  } catch {
+    return null
+  }
+}
+
+export async function toSinkView(deps: Pick<Deps, 'db' | 'secrets'>, row: SinkRow): Promise<OrgAuditSink> {
   const [pending] = await deps.db
     .select({ n: count() })
     .from(orgAuditEvents)
@@ -96,7 +108,7 @@ export async function toSinkView(deps: Pick<Deps, 'db'>, row: SinkRow): Promise<
     format: https ? (row.format ?? 'json') : null,
     authHeaderName: https ? row.authHeaderName : null,
     hasAuthHeaderValue: https && !!row.authHeaderValue,
-    secretPrefix: https && row.secret ? row.secret.slice(0, SECRET_PREFIX.length + 4) : null,
+    secretPrefix: https ? secretPrefixOf(deps, row) : null,
     host: https ? null : row.host,
     port: https ? null : row.port,
     hasCaCert: !https && !!row.caCert,
@@ -127,7 +139,7 @@ export async function getSink(deps: Pick<Deps, 'db'>, workspaceId: string, id: s
 }
 
 export async function createSink(
-  deps: Pick<Deps, 'db' | 'clock'>,
+  deps: Pick<Deps, 'db' | 'clock' | 'secrets'>,
   input: { workspaceId: string; userId: string; body: z.output<typeof createSinkSchema> },
 ): Promise<{ row: SinkRow; secret: string | null }> {
   const { body } = input
@@ -139,17 +151,18 @@ export async function createSink(
   const https = body.kind === 'https'
   const secret = https ? newSinkSecret() : null
   const now = deps.clock()
+  const id = newId('oas')
   const row: SinkRow = {
-    id: newId('oas'),
+    id,
     workspaceId: input.workspaceId,
     name: body.name,
     kind: body.kind,
     enabled: body.enabled ?? true,
     url: https ? body.url! : null,
     format: https ? (body.format ?? 'json') : null,
-    secret,
+    secret: sealSinkSecret(deps.secrets, id, 'secret', secret),
     authHeaderName: https ? (body.authHeaderName ?? null) : null,
-    authHeaderValue: https ? (body.authHeaderValue ?? null) : null,
+    authHeaderValue: sealSinkSecret(deps.secrets, id, 'authHeaderValue', https ? (body.authHeaderValue ?? null) : null),
     host: https ? null : body.host!.replace(/^\[(.*)\]$/, '$1'),
     port: https ? null : (body.port ?? 6514),
     caCert: https ? null : (body.caCert ?? null),
@@ -168,7 +181,7 @@ export async function createSink(
   return { row, secret }
 }
 
-export async function updateSink(deps: Pick<Deps, 'db' | 'clock'>, row: SinkRow, patch: SinkPatch): Promise<SinkRow> {
+export async function updateSink(deps: Pick<Deps, 'db' | 'clock' | 'secrets'>, row: SinkRow, patch: SinkPatch): Promise<SinkRow> {
   if (patch.url !== undefined && row.kind !== 'https') fieldError('url', 'Only https destinations have a URL.')
   if (patch.host !== undefined && row.kind !== 'syslog') fieldError('host', 'Only syslog destinations have a host.')
   const merged: SinkPatch = {
@@ -190,7 +203,11 @@ export async function updateSink(deps: Pick<Deps, 'db' | 'clock'>, row: SinkRow,
     set.url = merged.url!
     set.format = patch.format ?? row.format
     set.authHeaderName = merged.authHeaderName ?? null
-    set.authHeaderValue = merged.authHeaderValue ?? null
+    // Only a new value is sealed; an unchanged one is already stored as it should be (sealed, or legacy plaintext until migrated).
+    set.authHeaderValue =
+      patch.authHeaderValue === undefined || merged.authHeaderValue === null
+        ? (merged.authHeaderValue ?? null)
+        : sealSinkSecret(deps.secrets, row.id, 'authHeaderValue', merged.authHeaderValue ?? null)
   } else {
     set.host = merged.host!.replace(/^\[(.*)\]$/, '$1')
     set.port = patch.port ?? row.port
@@ -205,12 +222,12 @@ export async function updateSink(deps: Pick<Deps, 'db' | 'clock'>, row: SinkRow,
   return updated!
 }
 
-export async function rotateSinkSecret(deps: Pick<Deps, 'db' | 'clock'>, row: SinkRow): Promise<{ row: SinkRow; secret: string }> {
+export async function rotateSinkSecret(deps: Pick<Deps, 'db' | 'clock' | 'secrets'>, row: SinkRow): Promise<{ row: SinkRow; secret: string }> {
   if (row.kind !== 'https') throw new AppError('invalid_state', 'Only https destinations have a signing secret.')
   const secret = newSinkSecret()
   const [updated] = await deps.db
     .update(orgAuditSinks)
-    .set({ secret, updatedAt: deps.clock() })
+    .set({ secret: sealSinkSecret(deps.secrets, row.id, 'secret', secret), updatedAt: deps.clock() })
     .where(eq(orgAuditSinks.id, row.id))
     .returning()
   return { row: updated!, secret }

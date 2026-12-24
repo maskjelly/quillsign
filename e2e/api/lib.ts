@@ -355,15 +355,19 @@ export function imageXObjectCount(doc: PdfDoc, pageIndex: number): number {
 
 export async function pageTexts(bytes: Uint8Array): Promise<string[]> {
   const lib = await pdfjs()
-  const task = lib.getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, isEvalSupported: false })
-  const doc = await task.promise
-  const out: string[] = []
-  for (let i = 1; i <= doc.numPages; i++) {
-    const tc = await (await doc.getPage(i)).getTextContent()
-    out.push(tc.items.map((it: any) => ('str' in it ? it.str : '')).join(' '))
+  // Destroy via the loading task: current pdfjs-dist's PDFDocumentProxy has no destroy() (task #122).
+  const task = lib.getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, isEvalSupported: false, verbosity: 0 })
+  try {
+    const doc = await task.promise
+    const out: string[] = []
+    for (let i = 1; i <= doc.numPages; i++) {
+      const tc = await (await doc.getPage(i)).getTextContent()
+      out.push(tc.items.map((it: any) => ('str' in it ? it.str : '')).join(' '))
+    }
+    return out
+  } finally {
+    await task.destroy()
   }
-  await task.destroy()
-  return out
 }
 
 /** Raw page content-stream bytes as latin1 (to spot vector paths / text operators). */

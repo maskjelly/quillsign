@@ -3,15 +3,8 @@ import type { AuditTrail } from '@quillsign/core'
 /**
  * GET /api/envelopes/:id/audit verifies the chain against the independently recorded head (task #87):
  * `consistent` = the stored events hash-chain 1..n, `complete` = they end exactly at the recorded head
- * (no lost tail), `valid` = both. The core AuditTrail type only has `valid`, so the extra fields are
- * optional here and fall back to `valid` on older servers.
+ * (no lost tail), `valid` = both.
  */
-export type VerifiedChain = AuditTrail['chain'] & {
-  consistent?: boolean
-  complete?: boolean
-  recordedHead?: { seq: number; hash: string } | null
-}
-
 export interface ChainStatus {
   valid: boolean
   consistent: boolean
@@ -24,11 +17,11 @@ export interface ChainStatus {
 }
 
 export function chainStatus(trail: AuditTrail): ChainStatus {
-  const chain = trail.chain as VerifiedChain
+  const { chain } = trail
   return {
     valid: chain.valid,
-    consistent: chain.consistent ?? chain.valid,
-    complete: chain.complete ?? chain.valid,
+    consistent: chain.consistent,
+    complete: chain.complete,
     events: trail.events.length,
     recorded: chain.recordedHead?.seq ?? null,
     brokenAtSeq: chain.brokenAtSeq,

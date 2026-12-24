@@ -20,7 +20,7 @@ import { DetailsCard } from './details/DetailsCard'
 import { DocumentsCard } from './DocumentsCard'
 import { actionFromQuery } from './eligibility'
 import { shortDate } from './kit'
-import { auditKey, envelopeKey, remindersKey, retentionKey, useAuditTrail, useEnvelope, useReminderSchedule, useRetention } from './queries'
+import { auditKey, envelopeKey, remindersKey, retentionKey, useAuditTrail, useEnvelope, useReminderSchedule, useRetention, useSmsVerification } from './queries'
 import { RecipientsCard } from './RecipientsCard'
 import { ReminderSettingsDialog } from './reminders/ReminderSettingsDialog'
 import { RetentionCard } from './retention/RetentionCard'
@@ -95,6 +95,8 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
   const audit = useAuditTrail(env.id, !isDraft)
   const retention = useRetention(env.id, !isDraft)
   const reminders = useReminderSchedule(env.id, env.status === 'sent')
+  const sms = useSmsVerification(env.id, env.status === 'sent')
+  const problemDoc = env.completionProblem?.documentId ? env.documents.find((d) => d.id === env.completionProblem?.documentId) : undefined
   const purgedAt = retention.data?.state === 'purged' ? (retention.data.purgedAt ?? '') : null
   const chain = audit.data ? chainStatus(audit.data) : null
   const problem = chain ? chainProblem(chain) : null
@@ -234,6 +236,22 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
         </div>
       </header>
 
+      {env.completionProblem && (
+        <Notice
+          tone="error"
+          title={COMPLETION_TITLE[env.completionProblem.reason]}
+          action={
+            env.completionProblem.reason === 'unrenderable' && env.status === 'sent' ? (
+              <Button size="sm" variant="danger" leadingIcon={<Ban size={14} aria-hidden />} onClick={() => setDialog({ kind: 'void' })}>
+                Void envelope
+              </Button>
+            ) : undefined
+          }
+        >
+          {env.completionProblem.message}
+          {problemDoc && <> Document: <strong>{problemDoc.filename}</strong>.</>}
+        </Notice>
+      )}
       {signProblem && <SignNowNotice problem={signProblem} onDismiss={dismissSignProblem} onRetry={() => void signNow()} />}
       {purgedAt != null && (
         <Notice
@@ -278,6 +296,7 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
           <RecipientsCard
             envelope={env}
             reminders={reminders.data?.recipients}
+            sms={sms.data?.items}
             onRemind={(r) => setDialog({ kind: 'remind', recipient: r })}
             onCorrect={(r) => setDialog({ kind: 'correct', recipient: r })}
           />
@@ -331,6 +350,7 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
         <CorrectDialog
           envelope={env}
           recipient={dialog.recipient}
+          sms={sms.data?.items.find((s) => s.recipientId === dialog.recipient.id)}
           onClose={() => setDialog(null)}
           onDone={(next, text) => {
             setDialog(null)
@@ -376,6 +396,13 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
       <SaveAsTemplateDialog envelope={env} open={savingTemplate} onClose={() => setSavingTemplate(false)} />
     </main>
   )
+}
+
+/** Why the signed envelope could not be finalized (task #200, CompletionProblem). */
+const COMPLETION_TITLE: Record<'unrenderable' | 'integrity' | 'gave_up', string> = {
+  unrenderable: 'This envelope can’t be completed',
+  integrity: 'Completion is paused: a stored file failed its integrity check',
+  gave_up: 'Completion failed after several tries',
 }
 
 function DetailSkeleton() {

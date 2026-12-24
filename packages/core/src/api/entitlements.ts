@@ -18,5 +18,15 @@ export interface AssignPlanRequest { plan: PlanId; seats?: number }
 export interface ApiKey { id: Id; name: string; prefix: string; createdAt: IsoDateTime; lastUsedAt: IsoDateTime | null; createdBy: UserRef }
 export interface CreateApiKeyRequest { name: string }
 export interface CreateApiKeyResponse { apiKey: ApiKey; secret: string }
-export interface Branding { logoUrl: string | null; accentColor: string | null }
+export interface Branding {
+  logoUrl: string | null
+  accentColor: string | null
+  /**
+   * White label (ee 'white_label', task #166): signer pages and emails show the workspace instead of Quillsign
+   * (no "Secured by Quillsign", no Quillsign mark). Absent/false = Quillsign chrome as usual.
+   */
+  whiteLabel?: boolean
+  /** Workspace display name shown in place of the Quillsign wordmark when white-labelled and no logo is set. */
+  name?: string | null
+}
 export interface UpdateBrandingRequest { accentColor: string | null }

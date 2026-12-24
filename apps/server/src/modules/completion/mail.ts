@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { sha256Hex, type Branding } from '@quillsign/core'
+import type { Branding } from '@quillsign/core'
 import { and, asc, eq, isNull, lte, or } from 'drizzle-orm'
 import type { Deps } from '../../platform/context'
 import type { Tx } from '../../platform/db'
-import { runInTx } from '../audit/service'
+import { NO_REQUEST, runInTx, SYSTEM_ACTOR } from '../audit/service'
 import { derivedFilename } from '../envelopes/documents'
 import { getEnvelopeRow, type EnvelopeRow } from '../envelopes/load'
 import { recipients } from '../envelopes/schema'
 import { envelopeUrl } from '../envelopes/service'
-import { readFileById } from '../files/service'
+import { readVerifiedForServing } from '../files/integrity'
+import { FileIntegrityError } from '../files/service'
 import { notifyCompleted } from '../notifications/notify'
 import { signingTokens } from '../signing/schema'
 import { hashToken, issueSigningToken, signLink } from '../signing/tokens'
@@ -96,12 +97,16 @@ async function mailContext(deps: Deps, envelopeId: string): Promise<EnvelopeMail
   let pdf: Uint8Array | null = null
   if (envelope.completedFileId) {
     try {
-      const { file, bytes } = await readFileById(deps, deps.db, envelope.completedFileId)
-      // Never mail bytes other than the ones certified: fall back to the link if the blob changed.
-      if (file.sizeBytes <= ATTACH_MAX_BYTES && (await sha256Hex(bytes)) === envelope.completedSha256) pdf = bytes
-      else if (file.sizeBytes <= ATTACH_MAX_BYTES) deps.log.error('completed PDF does not match its recorded digest; mailing links only', { envelopeId })
+      // Never mail bytes other than the ones certified: verified against the files row and completedSha256
+      // (a mismatch is reported on the audit trail); the mail falls back to the link.
+      const { file, bytes } = await readVerifiedForServing(deps, envelope.completedFileId, { expectSha256: envelope.completedSha256 }, {
+        workspaceId: envelope.workspaceId, envelopeId, file: 'completed', filename: derivedFilename(envelope.title, ' (signed)'),
+        channel: 'email_attachment', actor: SYSTEM_ACTOR, meta: NO_REQUEST,
+      })
+      if (file.sizeBytes <= ATTACH_MAX_BYTES) pdf = bytes
     } catch (err) {
-      deps.log.error('completed PDF unreadable; mailing links only', { envelopeId, err })
+      const integrity = err instanceof FileIntegrityError
+      deps.log.error(integrity ? 'completed PDF failed its integrity check; mailing links only' : 'completed PDF unreadable; mailing links only', { envelopeId, err })
     }
   }
   return { envelope, branding, pdf }

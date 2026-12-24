@@ -36,7 +36,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 
 # ---------------------------------------------------------------- prod-deps
 # Production node_modules for the server bundle's runtime externals: @libsql/client (+ the native
-# libsql binary for this platform), drizzle-kit (boot-time schema sync) and nodemailer.
+# libsql binary for this platform), drizzle-kit (adopting push-created databases, DB_AUTO_PUSH=1) and nodemailer.
 FROM deps AS prod-deps
 ARG QUILLSIGN_EDITION=full
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
@@ -49,6 +49,8 @@ FROM deps AS build
 # community: ee/ is removed before building, so neither the server bundle nor the web app contains it.
 ARG QUILLSIGN_EDITION=full
 COPY . .
+# The checks after the builds fail the image early when an artefact is missing, including the worker-thread
+# bundles (#155): one apps/server/dist/<name>.js per src/**/*.worker.ts, loaded next to dist/main.js.
 RUN set -eu; \
     case "$QUILLSIGN_EDITION" in \
       full) ;; \
@@ -59,7 +61,13 @@ RUN set -eu; \
     pnpm --filter @quillsign/server build; \
     test -f apps/web/dist/index.html; \
     test -f apps/server/dist/main.js; \
-    ls apps/server/dist/assets/fonts/*.ttf >/dev/null
+    test -s apps/server/dist/pdf-inspect.worker.js; \
+    test -s apps/server/dist/completion-render.worker.js; \
+    for w in $(find apps/server/src -name '*.worker.ts'); do \
+      test -s "apps/server/dist/$(basename "$w" .ts).js" || { echo "missing worker bundle for $w" >&2; exit 1; }; \
+    done; \
+    ls apps/server/dist/assets/fonts/*.ttf >/dev/null; \
+    test -s apps/server/dist/drizzle/meta/_journal.json
 
 # ---------------------------------------------------------------- runtime
 FROM node:${NODE_VERSION}-alpine AS runtime
@@ -74,13 +82,14 @@ ENV NODE_ENV=production \
     PORT=8080 \
     DATA_DIR=/data \
     QUILLSIGN_MODE=selfhost \
-    # No migration files exist yet: the schema is created/synced on boot (non-destructive only).
-    DB_AUTO_PUSH=1 \
+    # DB_AUTO_PUSH is off: production boots apply apps/server/dist/drizzle migrations (and adopt databases
+    # created by older images that synced the schema on boot).
     NODE_OPTIONS=--enable-source-maps
 
 WORKDIR /app
 # The server locates the web app relative to the directory holding pnpm-workspace.yaml
-# (apps/web/dist), and its PDF fonts next to the bundle (apps/server/dist/assets/fonts).
+# (apps/web/dist), and its PDF fonts and database migrations next to the bundle (apps/server/dist/assets/fonts,
+# apps/server/dist/drizzle).
 COPY --from=build --chown=root:root /src/pnpm-workspace.yaml /src/package.json ./
 COPY --from=build --chown=root:root /src/LICENSE ./LICENSE
 COPY --from=prod-deps --chown=root:root /out/server/node_modules ./apps/server/node_modules

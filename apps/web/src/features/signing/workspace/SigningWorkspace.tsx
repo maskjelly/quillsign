@@ -250,7 +250,7 @@ export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onD
           <span className="qs-sg-topbar-from">From {view.sender.name}</span>
         </div>
         {phone ? (
-          <Menu label="More actions" items={actions} />
+          <Menu label="More actions" items={actions} size="lg" />
         ) : (
           <>
             <Menu label="Other actions" items={actions} trigger={<>Other actions <ChevronDown size={14} aria-hidden /></>} />
@@ -277,7 +277,7 @@ export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onD
           onEnter={onEnter}
           senderName={view.sender.name}
         />
-        <SignerFooter onDisclosure={onDisclosure} onHelp={onHelp} />
+        <SignerFooter onDisclosure={onDisclosure} onHelp={onHelp} whiteLabel={view.branding?.whiteLabel === true} />
       </main>
 
       {finishError && (

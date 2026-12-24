@@ -66,7 +66,7 @@ function SignatureSection() {
               </>
             }
           >
-            <div className="qs-set-mark qs-on-page">
+            <div className={mark ? 'qs-set-mark qs-on-page' : 'qs-set-mark is-empty'}>
               {mark ? <img src={mark.dataUrl} alt={`Your saved ${label.toLowerCase()}`} /> : <span>No {label.toLowerCase()} saved on this device</span>}
             </div>
           </SettingsCard>

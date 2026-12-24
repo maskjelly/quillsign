@@ -61,7 +61,7 @@ function EventDetails({ event: e, onFilterActor }: { event: OrgAuditEvent; onFil
         </Button>
       )}
       <div className="qse-event__raw">
-        <CodeBlock title="Raw event" language="json" code={JSON.stringify(e, null, 2)} tone="inverse" wrap maxHeight={420} />
+        <CodeBlock title="Raw event" language="json" code={JSON.stringify(e, null, 2)} wrap maxHeight={420} />
       </div>
     </div>
   )

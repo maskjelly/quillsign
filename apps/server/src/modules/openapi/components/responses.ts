@@ -32,7 +32,7 @@ const ApiErrorSchema = z.object({
     code: z.enum(ERROR_CODES),
     message: z.string().meta({ description: 'Human-readable, safe to show to end users.' }),
     details: z.unknown().optional().meta({
-      description: 'validation_failed: ValidationIssue[]; send_blocked: SendProblem[]; feature_locked: {feature, plan, requiredPlan}; quota_exceeded: {key, limit, used}; access_code_required: {attemptsLeft}.',
+      description: 'validation_failed: ValidationIssue[]; send_blocked: SendProblem[]; feature_locked: {feature, plan, requiredPlan}; quota_exceeded: {key, limit, used}; access_code_required: {attemptsLeft}; integrity_failed: {fileId}.',
     }),
   }),
 }) satisfies z.ZodType<ApiError>
@@ -54,6 +54,7 @@ const HealthResponseSchema = z.object({
   version: z.string(),
   mode: z.enum(['selfhost', 'cloud']),
   adminSetupRequired: z.boolean().optional().describe('Self-host only: true while the instance has no administrator yet.'),
+  stuckEnvelopes: z.boolean().optional().describe('True when the last periodic check found envelopes stuck completing. Omitted until the first check has run; details on GET /api/admin/health.'),
 }) satisfies z.ZodType<HealthResponse>
 
 const PageInfoSchema = z.object({
@@ -122,6 +123,14 @@ const EnvelopeSchema = EnvelopeSummarySchema.extend({
   signatures: z.array(z.object({
     id, recipientId: id, kind: z.enum(['signature', 'initials']), imageDataUrl: z.string().meta({ description: 'data:image/png;base64,…' }),
   })),
+  completionProblem: z.object({
+    reason: z.enum(['unrenderable', 'integrity', 'gave_up']).meta({
+      description: 'unrenderable: a document’s form fields cannot be flattened (void and resend a flattened copy); integrity: stored files failed verification; gave_up: every automatic attempt failed.',
+    }),
+    message: z.string().meta({ description: 'Plain-language explanation, safe to show the sender.' }),
+    documentId: id.nullable().meta({ description: 'unrenderable: the document at fault; otherwise null.' }),
+    since: dateTime,
+  }).nullable().optional().meta({ description: 'Set while a fully signed envelope cannot complete and retrying will not help; null otherwise.' }),
 }) satisfies z.ZodType<Envelope>
 
 const EnvelopeListSchema = z.object({
@@ -145,11 +154,11 @@ const AuditTrailSchema = z.object({
   events: z.array(AuditEventSchema),
   chain: z.object({
     valid: z.boolean().meta({ description: 'consistent and complete.' }),
-    consistent: z.boolean().optional().meta({ description: 'The stored events hash-chain from the first to the last (no edited, removed or reordered events).' }),
-    complete: z.boolean().optional().meta({ description: 'The history ends exactly at the independently recorded head (no lost tail).' }),
+    consistent: z.boolean().meta({ description: 'The stored events hash-chain from the first to the last (no edited, removed or reordered events).' }),
+    complete: z.boolean().meta({ description: 'The history ends exactly at the independently recorded head (no lost tail).' }),
     brokenAtSeq: z.number().int().nullable().meta({ description: 'First bad (or first missing) seq; null when valid.' }),
     headHash: sha256,
-    recordedHead: z.object({ seq: z.number().int(), hash: sha256 }).nullable().optional().meta({ description: 'The recorded head; null when the envelope has no events yet.' }),
+    recordedHead: z.object({ seq: z.number().int(), hash: sha256 }).nullable().meta({ description: 'The recorded head; null when the envelope has no events yet.' }),
   }),
 }) satisfies z.ZodType<AuditTrail>
 
@@ -159,7 +168,7 @@ const VerifySummarySchema = z.object({
     total: z.number().int().meta({ description: 'Recipients with the signer role (cc excluded).' }),
     signed: z.number().int().meta({ description: 'Signers who have signed.' }),
   }),
-  auditEvents: z.number().int().meta({ description: 'Number of events in the audit trail.' }),
+  auditEvents: z.number().int().meta({ description: 'Audit events up to and including completion (unfinished envelopes: all events so far except document downloads). Does not grow with later downloads.' }),
   chainValid: z.boolean().meta({ description: 'The audit trail hash-chains and ends at the recorded head.' }),
 }).meta({ description: 'Evidence summary: counts and timestamps only (no names, emails or IPs; this endpoint is public).' }) satisfies z.ZodType<VerifySummary>
 
@@ -207,7 +216,12 @@ const CreateApiKeyResponseSchema = z.object({
   secret: z.string().meta({ description: 'The full key (qs_…). Shown once; store it securely.' }),
 }) satisfies z.ZodType<CreateApiKeyResponse>
 
-const BrandingSchema = z.object({ logoUrl: z.string().nullable(), accentColor: z.string().nullable() }) satisfies z.ZodType<Branding>
+const BrandingSchema = z.object({
+  logoUrl: z.string().nullable(),
+  accentColor: z.string().nullable(),
+  whiteLabel: z.boolean().optional().describe('White label (Enterprise): show the workspace instead of Quillsign.'),
+  name: z.string().nullable().optional().describe('Workspace name shown instead of the Quillsign wordmark when white-labelled.'),
+}) satisfies z.ZodType<Branding>
 
 // ---- signer ----
 const DisclosureSchema = z.object({ version: z.string(), title: z.string(), bodyMarkdown: z.string(), sha256 }) satisfies z.ZodType<Disclosure>

@@ -4,6 +4,7 @@ import type { Db } from './db'
 import type { Hooks } from './hooks'
 import type { Logger } from './logger'
 import type { Mailer } from './mail/index'
+import type { SecretBox } from './secret-box'
 import type { Storage } from './storage/index'
 
 /** Everything a request handler or job needs. Built once in main.ts; replaced in tests (createTestApp). */
@@ -16,6 +17,8 @@ export interface Deps {
   clock: () => Date
   hooks: Hooks
   log: Logger
+  /** Instance key (QUILLSIGN_SECRET_KEY) for secrets stored encrypted at rest: webhook, SIEM and SSO secrets. */
+  secrets: SecretBox
 }
 
 /** Who is making the request (set by the auth session middleware, modules/auth/middleware.ts). */

@@ -8,6 +8,7 @@ import { SECTIONS as COMMUNITY_SECTIONS, type SectionMeta } from '../../features
 import { listEnvelopes } from '../../lib/api'
 import { cx, Kbd, StatusBadge } from '../../ui'
 import { envelopePath, ROUTES, settingsPath } from '../routes'
+import { NavLock } from './AppNav'
 import type { AppNavGroup } from './useAppNav'
 
 interface Command {
@@ -92,7 +93,15 @@ export function CommandMenu({ nav, onClose, onShowShortcuts }: { nav: AppNavGrou
   const commands = ((): Command[] => {
     const pages: Command[] = nav
       .flatMap((g) => g.entries)
-      .map((e) => ({ id: `nav:${e.to}`, group: 'Go to', label: e.label, icon: e.icon, run: go(e.to) }))
+      .map((e) => ({
+        id: `nav:${e.to}`,
+        group: 'Go to',
+        label: e.label,
+        keywords: e.plan ? `${e.plan} locked upgrade` : undefined,
+        icon: e.icon,
+        hint: e.plan ? <NavLock plan={e.plan} native className="qs-cmdk__lock" /> : undefined,
+        run: go(e.to),
+      }))
     const views: Command[] = FILTERS.filter((f) => f.value !== 'all').map((f) => ({
       id: `view:${f.value}`,
       group: 'Go to',

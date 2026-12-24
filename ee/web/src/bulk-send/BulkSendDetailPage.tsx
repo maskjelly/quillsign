@@ -207,6 +207,7 @@ function BatchView({ batch }: { batch: BulkSend }) {
 /** Why the batch stopped, and what to do about it. */
 function StateNotice({ batch, canManage }: { batch: BulkSend; canManage: boolean }) {
   const { data: ent } = useEntitlements()
+  const { session } = useSession()
   const waiting = plural(batch.progress.pending, 'envelope')
   if (batch.status === 'paused' && batch.pausedReason === 'quota_exceeded')
     return (
@@ -223,6 +224,22 @@ function StateNotice({ batch, canManage }: { batch: BulkSend; canManage: boolean
         {waiting} are waiting. Upgrade your plan or wait until next month{canManage ? ', then resume' : ''}.
       </Notice>
     )
+  if (batch.status === 'paused' && batch.pausedReason === 'send_blocked') {
+    const own = batch.createdBy.id === session?.user.id
+    return (
+      <Notice
+        tone="warning"
+        title={own ? 'Paused: verify your email address' : `Paused: ${batch.createdBy.name} needs to verify their email address`}
+        className="qs-bulk__notice"
+      >
+        {waiting} are waiting. They go out as{' '}
+        {own
+          ? 'you, so verify your email address first (check your inbox for the link)'
+          : `${batch.createdBy.name}, who needs to verify their email address first`}
+        {canManage ? ', then resume' : ''}.
+      </Notice>
+    )
+  }
   if (batch.status === 'paused') {
     const hint = unlockHint('bulk_send', 'Bulk send', ent)
     return (

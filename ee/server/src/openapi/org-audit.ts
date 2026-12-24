@@ -1,10 +1,11 @@
 import type {
-  OrgAuditChainStatus, OrgAuditEvent, OrgAuditEventTypes, OrgAuditList, OrgAuditSink, OrgAuditSinkList,
+  OrgAuditChainStatus, OrgAuditEvent, OrgAuditEventTypes, OrgAuditList, OrgAuditRetention, OrgAuditSink, OrgAuditSinkList,
   OrgAuditSinkTestResult, OrgAuditSinkWithSecret,
 } from '@quillsign/core'
 import type { ApiFragment, OperationSpec } from '@quillsign/server/plugin-api'
 import { z } from 'zod'
 import { listSchema } from '../org-audit/query'
+import { ORG_AUDIT_RETENTION_MAX_DAYS, ORG_AUDIT_RETENTION_MIN_DAYS, updateOrgAuditRetentionSchema } from '../org-audit/retention'
 import { exportSchema } from '../org-audit/routes'
 import { createSinkSchema, updateSinkSchema } from '../org-audit/sinks/service'
 
@@ -81,8 +82,24 @@ const OrgAuditChainStatusSchema = z.object({
   valid: z.boolean(),
   brokenAtSeq: int.nullable().meta({ description: 'First sequence number that fails the check; null when valid.' }),
   headHash: hash.meta({ description: 'Hash of the last event that verified.' }),
-  count: int.meta({ description: 'Number of events that verified.' }),
+  count: int.meta({ description: 'Number of events that verified (the retained ones).' }),
+  trimmedBefore: dateTime.nullable().meta({ description: 'Events that occurred before this time were removed by retention; null = none removed.' }),
+  trimmedThroughSeq: int.meta({ description: 'Sequence number of the last removed event (0 = none); verification starts after it, from its hash.' }),
 }) satisfies z.ZodType<OrgAuditChainStatus>
+
+const OrgAuditRetentionSchema = z.object({
+  mode: z.enum(['default', 'days', 'forever']).meta({ description: '`default` = the deployment default applies.' }),
+  retentionDays: int.nullable().meta({ description: 'Effective window in days; null = kept forever.' }),
+  defaultDays: int.nullable().meta({ description: 'Deployment default: 365 days on Quillsign Cloud; self-hosted keeps forever unless ORG_AUDIT_RETENTION_DAYS is set.' }),
+  minDays: int,
+  maxDays: int,
+  updatedAt: dateTime.nullable(),
+  updatedBy: z.object({ id: id.nullable(), label: z.string() }).nullable(),
+  trimmedBefore: dateTime.nullable().meta({ description: 'Events before this time have been removed; null = none yet.' }),
+  trimmedThroughSeq: int.meta({ description: 'Sequence number of the last removed event (0 = none).' }),
+}) satisfies z.ZodType<OrgAuditRetention>
+
+const UpdateOrgAuditRetentionRequest = updateOrgAuditRetentionSchema
 
 const OrgAuditSinkSchema = z.object({
   id,
@@ -161,8 +178,21 @@ const operations: OperationSpec[] = [
   {
     ...read, method: 'get', path: '/api/ee/audit-log/verify',
     summary: 'Verify the audit log hash chain',
-    description: 'Workspace owners and admins only. Recomputes the SHA-256 chain over the whole log and checks it against the separately stored head, so removed trailing events are detected. A broken chain is a 200 with `valid: false`.',
+    description: 'Workspace owners and admins only. Recomputes the SHA-256 chain over the whole log and checks it against the separately stored head, so removed trailing events are detected. After a retention purge the check starts from the hash of the last removed event, which must match the newest `audit_log.purged` event, and the result reports `trimmedBefore`. A broken chain is a 200 with `valid: false`.',
     responses: { 200: { json: 'OrgAuditChainStatus', description: 'Result of the check.' } },
+  },
+  {
+    ...read, method: 'get', path: '/api/ee/audit-log/retention',
+    summary: 'Get audit log retention',
+    description: 'Workspace owners and admins only. How long events are kept and what has been removed so far.',
+    responses: { 200: { json: 'OrgAuditRetention', description: 'The retention setting.' } },
+  },
+  {
+    ...common, auth: 'session', errors: ['forbidden'], method: 'put', path: '/api/ee/audit-log/retention',
+    summary: 'Set audit log retention',
+    description: `Workspace owners and admins only, signed in (not API keys). \`mode: days\` keeps events for \`days\` (${ORG_AUDIT_RETENTION_MIN_DAYS}-${ORG_AUDIT_RETENTION_MAX_DAYS}); \`forever\` never removes them; \`default\` returns to the deployment default. The retention job removes older events from the start of the log, at most once a day, and records \`audit_log.purged\` with the hash of the last removed event, so the remaining log still verifies. The change is recorded as \`audit_log.retention_updated\`.`,
+    body: { json: 'UpdateOrgAuditRetentionRequest' },
+    responses: { 200: { json: 'OrgAuditRetention', description: 'The new setting.' } },
   },
   {
     ...sink, method: 'get', path: '/api/ee/audit-log/sinks',
@@ -213,12 +243,13 @@ const operations: OperationSpec[] = [
 
 export const orgAuditFragment: ApiFragment = {
   operations,
-  requestSchemas: { OrgAuditListQuery, OrgAuditExportQuery, CreateOrgAuditSinkRequest, UpdateOrgAuditSinkRequest },
+  requestSchemas: { OrgAuditListQuery, OrgAuditExportQuery, CreateOrgAuditSinkRequest, UpdateOrgAuditSinkRequest, UpdateOrgAuditRetentionRequest },
   responseSchemas: {
     OrgAuditEvent: OrgAuditEventSchema,
     OrgAuditList: OrgAuditListSchema,
     OrgAuditEventTypes: OrgAuditEventTypesSchema,
     OrgAuditChainStatus: OrgAuditChainStatusSchema,
+    OrgAuditRetention: OrgAuditRetentionSchema,
     OrgAuditSink: OrgAuditSinkSchema,
     OrgAuditSinkList: OrgAuditSinkListSchema,
     OrgAuditSinkWithSecret: OrgAuditSinkWithSecretSchema,

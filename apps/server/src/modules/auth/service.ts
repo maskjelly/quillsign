@@ -122,6 +122,7 @@ export async function createExternalUser(tx: Db | Tx, input: { email: string; na
     passwordHash: await hashPassword(randomToken()),
     emailVerifiedAt: input.now,
     isInstanceAdmin: false,
+    deletedAt: null,
     createdAt: input.now,
     updatedAt: input.now,
   }
@@ -243,6 +244,7 @@ export async function signup(
         passwordHash,
         emailVerifiedAt: null,
         isInstanceAdmin: makeAdmin,
+        deletedAt: null,
         createdAt: now,
         updatedAt: now,
       }

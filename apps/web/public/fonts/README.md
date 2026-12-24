@@ -15,6 +15,3 @@ and the app makes no third-party font request (the CSP needs only `'self'` for f
 The non-Inter files were taken from the Google Fonts css2 API (woff2 user agent); to refresh them,
 request the css2 URL for the family, download each `src` file under the name used here, and keep
 the `unicode-range` lines.
-
-Retired by design v2 (no `@font-face` rule references them any more; the files are deleted by
-board task #149): `geist-*.woff2` (sans, not `geist-mono-*`) and `instrument-serif-*.woff2`.

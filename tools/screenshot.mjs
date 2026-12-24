@@ -6,6 +6,7 @@
 //   pnpm screenshot <url> [options]
 //   pnpm screenshot --isolated /pricing            # own build snapshot + port + temp DATA_DIR, stopped after
 //   pnpm screenshot --script shots.json            # several shots, see "Script file" below
+//   pnpm screenshot file:///abs/path/mockup.html   # a local HTML file, no server needed
 // Scripted scenarios with API seeding (envelopes, signing links) are Playwright specs instead:
 // e2e/screenshots/*.shot.ts, run with `pnpm screenshots` (docs/TESTING.md).
 //
@@ -29,6 +30,7 @@
 //   --upload <selector>=<file path>                      --sleep <ms>
 //   --goto <url>           navigate again                --eval <js>          run JS in the page
 //   --shot <slug>          take an extra intermediate screenshot now
+// URLs: http(s)://, file:// (opened directly), or a path like /pricing resolved against --isolated / --base.
 // Selectors are Playwright selectors: CSS, text=…, role=button[name="Send"], etc.
 //
 // Script file (JSON): [{ "url": "...", "name": "...", "caption": "...", "mobile": false, "full": false,
@@ -40,6 +42,18 @@ import { chromium } from 'playwright'
 import { recordShot, reserveShotPath, shotOwner, slugify } from './shots.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+/** Has a scheme (http:, https:, file:, data:, about:...), so it is opened as given rather than resolved against a base. */
+const isAbsoluteUrl = (u) => /^[a-z][a-z0-9+.-]*:/i.test(u)
+const isHttpUrl = (u) => /^https?:/i.test(u)
+
+/** Default slug: the file name for file:// URLs, the path for web URLs ("home" for /). */
+function defaultSlug(url) {
+  const u = new URL(url)
+  if (u.protocol === 'file:') return slugify(path.basename(decodeURIComponent(u.pathname)).replace(/\.[^.]+$/, ''))
+  const s = slugify(u.pathname)
+  return s === 'page' ? 'home' : s
+}
 
 function parseArgs(argv) {
   const opts = { actions: [], record: true, timeout: 15000 }
@@ -92,7 +106,7 @@ function parseArgs(argv) {
 async function runShot(browser, shot, defaults) {
   const o = { ...defaults, ...shot, actions: shot.actions ?? defaults.actions ?? [] }
   if (!o.url) throw new Error('No URL given')
-  if (!/^https?:/.test(o.url)) {
+  if (!isAbsoluteUrl(o.url)) {
     if (!o.base) throw new Error(`Relative URL ${o.url}: pass --isolated or --base <url>`)
     o.url = new URL(o.url, o.base).href
   }
@@ -104,7 +118,7 @@ async function runShot(browser, shot, defaults) {
     hasTouch: !!o.mobile,
     colorScheme: o.dark ? 'dark' : 'light',
   })
-  if (o.session) {
+  if (o.session && isHttpUrl(o.url)) {
     const u = new URL(o.url)
     await context.addCookies([{ name: 'qs_session', value: o.session, domain: u.hostname, path: '/', httpOnly: true, sameSite: 'Lax' }])
   }
@@ -138,7 +152,7 @@ async function runShot(browser, shot, defaults) {
       else if (act.shot) await save(act.shot, `${o.caption ?? o.url} (${act.shot})`)
     }
     await page.waitForLoadState('networkidle').catch(() => {})
-    const slug = o.name ?? (slugify(new URL(o.url).pathname) === 'page' ? 'home' : slugify(new URL(o.url).pathname))
+    const slug = o.name ?? defaultSlug(o.url)
     await save(o.mobile ? `${slug}-mobile` : slug, o.caption ?? o.url)
   } finally {
     if (errors.length) console.warn(`page errors:\n  ${errors.join('\n  ')}`)
@@ -165,7 +179,9 @@ async function main() {
   const browser = await chromium.launch()
   try {
     if (opts.login) {
-      const target = opts.base ?? new URL(shots[0]?.url ?? '').origin
+      const httpShot = shots.map((s) => s.url).find((u) => u && isHttpUrl(u))
+      const target = opts.base ?? (httpShot && new URL(httpShot).origin)
+      if (!target) throw new Error('--login needs an http(s) URL or --base/--isolated to sign up against')
       const { signup } = await import('../e2e/helpers/api.ts')
       const client = await signup({ baseURL: target })
       opts.session = client.sessionCookie

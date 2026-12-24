@@ -1,14 +1,15 @@
 import { createHmac } from 'node:crypto'
 import { createServer, connect as netConnect, type Server } from 'node:net'
 import type { OrgAuditEvent, OrgAuditList, OrgAuditSink, OrgAuditSinkWithSecret } from '@quillsign/core'
-import { recordOrgEvent, setSubscription, type WebhookRequest, type WebhookResponse } from '@quillsign/server/plugin-api'
+import { isSealed, recordOrgEvent, setSubscription, type WebhookRequest, type WebhookResponse } from '@quillsign/server/plugin-api'
 import { createTestApp, seedUser, type SeededUser, type TestApp } from '@quillsign/server/testing'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createEePlugin } from '../index'
 import { orgAuditDispatcherFor } from './index'
 import { csvCell } from './query'
-import { orgAuditEvents, orgAuditHeads } from './schema'
+import { orgAuditEvents, orgAuditHeads, orgAuditSinks } from './schema'
+import { migrateSinkSecrets } from './sinks/secrets'
 import { sanitizeData } from './service'
 import { syslogFrame, syslogMessage, type SiemEvent, type SyslogConnect } from './sinks/deliver'
 import { backoffMs } from './sinks/dispatcher'
@@ -266,6 +267,16 @@ describe('SIEM sinks', () => {
     const listed = JSON.stringify(await (await t.request('/api/ee/audit-log/sinks', { headers: owner.headers() })).json())
     expect(listed).not.toContain(secret!)
     expect(listed).not.toContain('abc123')
+    // Task #188: signing secret and auth header value are sealed at rest and the ciphertext is never returned.
+    const [stored] = await t.deps.db.select().from(orgAuditSinks).where(eq(orgAuditSinks.id, sink.id))
+    expect(isSealed(stored!.secret!) && isSealed(stored!.authHeaderValue!)).toBe(true)
+    expect(stored!.secret).not.toContain(secret!)
+    expect(listed).not.toContain(stored!.secret!.split('.')[3]!)
+    expect(listed).not.toContain(stored!.authHeaderValue!.split('.')[3]!)
+    // Rows from before encryption: plaintext is sealed on boot, once.
+    await t.deps.db.update(orgAuditSinks).set({ secret: secret!, authHeaderValue: 'Splunk abc123' }).where(eq(orgAuditSinks.id, sink.id))
+    expect(await migrateSinkSecrets(t.deps)).toEqual({ sealed: 2, failed: 0 })
+    expect(await migrateSinkSecrets(t.deps)).toEqual({ sealed: 0, failed: 0 })
 
     await orgAuditDispatcherFor(t.deps)!.runOnce()
     expect(sent).toHaveLength(1)

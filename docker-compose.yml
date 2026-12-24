@@ -38,6 +38,12 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-0}
       # Optional: a fixed setup token (>= 24 chars) for the first administrator instead of the logged one.
       ADMIN_BOOTSTRAP_TOKEN: ${ADMIN_BOOTSTRAP_TOKEN:-}
+      # Encryption key for stored webhook, SIEM and SSO secrets (openssl rand -base64 32). Needed before anyone
+      # creates a webhook; keep it safe and out of volume backups. Old key during rotation: QUILLSIGN_SECRET_KEY_PREVIOUS.
+      QUILLSIGN_SECRET_KEY: ${QUILLSIGN_SECRET_KEY:-}
+      QUILLSIGN_SECRET_KEY_PREVIOUS: ${QUILLSIGN_SECRET_KEY_PREVIOUS:-}
+      # Older SSO-only name (still honoured when QUILLSIGN_SECRET_KEY is unset).
+      QUILLSIGN_SSO_SECRET_KEY: ${QUILLSIGN_SSO_SECRET_KEY:-}
       # Optional: Enterprise license key (qsl1....). Empty = Community features.
       QUILLSIGN_LICENSE_KEY: ${QUILLSIGN_LICENSE_KEY:-}
       # 1 = run as Community edition even though the image contains ee/ code.
@@ -45,7 +51,7 @@ services:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Already set by the image: NODE_ENV=production, PORT=8080, HOST=0.0.0.0, DATA_DIR=/data,
-      # QUILLSIGN_MODE=selfhost, DB_AUTO_PUSH=1.
+      # QUILLSIGN_MODE=selfhost. Database migrations run on every start.
     volumes:
       # The SQLite database and every stored PDF. Back this up (docs/SELF_HOSTING.md, "Backups").
       - quillsign-data:/data

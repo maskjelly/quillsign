@@ -12,9 +12,8 @@
   color: var(--qs-text);
   font-family: var(--qs-font-sans);
 }
-/* Composer routes render in the shell's focus layout (#107: .qs-app__focus, no topbar/nav). Pages that
-   reuse the builder inside the regular chrome (template editor) still get a full-screen overlay. */
-:not(.qs-app__focus) > .qsc-composer { position: fixed; inset: 0; z-index: var(--qs-z-sticky); }
+/* Every builder route (composer, template editor) renders in the shell's focus layout (#107, #183:
+   .qs-app__focus, no topbar/nav, handle FOCUS_CHROME), so .qsc-composer just fills it. */
 .qsc-muted { color: var(--qs-text-muted); }
 .qsc-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qsc-optional { color: var(--qs-text-muted); font-weight: var(--qs-weight-regular); }
@@ -454,13 +453,22 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 32px 32px 24px;
+  padding: 32px 32px var(--qsc-zoom-gap);
   background: var(--qs-bg-sunken);
+  /* Floating zoom pill (#184): it sits in flow after the last page, so at the end of the scroll the last
+     "Page N of N" label stays above it. Scrolls the browser makes (Tab focus, arrow nudges, find) keep
+     their target clear of the pill too: pill height + its offset + the same again as breathing room. */
+  --qsc-zoom-h: 42px;
+  --qsc-zoom-gap: 16px;
+  scroll-padding-bottom: calc(var(--qsc-zoom-h) + 2 * var(--qsc-zoom-gap));
 }
 .qsc-zoom {
   order: 99;
   position: sticky;
-  bottom: 16px;
+  bottom: var(--qsc-zoom-gap);
+  box-sizing: border-box;
+  height: var(--qsc-zoom-h);
+  flex: none;
   z-index: var(--qs-z-sticky);
   display: flex;
   align-items: center;

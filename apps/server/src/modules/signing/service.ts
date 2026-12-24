@@ -31,9 +31,15 @@ import { consentFor } from './view'
 
 const CONSENT_REQUIRED = 'Consent required: agree to use electronic records and signatures first.'
 
-/** Marks events of an ee embedded session: the sender's app, not an emailed link, authenticated the signer. */
-function embeddedAuth(ctx: SignerContext): { authentication: 'embedded'; signingTokenId: string } | Record<string, never> {
-  return ctx.embedded ? { authentication: 'embedded', signingTokenId: ctx.tokenId } : {}
+/**
+ * How the signer reached this link, when it was not the emailed one: 'embedded' (ee embedded session, the sender's
+ * app authenticated the signer) or 'account_session' (dashboard "Sign now" by a signed-in, verified account, #153).
+ * Read back by completion authenticationOf() for the certificate.
+ */
+function linkAuth(ctx: SignerContext): { authentication: 'embedded' | 'account_session'; signingTokenId: string } | Record<string, never> {
+  if (ctx.embedded) return { authentication: 'embedded', signingTokenId: ctx.tokenId }
+  if (ctx.viaAccount) return { authentication: 'account_session', signingTokenId: ctx.tokenId }
+  return {}
 }
 
 function assertTurn(deps: Deps, ctx: SignerContext): void {
@@ -59,7 +65,7 @@ export async function markViewed(deps: Deps, ctx: SignerContext, meta: RequestMe
       .where(and(eq(recipients.id, r.id), eq(recipients.status, 'sent')))
       .returning({ id: recipients.id })
     if (changed.length === 0) return
-    await recordEvent(deps, tx, { envelopeId: ctx.envelope.id, type: 'recipient.viewed', actor: recipientActor(r), meta, data: { recipientId: r.id, ...embeddedAuth(ctx) } })
+    await recordEvent(deps, tx, { envelopeId: ctx.envelope.id, type: 'recipient.viewed', actor: recipientActor(r), meta, data: { recipientId: r.id, ...linkAuth(ctx) } })
   })
   r.status = 'viewed'
   r.viewedAt = deps.clock()
@@ -161,7 +167,7 @@ export async function giveConsent(deps: Deps, ctx: SignerContext, meta: RequestM
       type: 'recipient.consented',
       actor: recipientActor(recipient),
       meta,
-      data: { recipientId: recipient.id, disclosureVersion: CONSENT_DISCLOSURE.version, disclosureSha256: CONSENT_DISCLOSURE.sha256, ...embeddedAuth(ctx) },
+      data: { recipientId: recipient.id, disclosureVersion: CONSENT_DISCLOSURE.version, disclosureSha256: CONSENT_DISCLOSURE.sha256, ...linkAuth(ctx) },
     })
   })
 }
@@ -326,7 +332,7 @@ export async function submitSigning(deps: Deps, ctx: SignerContext, meta: Reques
           fieldCount: own.length,
           marks: staged.map((s) => ({ kind: s.mark.kind, method: s.mark.method, sha256: s.file.sha256 })),
           timeZone: input.timeZone ?? 'UTC',
-          ...embeddedAuth(ctx),
+          ...linkAuth(ctx),
         },
       })
       await tx.update(envelopes).set({ updatedAt: now }).where(eq(envelopes.id, envelope.id))
@@ -372,7 +378,7 @@ export async function declineSigning(deps: Deps, ctx: SignerContext, meta: Reque
       .where(and(eq(envelopes.id, ctx.envelope.id), eq(envelopes.status, 'sent')))
       .returning()
     if (!envelope) throw invalidState('This document can no longer be declined.')
-    await recordEvent(deps, tx, { envelopeId: envelope.id, type: 'recipient.declined', actor: recipientActor(r), meta, data: { recipientId: r.id, reason, ...embeddedAuth(ctx) } })
+    await recordEvent(deps, tx, { envelopeId: envelope.id, type: 'recipient.declined', actor: recipientActor(r), meta, data: { recipientId: r.id, reason, ...linkAuth(ctx) } })
 
     const agg = await loadAggregate(tx, envelope)
     const branding = await deps.hooks.branding(envelope.workspaceId).catch(() => null)

@@ -1,5 +1,6 @@
 import type {
   OrgAuditChainStatus,
+  OrgAuditRetention,
   OrgAuditEventTypes,
   OrgAuditList,
   OrgAuditSinkList,
@@ -20,6 +21,7 @@ import {
 } from '@quillsign/server/plugin-api'
 import { z } from 'zod'
 import { exportStream, filterSchema, listOrgEvents, listSchema, parseQuery } from './query'
+import { getOrgAuditRetention, setOrgAuditRetention, updateOrgAuditRetentionSchema } from './retention'
 import { verifyOrgChain } from './service'
 import { toSiemEvent, type Deliverer, type SinkRow } from './sinks/deliver'
 import type { Dispatcher } from './sinks/dispatcher'
@@ -40,7 +42,9 @@ import {
 //   GET  /api/ee/audit-log                       list (filters, cursor)      API keys allowed (SIEM pull)
 //   GET  /api/ee/audit-log/export?format=csv|jsonl  streamed download        API keys allowed
 //   GET  /api/ee/audit-log/event-types           known types for filters
-//   GET  /api/ee/audit-log/verify                hash chain check
+//   GET  /api/ee/audit-log/verify                hash chain check (from the retention anchor after a purge)
+//   GET  /api/ee/audit-log/retention             retention window + what was trimmed
+//   PUT  /api/ee/audit-log/retention             {mode:'default'|'days'|'forever', days?}   session only
 //   /api/ee/audit-log/sinks …                    SIEM destinations           session only
 
 function assertAdmin(auth: AuthContext) {
@@ -55,7 +59,7 @@ function sinkTarget(row: SinkRow) {
   return { type: 'audit_sink', id: row.id, label: row.name }
 }
 
-export function orgAuditRoutes(deps: Deps, sinks: { deliverer: Deliverer; dispatcher: Dispatcher }) {
+export function orgAuditRoutes(deps: Deps, sinks: { deliverer: Deliverer; dispatcher: Dispatcher; retentionDefaultDays: number | null }) {
   const r = createRouter()
   r.use('*', requireFeature('org_audit_log'))
   r.use('*', async (c, next) => {
@@ -75,6 +79,25 @@ export function orgAuditRoutes(deps: Deps, sinks: { deliverer: Deliverer; dispat
   r.get('/verify', async (c) => {
     const auth = requireAuth(c)
     return c.json<OrgAuditChainStatus>(await verifyOrgChain(deps, auth.workspaceId))
+  })
+
+  r.get('/retention', async (c) => {
+    const auth = requireAuth(c)
+    return c.json<OrgAuditRetention>(await getOrgAuditRetention(deps, auth.workspaceId, sinks.retentionDefaultDays))
+  })
+
+  // Session only: an API key must not be able to shorten how long the trail of its own actions is kept.
+  r.put('/retention', async (c) => {
+    const auth = requireSessionAuth(c)
+    const input = await parseJson(c, updateOrgAuditRetentionSchema)
+    const before = await getOrgAuditRetention(deps, auth.workspaceId, sinks.retentionDefaultDays)
+    await setOrgAuditRetention(deps, auth.workspaceId, { id: auth.userId, label: `${auth.name} <${auth.email}>` }, input)
+    const after = await getOrgAuditRetention(deps, auth.workspaceId, sinks.retentionDefaultDays)
+    await recordOrgEventFor(c, {
+      type: 'audit_log.retention_updated',
+      data: { from: { mode: before.mode, retentionDays: before.retentionDays }, to: { mode: after.mode, retentionDays: after.retentionDays } },
+    })
+    return c.json<OrgAuditRetention>(after)
   })
 
   r.get('/export', async (c) => {

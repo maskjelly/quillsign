@@ -1,5 +1,5 @@
 import { newId, type JsonValue, type SendProblem } from '@quillsign/core'
-import { and, eq, exists, lte, sql, type SQL } from 'drizzle-orm'
+import { and, eq, exists, isNull, lte, or, sql, type SQL } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { AuthContext, Deps } from '../../platform/context'
 import type { Db, Tx } from '../../platform/db'
@@ -14,7 +14,8 @@ import { assertCanSend, entitlementsFor } from '../entitlements/index'
 import type { createEnvelopeRequestSchema, sendEnvelopeRequestSchema, updateEnvelopeRequestSchema } from '@quillsign/core/api/schemas'
 import { inviteCurrentStep, runAfterCommit, type AfterCommit } from './routing'
 import { expiresAtFor, validateForSend } from '@quillsign/core/envelope'
-import { documents, envelopes, fields, recipients } from './schema'
+import { documents, envelopes, recipients } from './schema'
+import { envelopeCompletions } from '../completion/schema'
 
 // Envelope lifecycle (docs/ARCHITECTURE.md §4.1): create, edit (draft only), delete (draft only), send, void,
 // expire. Every state change appends its audit event in the same transaction; mail goes out after commit.
@@ -37,6 +38,16 @@ export function signerStillToSign(db: Db | Tx): SQL {
       .select({ one: sql`1` })
       .from(recipients)
       .where(and(eq(recipients.envelopeId, envelopes.id), eq(recipients.role, 'signer'), sql`${recipients.status} <> 'signed'`)),
+  )
+}
+
+/** SQL: completion of the envelope stopped for good because a document cannot be rendered (#117); no attempt runs. */
+function completionUnrenderable(db: Db | Tx): SQL {
+  return exists(
+    db
+      .select({ one: sql`1` })
+      .from(envelopeCompletions)
+      .where(and(eq(envelopeCompletions.envelopeId, envelopes.id), eq(envelopeCompletions.failure, 'unrenderable'), isNull(envelopeCompletions.leaseId))),
   )
 }
 
@@ -104,10 +115,8 @@ export async function deleteEnvelope(deps: Deps, env: EnvelopeRow): Promise<void
     if (gone.length === 0) throw invalidState('Only draft envelopes can be deleted.')
     return docs.map((d) => d.fileId)
   })
-  // Children are removed by ON DELETE CASCADE; delete them explicitly too in case a connection lacks foreign_keys.
-  await deps.db.delete(fields).where(eq(fields.envelopeId, env.id))
-  await deps.db.delete(recipients).where(eq(recipients.envelopeId, env.id))
-  await deps.db.delete(documents).where(eq(documents.envelopeId, env.id))
+  // Documents, recipients and fields go with the envelope row by ON DELETE CASCADE (foreign_keys is on for every
+  // connection, #102); their stored files (rows and blobs) go here, after commit.
   await deleteFiles(deps, deps.db, fileIds)
 }
 
@@ -180,7 +189,9 @@ export async function voidEnvelope(deps: Deps, auth: AuthContext, meta: RequestM
     const [envelope] = await tx
       .update(envelopes)
       .set({ status: 'voided', voidedAt: now, voidReason: reason, updatedAt: now })
-      .where(and(eq(envelopes.id, env.id), eq(envelopes.status, 'sent'), signerStillToSign(tx)))
+      // Fully signed envelopes are owed completion (#65) and cannot be voided, unless completion stopped for good
+      // because a document cannot be rendered (#117): then voiding and resending is the sender's way out.
+      .where(and(eq(envelopes.id, env.id), eq(envelopes.status, 'sent'), or(signerStillToSign(tx), completionUnrenderable(tx))))
       .returning()
     if (!envelope) {
       const current = await getEnvelopeRow(tx, env.id)

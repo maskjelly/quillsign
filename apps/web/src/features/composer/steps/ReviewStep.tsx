@@ -1,5 +1,5 @@
 import type { ReminderSettings } from '@quillsign/core'
-import { FileText, Mail } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { DocumentPreview } from '../../../components/pdf/DocumentPreview'
@@ -138,9 +138,7 @@ export function ReviewStep({
                   {r.role === 'signer' ? (
                     <RecipientAvatar name={r.name} email={r.email} colorIndex={r.colorIndex} size={32} decorative dashed={isCycledColor(draft.recipients, r.key)} />
                   ) : (
-                    <span className="qsc-cc-avatar" aria-hidden>
-                      <Mail size={15} />
-                    </span>
+                    <RecipientAvatar variant="cc" name={r.name} email={r.email} colorIndex={null} size={32} decorative />
                   )}
                   <span className="qsc-row-text">
                     <strong>{r.name || 'No name yet'}</strong>

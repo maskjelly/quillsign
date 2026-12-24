@@ -1,7 +1,6 @@
 Fonts in this folder are licensed under the SIL Open Font License, Version 1.1.
 
 Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
-Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
 Copyright 2016 The Dancing Script Project Authors (https://github.com/googlefonts/DancingScript), with Reserved Font Name 'Dancing Script'.
 Copyright 2015 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)
 Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)

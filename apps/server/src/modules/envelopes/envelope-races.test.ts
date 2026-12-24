@@ -437,11 +437,12 @@ describe('#85 bounded PDF inspection', () => {
     expect(await inspectPdf(pdf)).toHaveLength(1)
   })
 
-  it('a file that blows the deadline is rejected and its worker replaced', async () => {
+  it('a file that blows the deadline gets a retryable 429 (never pdf_invalid) and its worker is replaced', async () => {
     const pool = new PdfInspectPool({ ...DEFAULT_INSPECT_LIMITS, deadlineMs: 1 })
     try {
       const pdf = await readFixture('simple')
-      await expect(pool.inspect(pdf)).rejects.toMatchObject({ code: 'pdf_invalid', message: expect.stringMatching(/too large or complex/) })
+      // A timeout is load, not proof the file is bad: not 422 pdf_invalid (worker startup is never counted).
+      await expect(pool.inspect(pdf)).rejects.toMatchObject({ code: 'rate_limited', status: 429, headers: { 'Retry-After': '5' } })
     } finally {
       await pool.close()
     }

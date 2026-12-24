@@ -59,6 +59,35 @@ export function wrapText(typo: Typography, s: Style, text: string, width: number
   return lines
 }
 
+/**
+ * Wrap a separator-delimited token (IPv6 address) only after a separator, so no group is split
+ * ("2001:db8:85a3::" / "8a2e:370:7334"). A group wider than the line falls back to wrapText.
+ */
+export function wrapAtSeparator(typo: Typography, s: Style, text: string, width: number, sep = ':'): string[] {
+  const t = prep(s, text).trim()
+  if (!t.includes(sep) || /\s/.test(t)) return wrapText(typo, s, t, width)
+  const parts = t.split(sep).map((g, i, all) => (i < all.length - 1 ? g + sep : g)).filter(Boolean)
+  const fits = (x: string) => textWidth(typo, s, x) <= width
+  const lines: string[] = []
+  let line = ''
+  for (const part of parts) {
+    if (fits(line + part)) {
+      line += part
+      continue
+    }
+    if (line) lines.push(line)
+    if (fits(part)) {
+      line = part
+      continue
+    }
+    const broken = wrapText(typo, s, part, width)
+    lines.push(...broken.slice(0, -1))
+    line = broken.at(-1) ?? ''
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
 /** Draws on one page with top-down coordinates (y = distance from the top edge). */
 export class Painter {
   readonly page: PDFPage
@@ -171,9 +200,16 @@ export class Flow {
     this.y += h
   }
 
-  /** Keep `following` points of content with whatever is added next (avoid orphaned section titles). */
+  /**
+   * Keep `height` points of upcoming content together: start a new page now when it does not fit
+   * (avoids orphaned section titles, and a closing block stranded alone on the last page). An open
+   * table's repeated header is placed on the new page.
+   */
   keepWithNext(height: number) {
-    if (this.y + height > this.bottom && this.y > this.topOfPage()) this.newPage()
+    if (this.y + height > this.bottom && this.y > this.topOfPage()) {
+      this.newPage()
+      if (this.repeat) this.place(this.repeat)
+    }
   }
 
   beginRepeat(row: Row) { this.repeat = row }

@@ -33,7 +33,8 @@ const SENTENCES: Record<AuditEventType, (e: Pick<AuditEvent, 'actor' | 'data'>) 
   'envelope.sent': (e) => `${actorName(e.actor.label)} sent the envelope for signature.`,
   'recipient.invited': (e) => `${who(e)} was invited to sign.`,
   'recipient.email_failed': (e) => `The email to ${who(e)} could not be delivered.`,
-  'recipient.viewed': (e) => `${who(e)} opened the document.`,
+  'recipient.viewed': (e) =>
+    e.data.authentication === 'account_session' ? `${who(e)} opened the document from their Quillsign account.` : `${who(e)} opened the document.`,
   'recipient.consented': (e) => `${who(e)} agreed to use electronic records and signatures.`,
   'recipient.access_code_passed': (e) => `${who(e)} entered the correct access code.`,
   'recipient.access_code_failed': (e) => `${who(e)} entered a wrong access code.`,
@@ -49,7 +50,7 @@ const SENTENCES: Record<AuditEventType, (e: Pick<AuditEvent, 'actor' | 'data'>) 
   'recipient.sms_verified': (e) => `${who(e)} entered the correct text-message code.`,
   'recipient.sms_failed': (e) =>
     e.data.reason === 'delivery_failed' ? `The verification text to ${who(e)} could not be delivered.` : `${who(e)} entered a wrong text-message code.`,
-  'recipient.signed': (e) => `${who(e)} signed.`,
+  'recipient.signed': (e) => (e.data.authentication === 'account_session' ? `${who(e)} signed from their Quillsign account.` : `${who(e)} signed.`),
   'recipient.declined': (e) => withReason(`${who(e)} declined to sign.`, e.data.reason),
   'recipient.reminded': (e) => `${actorName(e.actor.label)} sent a reminder to ${str(e.data.recipientName) ?? str(e.data.email) ?? 'a recipient'}.`,
   'recipient.corrected': (e) => {
@@ -61,6 +62,10 @@ const SENTENCES: Record<AuditEventType, (e: Pick<AuditEvent, 'actor' | 'data'>) 
   'envelope.completed': () => 'All signers finished. The envelope is completed.',
   'envelope.voided': (e) => withReason(`${actorName(e.actor.label)} voided the envelope.`, e.data.reason),
   'envelope.expired': () => 'The envelope expired before everyone signed.',
+  'envelope.completion_failed': (e) => {
+    const file = str(e.data.filename)
+    return `The completed PDF could not be produced: the form fields in ${file ? `“${file}”` : 'a document'} cannot be flattened safely.`
+  },
   'document.downloaded': (e) => {
     const file = str(e.data.filename)
     return file ? `${actorName(e.actor.label)} downloaded ${file}.` : `${actorName(e.actor.label)} downloaded the document.`
@@ -68,6 +73,12 @@ const SENTENCES: Record<AuditEventType, (e: Pick<AuditEvent, 'actor' | 'data'>) 
   'envelope.files_purged': () => 'The stored files were deleted under the retention policy. Their fingerprints (SHA-256) and this audit trail are kept.',
   'envelope.legal_hold_placed': (e) => withReason(`${actorName(e.actor.label)} placed the envelope on legal hold.`, e.data.reason),
   'envelope.legal_hold_released': (e) => withReason(`${actorName(e.actor.label)} released the legal hold.`, e.data.reason),
+  'user.deleted': () => 'The sender closed their Quillsign account. This audit trail and the certificate keep the names recorded at the time as evidence.',
+  'document.integrity_failed': (e) => {
+    const file = str(e.data.filename)
+    const what = file ? `The stored copy of ${file}` : e.data.file === 'certificate' ? 'The stored certificate' : 'A stored document'
+    return `${what} no longer matched its recorded SHA-256 fingerprint, so it was not served. The recorded fingerprint and this audit trail are unchanged.`
+  },
 }
 
 /** One plain-language sentence for an audit event, e.g. "Dana Okafor signed." */

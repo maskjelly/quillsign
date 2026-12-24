@@ -40,8 +40,8 @@ export function WorkspaceSwitcher({ compact }: { compact: boolean }) {
     })),
     { label: 'Workspace settings', icon: <Settings />, to: settingsPath(active.kind === 'team' ? 'team' : undefined) },
   ]
-  const kind = active.kind === 'team' ? 'Team workspace' : 'Personal'
-  const meta = ent ? `${kind} · ${ent.plan.name}` : kind
+  // Short kind so the plan name fits the 240px rail ("Team · Enterprise"); the plan itself never truncates.
+  const kind = active.kind === 'team' ? 'Team' : 'Personal'
 
   return (
     <Menu
@@ -56,9 +56,18 @@ export function WorkspaceSwitcher({ compact }: { compact: boolean }) {
           <span className="qs-ws__mark" aria-hidden>
             {initial(active.name)}
           </span>
-          <span className={cx('qs-ws__text', compact && 'qs-visually-hidden')}>
+          <span className={cx('qs-ws__text', compact && 'qs-visually-hidden')} title={compact ? undefined : active.name}>
             <span className="qs-ws__name">{active.name}</span>
-            <span className="qs-ws__meta">{meta}</span>
+            <span className="qs-ws__meta">
+              <span className="qs-ws__kind">{kind}</span>
+              {ent && (
+                <>
+                  <span aria-hidden> · </span>
+                  <span className="qs-visually-hidden">, </span>
+                  <span className="qs-ws__plan">{ent.plan.name}</span>
+                </>
+              )}
+            </span>
           </span>
           {!compact && <ChevronsUpDown className="qs-ws__chevron" size={14} aria-hidden />}
         </>

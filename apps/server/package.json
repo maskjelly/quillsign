@@ -12,7 +12,8 @@
     "test": "vitest run",
     "openapi": "tsx src/modules/openapi/cli.ts",
     "openapi:missing": "tsx src/modules/openapi/cli.ts --missing",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",

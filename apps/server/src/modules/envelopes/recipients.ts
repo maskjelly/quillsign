@@ -277,5 +277,5 @@ export async function issueSenderSignLink(deps: Deps, auth: AuthContext, env: En
   const all = await loadRecipients(deps.db, env.id)
   const mine = all.find((r) => r.email === auth.email.toLowerCase() && isRecipientsTurn(r, all))
   if (!mine) throw new AppError('not_your_turn', 'It is not your turn to sign this envelope.')
-  return issueSigningToken(deps, deps.db, { envelopeId: env.id, recipientId: mine.id, expiresAt: env.expiresAt! })
+  return issueSigningToken(deps, deps.db, { envelopeId: env.id, recipientId: mine.id, expiresAt: env.expiresAt!, purpose: 'account' })
 }

@@ -4,8 +4,9 @@ import { ArrowRight, Check, Send } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ROUTES, templateUsePath } from '../../../app/routes'
-import { Button, Stepper, useToast, type StepState } from '../../../ui'
+import { Button, plural, Stepper, useToast, type StepState } from '../../../ui'
 import { ComposerBar } from '../../composer/ComposerBar'
+import { ComposerFooter } from '../../composer/ComposerFooter'
 import { FieldsStep } from '../../composer/fields/FieldsStep'
 import { templateDocumentUrl } from '../api'
 import { templateKey, templatesKey } from '../queries'
@@ -20,8 +21,9 @@ const STEPS = [
   { id: 'fields', label: 'Fields' },
 ] as const
 type StepId = (typeof STEPS)[number]['id']
+const NEXT_HINT: Record<StepId, string> = { documents: 'Next: roles', roles: 'Next: place fields', fields: 'Changes save as you go' }
 
-/** The template editor: the composer's workspace (bar, stepper, Fields step) on a template's draft. */
+/** The template editor: the composer's workspace (bar, stepper, documents + Fields steps, footer) on a template's draft. Rendered in the shell's focus layout (#183). */
 export function TemplateEditor({ template }: { template: Template }) {
   const [store] = useState(() => new TemplateStore(template))
   const { draft, status, problem } = useTemplateStore(store)
@@ -65,7 +67,7 @@ export function TemplateEditor({ template }: { template: Template }) {
       q.set('step', next)
       return q
     })
-    window.scrollTo({ top: 0 })
+    document.querySelector('.qsc-body')?.scrollTo({ top: 0 })
   }
 
   const leave = async (to: 'close' | 'use') => {
@@ -88,7 +90,12 @@ export function TemplateEditor({ template }: { template: Template }) {
   const signatureMissing = draft.roles.some((r) => r.role === 'signer' && !draft.fields.some((f) => f.recipientKey === r.key && f.kind === 'signature'))
   const isComplete = (s: StepId) => (s === 'documents' ? hasDocs : s === 'roles' ? rolesValid && hasSigner : hasSigner && !signatureMissing)
   const nextStep = STEPS[stepIndex + 1]?.id
+  const prevStep = STEPS[stepIndex - 1]?.id
   const nextDisabled = step === 'documents' ? !hasDocs : step === 'roles' ? !(rolesValid && hasSigner) : false
+  const rolesLeft = step === 'fields' ? draft.roles.filter((r) => r.role === 'signer' && !draft.fields.some((f) => f.recipientKey === r.key && f.kind === 'signature')).length : 0
+  const hint = rolesLeft
+    ? `${plural(rolesLeft, 'role')} still need${rolesLeft === 1 ? 's' : ''} a signature field`
+    : NEXT_HINT[step]
 
   return (
     <div className="qsc-composer qst-editor">
@@ -110,24 +117,10 @@ export function TemplateEditor({ template }: { template: Template }) {
           />
         }
         actions={
-          nextStep ? (
-            <>
-              <Button variant="secondary" loading={leaving === 'close'} onClick={() => void leave('close')} className="qsc-save-close">
-                Save &amp; close
-              </Button>
-              <Button variant="primary" disabled={nextDisabled} trailingIcon={<ArrowRight size={16} aria-hidden />} onClick={() => void go(nextStep)}>
-                Next
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="secondary" loading={leaving === 'use'} leadingIcon={<Send size={16} aria-hidden />} onClick={() => void leave('use')} className="qsc-save-close">
-                Use template
-              </Button>
-              <Button variant="primary" loading={leaving === 'close'} leadingIcon={<Check size={16} aria-hidden />} onClick={() => void leave('close')}>
-                Done
-              </Button>
-            </>
+          !nextStep && (
+            <Button variant="secondary" size="sm" loading={leaving === 'use'} leadingIcon={<Send size={16} aria-hidden />} onClick={() => void leave('use')}>
+              Use template
+            </Button>
           )
         }
       />
@@ -151,6 +144,21 @@ export function TemplateEditor({ template }: { template: Template }) {
           />
         )}
       </div>
+      <ComposerFooter
+        onBack={prevStep ? () => void go(prevStep) : undefined}
+        hint={hint}
+        primary={
+          nextStep ? (
+            <Button variant="primary" disabled={nextDisabled} trailingIcon={<ArrowRight size={16} aria-hidden />} onClick={() => void go(nextStep)}>
+              Continue
+            </Button>
+          ) : (
+            <Button variant="primary" loading={leaving === 'close'} leadingIcon={<Check size={16} aria-hidden />} onClick={() => void leave('close')}>
+              Save template
+            </Button>
+          )
+        }
+      />
     </div>
   )
 }

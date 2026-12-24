@@ -84,6 +84,10 @@ const RetentionRunReportSchema = z.object({
   held: z.array(id).meta({ description: 'Due for purge but skipped because of a legal hold.' }),
   blobRetries: z.number().int().meta({ description: 'Earlier purges whose stored files were deleted on retry.' }),
   errors: z.array(z.object({ envelopeId: id, message: z.string() })),
+  orgAuditTrimmed: z
+    .array(z.object({ workspaceId: id, events: z.number().int(), throughSeq: z.number().int(), trimmedBefore: dateTime }))
+    .optional()
+    .meta({ description: 'Commercial edition: organization audit log events removed by their retention window, per workspace.' }),
 }) satisfies z.ZodType<RetentionRunReport>
 
 export const retentionFragment: ApiFragment = {

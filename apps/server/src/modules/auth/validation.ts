@@ -7,6 +7,9 @@ import { z } from 'zod'
 export const PASSWORD_MIN = 10
 export const PASSWORD_MAX = 256
 
+/** How every stored email is normalised (emailSchema below does the same); compare addresses with it. */
+export const normalizeEmail = (email: string): string => email.trim().toLowerCase()
+
 export const emailSchema = z
   .string()
   .trim()

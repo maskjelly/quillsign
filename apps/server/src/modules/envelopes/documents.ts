@@ -5,6 +5,7 @@ import type { Db, Tx } from '../../platform/db'
 import { AppError, notFound } from '../../platform/errors'
 import { storageKeys } from '../../platform/storage/index'
 import { runInTx } from '../audit/service'
+import { assertNotOnLegalHold } from '../retention/service'
 import { files } from '../files/schema'
 import { deleteFiles, storeFile } from '../files/service'
 import type { DocumentRow, EnvelopeRow } from './load'
@@ -151,6 +152,8 @@ export async function deleteDocument(deps: Deps, env: EnvelopeRow, docId: string
   // The blob is removed only after the row deletion committed; a send that won the race keeps both.
   const doc = await runInTx(deps.db, async (tx) => {
     await claimDraft(deps, tx, env.id)
+    // 409 legal_hold (task #190): a held draft keeps its documents, with or without ee loaded.
+    await assertNotOnLegalHold(deps, env.id, tx, 'This envelope is under legal hold, so its documents cannot be removed. An admin must release the hold first.')
     const found = await getDocument(tx, env.id, docId)
     await tx.delete(fields).where(eq(fields.documentId, docId))
     await tx.delete(documents).where(eq(documents.id, docId))

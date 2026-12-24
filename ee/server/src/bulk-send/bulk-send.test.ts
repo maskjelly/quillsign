@@ -331,18 +331,42 @@ describe('bulk send: sender who may not send (cloud, task #170)', () => {
     expect((await createBatch(u, tpl.id, csvFor(2))).status).toBe(201)
   })
 
-  it('words the row error and failureReason with the real send problem when the sender loses verification mid-batch', async () => {
+  it('pauses (not fails) when the sender loses verification mid-batch, and resumes once they verify (task #174)', async () => {
     const u = await setup()
     const tpl = await leaseTemplate(u)
     const { id } = await body<BulkSend>(await createBatch(u, tpl.id, csvFor(3)), 201)
+    expect(await processBulkSends(t.deps, { maxRows: 1 })).toMatchObject({ sent: 1, failed: 0 })
     await unverify(u)
 
-    expect(await processBulkSends(t.deps)).toMatchObject({ sent: 0, failed: 1 })
-    const failed = await getBatch(u, id)
-    expect(failed).toMatchObject({ status: 'failed', failureReason: expect.stringMatching(VERIFY), progress: { failed: 1, cancelled: 2, sent: 0 } })
-    expect(failed.failureReason).not.toMatch(/not ready to send/)
-    const [row1] = (await getRows(u, id, '?status=failed')).rows
-    expect(row1!.error).toEqual({ code: 'send_blocked', message: expect.stringMatching(VERIFY) })
+    // No row is claimed or failed: the batch pauses with its own reason and every unsent row stays pending.
+    expect(await processBulkSends(t.deps)).toMatchObject({ batches: 1, sent: 0, failed: 0 })
+    const paused = await getBatch(u, id)
+    expect(paused).toMatchObject({ status: 'paused', pausedReason: 'send_blocked', failureReason: null, progress: { sent: 1, pending: 2, failed: 0, cancelled: 0 } })
+    expect(paused.events.at(-1)).toMatchObject({
+      type: 'bulk_send.paused',
+      actor: { type: 'system' },
+      data: { reason: 'send_blocked', message: expect.stringMatching(/must verify their email address/) },
+    })
+    expect((await getRows(u, id, '?status=failed')).rows).toEqual([])
+    // Paused batches are not picked up; resume is refused until the creator verifies.
+    expect(await processBulkSends(t.deps)).toEqual({ batches: 0, sent: 0, failed: 0 })
+    expect(await body(await api(u, `/api/ee/bulk-sends/${id}/resume`, { json: {} }), 422)).toMatchObject({ error: { code: 'send_blocked' } })
+
+    await verify(u)
+    expect((await body<BulkSend>(await api(u, `/api/ee/bulk-sends/${id}/resume`, { json: {} }), 200)).pausedReason).toBeNull()
+    expect(await processBulkSends(t.deps)).toMatchObject({ sent: 2, failed: 0 })
+    const done = await getBatch(u, id)
+    expect(done).toMatchObject({ status: 'completed', progress: { sent: 3, pending: 0, failed: 0 } })
+    expect(done.events.map((e) => e.type)).toEqual(['bulk_send.created', 'bulk_send.started', 'bulk_send.paused', 'bulk_send.resumed', 'bulk_send.completed'])
+  })
+
+  it('pauses a queued batch before it starts when its creator is unverified', async () => {
+    const u = await setup()
+    const tpl = await leaseTemplate(u)
+    const { id } = await body<BulkSend>(await createBatch(u, tpl.id, csvFor(2)), 201)
+    await unverify(u)
+    expect(await processBulkSends(t.deps)).toMatchObject({ sent: 0, failed: 0 })
+    expect(await getBatch(u, id)).toMatchObject({ status: 'paused', pausedReason: 'send_blocked', progress: { pending: 2, sent: 0 } })
   })
 
   it('refuses to resume a paused batch while its creator is unverified, naming whose email it is', async () => {

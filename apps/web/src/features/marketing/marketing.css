@@ -271,7 +271,7 @@
 }
 
 .qs-float-avatars .qs-avatar + .qs-avatar {
-  margin-left: -6px;
+  margin-left: -2px;
 }
 
 .qs-float-avatars .qs-avatar {
@@ -1008,7 +1008,7 @@
   outline-color: var(--qs-inverse-accent);
 }
 
-.qs-code {
+.qs-mktcode {
   min-width: 0;
   border: 1px solid var(--qs-inverse-border);
   border-radius: var(--qs-radius-2xl);
@@ -1017,7 +1017,7 @@
   overflow: hidden;
 }
 
-.qs-code-bar {
+.qs-mktcode-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1026,12 +1026,12 @@
   border-bottom: 1px solid var(--qs-inverse-border);
 }
 
-.qs-code-tabs {
+.qs-mktcode-tabs {
   display: flex;
   gap: var(--qs-space-1);
 }
 
-.qs-code-tab {
+.qs-mktcode-tab {
   height: 30px;
   padding: 0 var(--qs-space-3);
   border: 0;
@@ -1044,25 +1044,25 @@
   transition: background var(--qs-duration-fast) var(--qs-ease-out), color var(--qs-duration-fast) var(--qs-ease-out);
 }
 
-.qs-code-tab:hover {
+.qs-mktcode-tab:hover {
   color: var(--qs-inverse-text);
 }
 
-.qs-code-tab[aria-selected='true'] {
+.qs-mktcode-tab[aria-selected='true'] {
   background: rgb(255 255 255 / 8%);
   color: var(--qs-inverse-text);
 }
 
-.qs-code-bar .qs-icon-btn {
+.qs-mktcode-bar .qs-icon-btn {
   color: var(--qs-inverse-text-muted);
 }
 
-.qs-code-bar .qs-icon-btn:hover {
+.qs-mktcode-bar .qs-icon-btn:hover {
   background: rgb(255 255 255 / 8%);
   color: var(--qs-inverse-text);
 }
 
-.qs-code pre {
+.qs-mktcode pre {
   margin: 0;
   padding: var(--qs-space-5) var(--qs-space-5) var(--qs-space-6);
   overflow-x: auto;
@@ -1074,29 +1074,29 @@
   tab-size: 2;
 }
 
-.qs-code pre:focus-visible {
+.qs-mktcode pre:focus-visible {
   outline: var(--qs-focus-outline);
   outline-color: var(--qs-inverse-accent);
   outline-offset: -2px;
 }
 
-.qs-code-c {
+.qs-mktcode-c {
   color: var(--qs-gray-500);
 }
 
-.qs-code-s {
+.qs-mktcode-s {
   color: var(--qs-inverse-accent);
 }
 
-.qs-code-f {
+.qs-mktcode-f {
   color: var(--qs-inverse-text-muted);
 }
 
-.qs-code-v {
+.qs-mktcode-v {
   color: var(--qs-green-200);
 }
 
-.qs-code-p {
+.qs-mktcode-p {
   color: var(--qs-gray-500);
   user-select: none;
 }
@@ -1466,7 +1466,7 @@
     padding: var(--qs-space-20) 0;
   }
 
-  .qs-code pre {
+  .qs-mktcode pre {
     font-size: 12px;
   }
 

@@ -8,7 +8,7 @@ import { createRouter } from '../../platform/router'
 import { parseJson, parseQuery } from '../../platform/validate'
 import { loadEnvelopeFor, requireAuth } from '../auth/middleware'
 import { recordEvent, requestMeta, runInTx, userActor } from '../audit/service'
-import { readFileById } from '../files/service'
+import { readVerifiedForServing } from '../files/integrity'
 import { signLink } from '../signing/tokens'
 import { addDocument, derivedFilename, deleteDocument, findDocument, pdfResponse, updateDocument } from './documents'
 import { putFields } from './fields'
@@ -107,9 +107,12 @@ export function envelopesRoutes() {
     const env = await envelopeFor(c, 'read')
     const deps = c.get('deps')
     const doc = await findDocument(deps, env.id, c.req.param('docId'))
-    const { bytes } = await readFileById(deps, deps.db, doc.fileId)
+    const auth = requireAuth(c)
+    const { bytes } = await readVerifiedForServing(deps, doc.fileId, { expectSha256: doc.sha256 }, {
+      workspaceId: env.workspaceId, envelopeId: env.id, file: 'original', documentId: doc.id, filename: doc.filename,
+      channel: 'sender_download', actor: userActor(auth), meta: requestMeta(c),
+    })
     if (env.status !== 'draft') {
-      const auth = requireAuth(c)
       await runInTx(deps.db, (tx) =>
         recordEvent(deps, tx, {
           envelopeId: env.id,
@@ -187,9 +190,14 @@ export function envelopesRoutes() {
     const fresh = await getEnvelopeRow(deps.db, env.id)
     const fileId = which === 'completed' ? fresh.completedFileId : fresh.certificateFileId
     if (fresh.status !== 'completed' || !fileId) throw invalidState('This envelope is not completed yet.')
-    const { bytes } = await readFileById(deps, deps.db, fileId)
     const auth = requireAuth(c)
     const filename = derivedFilename(fresh.title, which === 'completed' ? ' (signed)' : ' (certificate)')
+    const { bytes } = await readVerifiedForServing(
+      deps,
+      fileId,
+      { expectSha256: which === 'completed' ? fresh.completedSha256 : fresh.certificateSha256 },
+      { workspaceId: fresh.workspaceId, envelopeId: env.id, file: which, filename, channel: 'sender_download', actor: userActor(auth), meta: requestMeta(c) },
+    )
     await runInTx(deps.db, (tx) =>
       recordEvent(deps, tx, { envelopeId: env.id, type: 'document.downloaded', actor: userActor(auth), meta: requestMeta(c), data: { file: which, filename } }),
     )

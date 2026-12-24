@@ -164,6 +164,17 @@
   max-height: 32px;
   max-width: 180px;
 }
+/* White label without a logo (#166): the workspace name stands in for the Quillsign wordmark. */
+.qs-sg-brandname {
+  flex: none;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--qs-weight-display) var(--qs-text-heading-s) / var(--qs-leading-heading-s) var(--qs-font-display);
+  letter-spacing: var(--qs-tracking-heading-s);
+  color: var(--qs-text);
+}
 :root[data-theme='dark'] .qs-sg-brandlogo {
   /* Logos are designed for light backgrounds: give them a white chip on dark surfaces. */
   background: var(--qs-page);

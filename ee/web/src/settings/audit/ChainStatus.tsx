@@ -26,7 +26,15 @@ export function ChainStatusTag({ live }: { live: boolean }) {
       </Tooltip>
     )
   return (
-    <Tooltip content={s.count ? `Every event matches its hash. Head ${truncateMiddle(s.headHash, 8, 6)}. Select to check again.` : 'No events yet.'}>
+    <Tooltip
+      content={
+        (s.count ? `Every event matches its hash. Head ${truncateMiddle(s.headHash, 8, 6)}.` : 'No events yet.') +
+        (s.trimmedBefore
+          ? ` Trimmed before ${new Date(s.trimmedBefore).toLocaleDateString(undefined, { dateStyle: 'medium' })} by retention; verified from the anchor of event #${s.trimmedThroughSeq}.`
+          : '') +
+        (s.count ? ' Select to check again.' : '')
+      }
+    >
       <button type="button" className="qse-tag-btn" onClick={recheck} aria-busy={q.isFetching || undefined}>
         <Tag tone="success" icon={<ShieldCheck size={14} aria-hidden />}>
           {q.isFetching ? 'Checking…' : `Chain verified · ${s.count.toLocaleString()} ${s.count === 1 ? 'event' : 'events'}`}

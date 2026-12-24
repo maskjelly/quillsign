@@ -87,6 +87,7 @@ export const accountOperations: OperationSpec[] = [
   {
     method: 'post', path: '/api/workspaces', tag: 'Workspaces', auth: 'session', feature: 'teams',
     summary: 'Create a team workspace',
+    description: 'Cloud: allowed on any plan; the new workspace starts on its own Free plan, and inviting members needs Team on that workspace (402 feature_locked from the teams API). Self-host: needs the `teams` entitlement of the license (402 feature_locked).',
     body: { json: 'CreateWorkspaceRequest' },
     responses: { 201: { json: 'WorkspaceSummary', description: 'The new workspace; the caller is its owner.' } },
   },

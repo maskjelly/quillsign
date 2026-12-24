@@ -10,7 +10,7 @@ import { assertSameOrigin } from '../auth/middleware'
 import { recipientActor, recordEvent, requestMeta, runInTx } from '../audit/service'
 import { derivedFilename, findDocument, pdfResponse } from '../envelopes/documents'
 import { getEnvelopeRow } from '../envelopes/load'
-import { readFileById } from '../files/service'
+import { readVerifiedForServing } from '../files/integrity'
 import { assertSignScope, assertUnlocked, closedMessage, resolveSignerToken, setSignerCookie, withAccessCode, type SignerContext } from './resolve'
 import { checkAccessCode, declineSigning, giveConsent, markViewed, submitSigning } from './service'
 import { buildSignerView } from './view'
@@ -72,7 +72,10 @@ export function signingRoutes() {
     assertSignScope(ctx)
     assertUnlocked(ctx)
     const doc = await findDocument(deps, ctx.envelope.id, c.req.param('docId'))
-    const { bytes } = await readFileById(deps, deps.db, doc.fileId)
+    const { bytes } = await readVerifiedForServing(deps, doc.fileId, { expectSha256: doc.sha256 }, {
+      workspaceId: ctx.envelope.workspaceId, envelopeId: ctx.envelope.id, file: 'original', documentId: doc.id, filename: doc.filename,
+      channel: 'signer_download', actor: recipientActor(ctx.recipient), meta: requestMeta(c),
+    })
     return pdfResponse(bytes, doc.filename)
   })
 
@@ -124,8 +127,13 @@ export function signingRoutes() {
     const env = await getEnvelopeRow(deps.db, ctx.envelope.id)
     const fileId = which === 'completed' ? env.completedFileId : env.certificateFileId
     if (!fileId) throw new AppError('invalid_state', 'The completed document is still being prepared. Try again in a minute.')
-    const { bytes } = await readFileById(deps, deps.db, fileId)
     const filename = derivedFilename(env.title, which === 'completed' ? ' (signed)' : ' (certificate)')
+    const { bytes } = await readVerifiedForServing(
+      deps,
+      fileId,
+      { expectSha256: which === 'completed' ? env.completedSha256 : env.certificateSha256 },
+      { workspaceId: env.workspaceId, envelopeId: env.id, file: which, filename, channel: 'signer_download', actor: recipientActor(ctx.recipient), meta: requestMeta(c) },
+    )
     await runInTx(deps.db, (tx) =>
       recordEvent(deps, tx, {
         envelopeId: env.id,

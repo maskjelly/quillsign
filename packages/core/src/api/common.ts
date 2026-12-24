@@ -21,6 +21,7 @@ export type ErrorCode =
   | 'rate_limited' | 'internal'
   | 'verification_required' | 'verification_locked' // ee signer verification (SMS code)
   | 'document_purged' | 'legal_hold' // retention (task #100): files purged (410); legal hold blocks the change (409)
+  | 'integrity_failed' // stored bytes no longer match their recorded SHA-256: never served (500, task #195)
 
 export interface ApiError { error: { code: ErrorCode; message: string; details?: unknown } }
 
@@ -35,4 +36,9 @@ export interface HealthResponse {
   mode: 'selfhost' | 'cloud'
   /** Self-host only: true while the instance has no administrator yet (sign-up shows the setup token field). */
   adminSetupRequired?: boolean
+  /**
+   * True when the last periodic check found envelopes stuck completing (all signed, not completed after
+   * STUCK_ENVELOPE_MINUTES). Omitted until the first check has run. Counts are on GET /api/admin/health.
+   */
+  stuckEnvelopes?: boolean
 }

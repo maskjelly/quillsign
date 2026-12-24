@@ -69,9 +69,10 @@ const templateOperations: OperationSpec[] = [
   {
     method: 'get', path: '/api/templates/:id/documents/:docId/file', tag: 'Templates', auth: 'user',
     summary: 'Download a template document',
-    description: 'The uploaded bytes, unchanged.',
+    description: 'The uploaded bytes, unchanged. Every download is checked against its recorded SHA-256 first; bytes that no longer match are never served (500 integrity_failed).',
     params: docParams,
     responses: { 200: { pdf: 'Original PDF (Content-Disposition: attachment).' } },
+    errors: ['integrity_failed'],
   },
   {
     method: 'put', path: '/api/templates/:id/roles', tag: 'Templates', auth: 'user',

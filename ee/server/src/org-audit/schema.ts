@@ -80,4 +80,32 @@ export const orgAuditSinks = sqliteTable(
   (t) => [index('org_audit_sinks_ws_idx').on(t.workspaceId)],
 )
 
-export const orgAuditSchema = { orgAuditEvents, orgAuditHeads, orgAuditSinks }
+/**
+ * Audit log retention setting per workspace (task #189). No row = the deployment default. Changes are recorded
+ * in the log itself (audit_log.retention_updated), so this row keeps only the latest value.
+ */
+export const orgAuditRetention = sqliteTable('org_audit_retention', {
+  workspaceId: text('workspace_id').primaryKey(),
+  mode: text('mode').$type<'default' | 'days' | 'forever'>().notNull(),
+  days: integer('days'),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedById: text('updated_by_id'),
+  updatedByLabel: text('updated_by_label').notNull(),
+})
+
+/**
+ * Retention anchor per workspace: the last event a purge removed. Verification starts from `hash` at seq
+ * `throughSeq + 1` instead of the genesis hash. Written in the same transaction as the delete and the
+ * audit_log.purged event, whose data repeats throughSeq/throughHash so the anchor itself is covered by the chain.
+ */
+export const orgAuditAnchors = sqliteTable('org_audit_anchors', {
+  workspaceId: text('workspace_id').primaryKey(),
+  throughSeq: integer('through_seq').notNull(),
+  hash: text('hash').notNull(),
+  /** Retention cutoff of the latest purge: events that occurred before it are gone. */
+  trimmedBefore: integer('trimmed_before', { mode: 'timestamp_ms' }).notNull(),
+  purgedTotal: integer('purged_total').notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
+export const orgAuditSchema = { orgAuditEvents, orgAuditHeads, orgAuditSinks, orgAuditRetention, orgAuditAnchors }

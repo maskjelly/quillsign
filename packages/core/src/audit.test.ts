@@ -109,6 +109,9 @@ describe('describeAuditEvent', () => {
   const ev = (type: AuditEvent['type'], data: Record<string, unknown> = {}, label = 'Dana Okafor <dana@x.test>') => ({ type, actor: { type: 'recipient' as const, id: 'r', label }, data })
   it('writes plain sentences for every event type', () => {
     expect(describeAuditEvent(ev('recipient.signed'))).toBe('Dana Okafor signed.')
+    expect(describeAuditEvent(ev('recipient.signed', { authentication: 'account_session' }))).toBe('Dana Okafor signed from their Quillsign account.')
+    expect(describeAuditEvent(ev('recipient.viewed', { authentication: 'account_session' }))).toBe('Dana Okafor opened the document from their Quillsign account.')
+    expect(describeAuditEvent(ev('recipient.signed', { authentication: 'embedded' }))).toBe('Dana Okafor signed.')
     expect(describeAuditEvent(ev('recipient.declined', { reason: 'Wrong amount' }))).toBe('Dana Okafor declined to sign. Reason: “Wrong amount”.')
     expect(describeAuditEvent(ev('recipient.invited', { recipientName: 'Sam' }, 'Quillsign'))).toBe('Sam was invited to sign.')
     expect(describeAuditEvent(ev('envelope.voided', { reason: 'Typo' }, 'Alex <a@x.test>'))).toBe('Alex voided the envelope. Reason: “Typo”.')

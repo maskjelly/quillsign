@@ -9,7 +9,10 @@ export type AuditEventType =
   | 'recipient.embedded_session'       // ee embedded signing: the sender's app authenticated the signer (docs/EMBEDDING.md)
   | 'recipient.sms_sent' | 'recipient.sms_verified' | 'recipient.sms_failed' // ee SMS verification
   | 'envelope.files_purged' // retention purged the stored files; hashes stay (task #100)
+  | 'envelope.completion_failed' // completion stopped for good: a document cannot be rendered (task #117)
   | 'envelope.legal_hold_placed' | 'envelope.legal_hold_released' // ee legal hold (task #100)
+  | 'document.integrity_failed' // a stored file no longer matched its recorded SHA-256 and was not served (task #195)
+  | 'user.deleted' // the sender closed their account; the trail and certificate keep their name as evidence (task #113)
 export interface AuditEvent {
   id: Id; seq: number; type: AuditEventType
   actor: { type: ActorType; id: Id | null; label: string }
@@ -17,7 +20,27 @@ export interface AuditEvent {
   data: Record<string, unknown>; createdAt: IsoDateTime
   prevHash: Sha256Hex; hash: Sha256Hex
 }
-export interface AuditTrail { envelopeId: Id; events: AuditEvent[]; chain: { valid: boolean; brokenAtSeq: number | null; headHash: Sha256Hex } }
+/**
+ * GET /api/envelopes/:id/audit. The chain is verified against the independently recorded head (task #87).
+ */
+export interface AuditTrail {
+  envelopeId: Id
+  events: AuditEvent[]
+  chain: {
+    /** consistent && complete. */
+    valid: boolean
+    /** The stored events hash-chain 1..n (no edited, removed or reordered events). */
+    consistent: boolean
+    /** The history ends exactly at the recorded head (no lost tail). */
+    complete: boolean
+    /** First bad (or first missing) seq; null when valid. */
+    brokenAtSeq: number | null
+    /** Hash of the last stored event (the genesis hash when there are none). */
+    headHash: Sha256Hex
+    /** The independently recorded head; null when the envelope has no events yet. */
+    recordedHead: { seq: number; hash: Sha256Hex } | null
+  }
+}
 export interface VerifyRequest { sha256: Sha256Hex }
 /**
  * Evidence summary on a verify match (task #167). POST /api/verify is public and unauthenticated, so this holds
@@ -28,7 +51,10 @@ export interface VerifySummary {
   sentAt: IsoDateTime | null
   /** Recipients with the signer role (cc recipients excluded), and how many of them have signed. */
   signers: { total: number; signed: number }
-  /** Number of events in the envelope's audit trail. */
+  /**
+   * Number of audit events up to and including completion; for an envelope that has not completed, all events so far
+   * except document downloads. Stable over time: later downloads (and post-completion events) do not change it.
+   */
   auditEvents: number
   /** The audit trail hash-chains and ends at the independently recorded head (AuditTrail.chain.valid). */
   chainValid: boolean

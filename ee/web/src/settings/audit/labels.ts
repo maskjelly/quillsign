@@ -7,6 +7,7 @@ const LABELS: Record<string, string> = {
   'auth.logout': 'Signed out',
   'auth.password_changed': 'Password changed',
   'auth.password_reset': 'Password reset',
+  'auth.email_verified': 'Email address confirmed',
   'auth.sso_login': 'Signed in with SSO',
   'auth.sso_login_failed': 'SSO sign-in failed',
   'auth.password_login_blocked': 'Password sign-in blocked (SSO required)',

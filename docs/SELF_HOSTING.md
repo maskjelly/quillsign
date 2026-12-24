@@ -39,6 +39,8 @@ SMTP_URL=smtp://postmaster%40example.com:app-password@smtp.example.com:587
 MAIL_FROM=Example Inc. <sign@example.com>
 # One reverse proxy (Caddy, nginx, Traefik) sits in front of the container.
 TRUST_PROXY=1
+# Encrypts stored webhook, SIEM and SSO secrets. Generate once with: openssl rand -base64 32
+QUILLSIGN_SECRET_KEY=paste-the-generated-value-here
 ```
 
 Build and start:
@@ -84,7 +86,7 @@ docker run -d --name quillsign --restart unless-stopped \
 | Port | `8080` (`PORT`) |
 | Volume | `/data` (`DATA_DIR`): database, stored files |
 | Health check | `GET /api/health` every 30 s |
-| Defaults | `NODE_ENV=production`, `HOST=0.0.0.0`, `QUILLSIGN_MODE=selfhost`, `DB_AUTO_PUSH=1` |
+| Defaults | `NODE_ENV=production`, `HOST=0.0.0.0`, `QUILLSIGN_MODE=selfhost` |
 
 The compose file also runs the container with a read-only root filesystem, no Linux capabilities and
 `no-new-privileges`. Only `/data` and a `/tmp` tmpfs are writable.
@@ -150,7 +152,7 @@ With Docker Compose, a variable reaches the container only if `docker-compose.ym
 |---|---|---|
 | `DATA_DIR` | `/data` | Root for the database and stored files. Mount a volume here. |
 | `DATABASE_URL` | `file:${DATA_DIR}/quillsign.db` | libsql database URL. Keep the default unless you know you need otherwise. |
-| `DB_AUTO_PUSH` | `1` | Create and update tables at startup. Only additive changes are applied; see [Upgrading](#7-upgrading). Keep it at `1`. |
+| `DB_AUTO_PUSH` | `0` | Leave unset. With `0`, startup applies the database migrations shipped with the release; see [Upgrading](#7-upgrading). `1` syncs tables straight from the code instead (development only). |
 | `STORAGE_DRIVER` | `fs` | Stored PDFs and signature images go under `${DATA_DIR}/files`. |
 
 ### Email
@@ -171,6 +173,30 @@ With Docker Compose, a variable reaches the container only if `docker-compose.ym
 | `ADMIN_BOOTSTRAP_TOKEN` | none | Optional fixed setup token for the first administrator (24 to 256 characters). |
 | `QUILLSIGN_LICENSE_PUBLIC_KEY` | none | Development only; ignored when `NODE_ENV=production`. |
 
+### Encryption key
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `QUILLSIGN_SECRET_KEY` | none | Instance key (32 bytes, base64 or 64 hex characters) that encrypts secrets Quillsign has to read back: webhook signing secrets, SIEM destination signing secrets and auth headers, SSO client secrets. Generate with `openssl rand -base64 32`. Without it, new webhooks, SIEM destinations and SSO connections cannot be saved (existing webhooks keep delivering). |
+| `QUILLSIGN_SECRET_KEY_PREVIOUS` | none | Comma-separated old keys, accepted for decryption during a rotation. |
+| `QUILLSIGN_SSO_SECRET_KEY` | none | The older SSO-only name, still honoured: it is the key when `QUILLSIGN_SECRET_KEY` is unset, and an accepted old key when both are set. `QUILLSIGN_SSO_SECRET_KEY_PREVIOUS` works like the variable above. |
+
+Secrets are sealed with AES-256-GCM and bound to their database row, so a value copied to another row does not
+decrypt. API responses never contain them (only a short prefix such as `whsec_AbCd`). At startup Quillsign encrypts
+any secrets an older version stored in plain text; this runs every start and does nothing once they are encrypted.
+
+- **Docker:** `docker-compose.yml` passes the three variables through; put the key in `.env` next to it.
+- **Keep it separate from backups.** The key is what makes a stolen database backup useless for forging webhook
+  signatures. Store it in your secrets manager, not in the data volume.
+- **Rotate:** generate a new key, move the current one to `QUILLSIGN_SECRET_KEY_PREVIOUS`, recreate the container
+  (`docker compose up -d`). Webhook and SIEM secrets are re-encrypted at that start, SSO client secrets at the next SSO
+  sign-in. Then drop the old key.
+- **Lost key:** secrets sealed with it cannot be recovered. Deliveries fail with `secret_unreadable`; rotate each
+  webhook's secret (Settings > Webhooks), rotate SIEM destination secrets and re-enter their auth headers, and re-enter
+  the SSO client secret.
+- **Moving from `QUILLSIGN_SSO_SECRET_KEY`:** nothing to do. To switch names, set `QUILLSIGN_SECRET_KEY` to a new key
+  and keep the SSO variable for a while (it is accepted as an old key), or set both to the same value.
+
 ### Limits
 
 | Variable | Default | Meaning |
@@ -190,6 +216,10 @@ With Docker Compose, a variable reaches the container only if `docker-compose.ym
 | `RATE_LIMIT` | `on` | Cannot be turned off in production. |
 | `WEBHOOKS_ALLOW_PRIVATE` | `0` | `1` lets webhooks deliver to private and loopback addresses (for receivers on your own network). |
 | `NODE_ENV` | `production` | Keep `production`. It turns on the secure defaults above. |
+| `STUCK_ENVELOPE_MINUTES` | `30` | An envelope whose signers all signed this many minutes ago but that is still not completed counts as stuck. Checked every 5 minutes: each one is logged as a warning (`"event":"ops.envelope_stuck"`, with `envelopeId` and `reason`), ones completion may still retry are retried, and `/api/health` shows `"stuckEnvelopes": true`. Instance admins see counts and reasons at `GET /api/admin/health`. `gave_up` and `integrity_failed` need you: see `apps/server/src/modules/completion/README.md`. Minimum 5. |
+| `ORPHAN_SWEEP_INTERVAL_HOURS` | `24` | How often the orphan file sweep runs. It removes stored files that no database row names (leftovers of crashes or failed deletes). `0` turns the schedule off; instance admins can still run `POST /api/admin/orphan-sweep {"dryRun":true}`. |
+| `ORPHAN_SWEEP_GRACE_HOURS` | `24` | Files younger than this are never swept, so uploads and documents being completed are safe. Minimum 1. |
+| `ORPHAN_SWEEP_DRY_RUN` | `1` | The scheduled sweep only logs what it would delete (`"event":"ops.orphan_blob"`). Check the log, then set `0` to delete. The sweep never touches a file referenced by any row (including purged ones), a file of an envelope under legal hold, or anything outside `documents/`, `completed/`, `certificates/`, `signatures/` and `templates/` (such as branding logos). If legal holds cannot be read, the run stops without deleting. |
 
 ## 4. Email (SMTP)
 
@@ -352,13 +382,19 @@ above.
    docker compose up -d
    ```
 
-3. Watch the start: `docker compose logs -f quillsign`. A `database schema synced` line means tables
-   were updated. `docker compose ps` should show `healthy`.
+3. Watch the start: `docker compose logs -f quillsign`. A `database migrations applied` line means the
+   new version updated the tables. `docker compose ps` should show `healthy`.
 
-At startup the server brings the database schema up to date. It applies additive changes (new tables,
-new columns) automatically. If a new version would need to remove or rewrite data, the server stops
-with a message saying what would be lost and leaves the database untouched. Don't work around that:
-restore the previous image and check the release notes.
+At startup the server applies the database migrations shipped with the release, in order, and records
+each one in the `__drizzle_migrations` table, so each runs once. A migration that fails stops the server
+before it serves requests. Restore the backup, run the previous image and check the release notes.
+
+**Upgrading from an image without migrations** (older images that set
+`DB_AUTO_PUSH=1`): on the first start the server finds tables but no `__drizzle_migrations` table. It
+brings the tables up to date with additive changes only (refusing, as before, any change that would lose
+data), then records the baseline migration as applied. Your data stays as it is. You'll see
+`adopted existing database: baseline migration marked as applied` once in the log. Remove any
+`DB_AUTO_PUSH=1` you added to `.env` or your service file.
 
 Rolling back means restoring the backup taken before the upgrade and running the previous image. Tag
 your images so the previous one stays at hand, for example
@@ -423,7 +459,7 @@ Requirements: Node.js 26 and pnpm 11 (`npm install -g pnpm@11`).
 ```sh
 pnpm install --frozen-lockfile
 pnpm build                      # web app -> apps/web/dist, server bundle -> apps/server/dist
-NODE_ENV=production PORT=8080 DATA_DIR=/var/lib/quillsign DB_AUTO_PUSH=1 \
+NODE_ENV=production PORT=8080 DATA_DIR=/var/lib/quillsign \
   APP_URL=https://sign.example.com SMTP_URL='smtp://user:pass@smtp.example.com:587' \
   MAIL_FROM='Example Inc. <sign@example.com>' TRUST_PROXY=1 \
   pnpm start

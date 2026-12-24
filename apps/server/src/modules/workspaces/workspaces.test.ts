@@ -38,10 +38,26 @@ describe('workspaces API', () => {
     expect(await errorCode(res)).toBe('not_found')
   })
 
-  it('creating a team workspace needs the teams feature (402 on community)', async () => {
+  it('self-host: creating a team workspace needs the teams feature (402 on community)', async () => {
     const res = await dana.request('/api/workspaces', { method: 'POST', json: { name: 'Legal' } })
     expect(res.status).toBe(402)
     expect(await errorCode(res)).toBe('feature_locked')
+  })
+
+  it('cloud: any plan may create a team workspace; it starts on its own free plan (decision #196)', async () => {
+    const cloud = await createTestApp({ mode: 'cloud' })
+    try {
+      const pat = await signupAndLogin(cloud, { name: 'Pat Free' })
+      const created = await pat.request('/api/workspaces', { method: 'POST', json: { name: 'Studio' } })
+      expect(created.status).toBe(201)
+      const ws = (await created.json()) as WorkspaceSummary
+      expect(ws).toMatchObject({ name: 'Studio', kind: 'team', role: 'owner' })
+      expect((await pat.request(`/api/workspaces/${ws.id}/activate`, { method: 'POST', json: {} })).status).toBe(200)
+      const ent = (await (await pat.request('/api/entitlements')).json()) as { plan: { id: string }; features: { teams: boolean } }
+      expect(ent).toMatchObject({ plan: { id: 'free' }, features: { teams: false } })
+    } finally {
+      await cloud.close()
+    }
   })
 
   it('with teams enabled: creates a team workspace and switches to it', async () => {

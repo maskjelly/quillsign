@@ -71,14 +71,16 @@ export const envelopeOperations: OperationSpec[] = [
   {
     method: 'get', path: '/api/envelopes/:id/documents/:docId/file', tag: 'Downloads', auth: 'user',
     summary: 'Download an original document',
-    description: 'The uploaded bytes, unchanged. Downloads after sending are recorded in the audit trail (document.downloaded).',
+    description: 'The uploaded bytes, unchanged. Downloads after sending are recorded in the audit trail (document.downloaded). Every download is checked against its recorded SHA-256 first; bytes that no longer match are never served (500 integrity_failed, recorded on the audit trail).',
     responses: { 200: { pdf: 'Original PDF (Content-Disposition: attachment).' } },
+    errors: ['document_purged', 'integrity_failed'],
   },
   {
     method: 'get', path: '/api/envelopes/:id/documents/:docId/preview', tag: 'Documents', auth: 'user',
     summary: 'Preview an original document',
-    description: 'The same bytes as the download, served inline for on-screen rendering. Never audited.',
+    description: 'The same bytes as the download, served inline for on-screen rendering. Not audited as a download; an integrity failure (500 integrity_failed) is recorded.',
     responses: { 200: { pdf: 'Original PDF (Content-Disposition: inline).' } },
+    errors: ['document_purged', 'integrity_failed'],
   },
   {
     method: 'put', path: '/api/envelopes/:id/recipients', tag: 'Recipients', auth: 'user',
@@ -139,15 +141,15 @@ export const envelopeOperations: OperationSpec[] = [
   {
     method: 'get', path: '/api/envelopes/:id/completed', tag: 'Downloads', auth: 'user',
     summary: 'Download the completed PDF',
-    description: 'All documents with signatures and values stamped, followed by the certificate of completion. Its SHA-256 is Envelope.completedSha256.',
+    description: 'All documents with signatures and values stamped, followed by the certificate of completion. Its SHA-256 is Envelope.completedSha256. Every download is checked against its recorded SHA-256 first; bytes that no longer match are never served (500 integrity_failed, recorded on the audit trail).',
     responses: { 200: { pdf: 'Completed PDF.' } },
-    errors: ['invalid_state'],
+    errors: ['invalid_state', 'document_purged', 'integrity_failed'],
   },
   {
     method: 'get', path: '/api/envelopes/:id/certificate', tag: 'Downloads', auth: 'user',
     summary: 'Download the certificate of completion',
-    description: 'The standalone certificate with document hashes, signer details and the audit event log.',
+    description: 'The standalone certificate with document hashes, signer details and the audit event log. Every download is checked against its recorded SHA-256 first; bytes that no longer match are never served (500 integrity_failed, recorded on the audit trail).',
     responses: { 200: { pdf: 'Certificate PDF.' } },
-    errors: ['invalid_state'],
+    errors: ['invalid_state', 'document_purged', 'integrity_failed'],
   },
 ]

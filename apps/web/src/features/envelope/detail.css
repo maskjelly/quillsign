@@ -93,11 +93,16 @@
 }
 
 /* recipients: 56px rows with hairlines */
-.qsd-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+/* One grid for the whole list; each row is a subgrid, so the status and action columns size to their
+   widest content (Remind + Correct) and still line up down the list (#178: a fixed 184px action column
+   was narrower than both buttons, which then spilled left over the status chip). */
+.qsd-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 14px 32px minmax(0, 1fr) auto; column-gap: var(--qs-space-3); }
+.qsd-people.has-actions { grid-template-columns: 14px 32px minmax(0, 1fr) auto auto; }
 .qsd-person {
   display: grid;
-  grid-template-columns: 14px 32px minmax(0, 1fr) auto auto;
-  grid-template-areas: 'order avatar text status actions';
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-areas: 'order avatar text status';
   align-items: center;
   column-gap: var(--qs-space-3);
   min-height: 56px;
@@ -107,15 +112,6 @@
 .qsd-person:first-child { border-top: none; padding-top: 0; }
 .qsd-order { grid-area: order; text-align: center; font-weight: var(--qs-weight-semibold); font-size: var(--qs-text-small); color: var(--qs-text-muted); font-variant-numeric: tabular-nums; }
 .qsd-person > :nth-child(2) { grid-area: avatar; }
-.qsd-cc-avatar {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--qs-radius-pill);
-  border: 1.5px dashed var(--qs-border-strong);
-  color: var(--qs-text-muted);
-}
 .qsd-not-sent { font-size: var(--qs-text-caption); color: var(--qs-text-muted); }
 .qsd-person-text { grid-area: text; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .qsd-person-name { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--qs-space-1-5); min-width: 0; }
@@ -141,9 +137,21 @@
 .qsd-reminder svg { color: var(--qs-accent); flex: none; }
 .qsd-person-status { grid-area: status; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .qsd-when { font-size: var(--qs-text-caption); color: var(--qs-text-muted); font-variant-numeric: tabular-nums; }
+.qsd-people.has-actions .qsd-person { grid-template-areas: 'order avatar text status actions'; }
 .qsd-person-actions { grid-area: actions; display: flex; justify-content: flex-end; gap: var(--qs-space-1-5); }
-/* rows share columns when any row has actions, so chips and buttons line up down the list */
-.qsd-people.has-actions .qsd-person { grid-template-columns: 14px 32px minmax(0, 1fr) 112px 184px; }
+.qsd-sms .qsd-phone { font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.qsd-sms .qsd-tag { height: 18px; padding: 0 5px; margin-left: 2px; }
+.qsd-tag.is-warning { color: var(--qs-warning-strong); border-color: var(--qs-warning-border); background: var(--qs-warning-soft); }
+
+/* correct dialog: text-message code */
+.qsd-sms-edit { display: flex; flex-direction: column; gap: var(--qs-space-2); padding-top: var(--qs-space-3); border-top: 1px solid var(--qs-divider); }
+.qsd-sms-edit__title { margin: 0; font-size: var(--qs-text-heading-s); line-height: var(--qs-leading-heading-s); font-weight: var(--qs-weight-semibold); }
+.qsd-sms-edit__row { display: flex; align-items: center; gap: var(--qs-space-2); min-height: 36px; }
+.qsd-sms-edit__icon { color: var(--qs-text-muted); flex: none; }
+.qsd-sms-edit__value { flex: 1; min-width: 0; display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--qs-space-2); }
+.qsd-sms-edit__row.is-removed .qsd-phone { text-decoration: line-through; color: var(--qs-text-muted); }
+.qsd-sms-edit__note, .qsd-sms-edit__hint { font-size: var(--qs-text-small); color: var(--qs-text-muted); margin: 0; }
+.qsd-sms-edit__actions { display: flex; gap: var(--qs-space-1-5); flex: none; }
 
 /* events */
 .qsd-events .qs-card__desc { max-width: 52ch; }
@@ -214,8 +222,8 @@
   .qsd-actions { width: 100%; }
   .qsd-actions > * { flex: 1 1 auto; }
   .qsd-pages { margin-inline: calc(-1 * var(--qs-space-5)); }
+  .qsd-people, .qsd-people.has-actions { grid-template-columns: 14px 32px minmax(0, 1fr); }
   .qsd-person, .qsd-people.has-actions .qsd-person {
-    grid-template-columns: 14px 32px minmax(0, 1fr);
     grid-template-areas: 'order avatar text' '. . status' '. . actions';
     row-gap: var(--qs-space-2);
   }

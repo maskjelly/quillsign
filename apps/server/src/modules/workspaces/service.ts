@@ -1,7 +1,9 @@
 import { newId, type WorkspaceRole, type WorkspaceSummary } from '@quillsign/core'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { Db, Tx } from '../../platform/db'
 import { AppError } from '../../platform/errors'
+import { apiKeys } from '../apikeys/schema'
+import { sessions } from '../auth/schema'
 import { memberships, workspaces } from './schema'
 
 // Workspaces + memberships (docs/ARCHITECTURE.md §3.2, §10.3). No Hono types here.
@@ -100,13 +102,45 @@ export async function setMembershipRole(db: Db | Tx, input: { workspaceId: strin
   return res.length > 0
 }
 
-/** Remove a member. Sessions pointing at the workspace fall back to the personal one (auth resolveSession). */
-export async function removeMembership(db: Db | Tx, input: { workspaceId: string; userId: string }): Promise<boolean> {
+/** What removing a member took away besides the membership itself (for the caller's audit events). */
+export interface RemovedMembership {
+  /** The member's API keys bound to the workspace, revoked now. */
+  revokedApiKeys: { id: string; name: string; prefix: string }[]
+  /** Their sessions whose active workspace was this one, now pointed at `fallbackWorkspaceId`. */
+  movedSessions: number
+  /** The personal workspace (else oldest membership) those sessions fall back to; null when none is left. */
+  fallbackWorkspaceId: string | null
+}
+
+/**
+ * Remove a member and everything that gave them access to the workspace (task #191): their API keys bound
+ * to it are revoked (not just inert, so re-adding the person later does not revive them), and sessions that
+ * had it active switch to their personal workspace. Returns null when they are not a member.
+ * Run it inside the caller's transaction so the three writes commit together.
+ */
+export async function removeMembership(db: Db | Tx, input: { workspaceId: string; userId: string; now: Date }): Promise<RemovedMembership | null> {
   const res = await db
     .delete(memberships)
     .where(and(eq(memberships.workspaceId, input.workspaceId), eq(memberships.userId, input.userId)))
     .returning({ id: memberships.id })
-  return res.length > 0
+  if (res.length === 0) return null
+
+  const revokedApiKeys = await db
+    .update(apiKeys)
+    .set({ revokedAt: input.now })
+    .where(and(eq(apiKeys.workspaceId, input.workspaceId), eq(apiKeys.createdBy, input.userId), isNull(apiKeys.revokedAt)))
+    .returning({ id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix })
+
+  // With no workspace left the sessions stay put; resolveSession then refuses them.
+  const fallback = await defaultWorkspaceFor(db, input.userId)
+  const moved = fallback
+    ? await db
+        .update(sessions)
+        .set({ activeWorkspaceId: fallback.id })
+        .where(and(eq(sessions.userId, input.userId), eq(sessions.activeWorkspaceId, input.workspaceId)))
+        .returning({ id: sessions.id })
+    : []
+  return { revokedApiKeys, movedSessions: moved.length, fallbackWorkspaceId: fallback?.id ?? null }
 }
 
 /** Rename a workspace. */

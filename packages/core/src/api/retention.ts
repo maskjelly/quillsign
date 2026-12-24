@@ -1,4 +1,5 @@
 import type { Id, IsoDateTime, Sha256Hex } from './common'
+import type { OrgAuditTrimResult } from './org-audit'
 
 // ---- document retention (task #100) ----
 // Community: the plan's retention_days limit (Free: 365) purges the files of finished envelopes
@@ -86,6 +87,8 @@ export interface RetentionRunReport {
   /** Purged envelopes whose stored blobs were deleted on a retry. */
   blobRetries: number
   errors: { envelopeId: Id; message: string }[]
+  /** ee: organization audit log events removed by their retention window, per workspace (absent in Community). */
+  orgAuditTrimmed?: OrgAuditTrimResult[]
 }
 
 // ---- ee: retention policies + legal hold (/api/ee/retention) ----

@@ -54,6 +54,13 @@ describe('verify evidence summary', () => {
       chainValid: true,
     })
 
+    // Downloading the original records an audit event, but the public count ignores downloads (task #171).
+    const sentCount = sent.match !== 'none' ? sent.summary!.auditEvents : -1
+    expect((await dana.request(`/api/envelopes/${envelope.id}/documents/${doc.id}/file`)).status).toBe(200)
+    expect((await trailOf(envelope.id)).events.length).toBe(sentCount + 1)
+    const afterDownload = await verify(doc.sha256)
+    expect(afterDownload.match !== 'none' && afterDownload.summary!.auditEvents).toBe(sentCount)
+
     t.clock.advance(60_000)
     await signAs(await tokenFor(t, 'ana@example.com'))
     const partly = await verify(doc.sha256)
@@ -69,7 +76,17 @@ describe('verify evidence summary', () => {
       signers: { total: 2, signed: 2 },
       chainValid: true,
     })
-    expect(done.match !== 'none' && done.summary!.auditEvents).toBeGreaterThanOrEqual(trail.events.length)
+    // Events up to and including envelope.completed, without the earlier download.
+    const completedSeq = trail.events.find((e) => e.type === 'envelope.completed')!.seq
+    const atCompletion = trail.events.filter((e) => e.seq <= completedSeq && e.type !== 'document.downloaded').length
+    expect(atCompletion).toBe(trail.events.slice(0, completedSeq).length - 1)
+    expect(done.match !== 'none' && done.summary!.auditEvents).toBe(atCompletion)
+
+    // Later downloads of the signed PDF and the certificate grow the trail but not the public count.
+    for (const file of ['completed', 'certificate']) expect((await dana.request(`/api/envelopes/${envelope.id}/${file}`)).status).toBe(200)
+    expect((await trailOf(envelope.id)).events.length).toBeGreaterThan(trail.events.length)
+    const later = await verify(completedSha256)
+    expect(later.match !== 'none' && later.summary!.auditEvents).toBe(atCompletion)
 
     // Public endpoint: nothing identifying about the sender or the recipients.
     const body = JSON.stringify(done)

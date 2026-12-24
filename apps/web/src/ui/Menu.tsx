@@ -17,6 +17,10 @@ export interface MenuItem {
   icon?: ReactNode
   tone?: 'danger'
   disabled?: boolean
+  /** Right-aligned extra, e.g. <PlanBadge> on a plan-locked item (stays legible when disabled). */
+  trailing?: ReactNode
+  /** Native hover hint, e.g. why the item is locked. */
+  title?: string
   /** Single-choice menus (filters): renders a menuitemradio with a check on the chosen item. */
   checked?: boolean
 }
@@ -161,6 +165,7 @@ export function Menu({ label, items, trigger, align = 'end', size = 'md', trigge
                 <>
                   {item.icon && <span className="qs-menu__icon" aria-hidden>{item.icon}</span>}
                   <span className="qs-menu__label">{item.label}</span>
+                  {item.trailing && <span className="qs-menu__trailing">{item.trailing}</span>}
                   {radio && <span className="qs-menu__check" aria-hidden>{item.checked && <Check />}</span>}
                 </>
               )
@@ -170,6 +175,7 @@ export function Menu({ label, items, trigger, align = 'end', size = 'md', trigge
                 tabIndex: -1,
                 className: cls,
                 'aria-disabled': item.disabled || undefined,
+                title: item.title,
               } as const
               if (item.to && !item.disabled)
                 return (

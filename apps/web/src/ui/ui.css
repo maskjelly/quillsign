@@ -452,8 +452,10 @@ svg.lucide {
   cursor: pointer;
   transition: background-color var(--qs-duration-fast) var(--qs-ease-out), border-color var(--qs-duration-fast) var(--qs-ease-out);
 }
-:root[data-theme='dark'] .qs-switch { --_thumb: var(--qs-text-muted); }
 .qs-switch[aria-checked='true'] { --_thumb: var(--qs-text-on-accent); border-color: var(--qs-accent); background: var(--qs-accent); }
+/* Dark: a bright thumb in both states (the muted-gray / navy-on-blue thumbs read as dull). */
+:root[data-theme='dark'] .qs-switch { --_thumb: var(--qs-text); background: var(--qs-surface-raised); }
+:root[data-theme='dark'] .qs-switch[aria-checked='true'] { --_thumb: var(--qs-text); background: var(--qs-accent); }
 .qs-switch:disabled { opacity: 0.5; cursor: not-allowed; }
 .qs-switch__thumb {
   position: absolute;
@@ -915,7 +917,9 @@ svg.lucide {
 .qs-menu__item.is-danger { color: var(--qs-danger); }
 .qs-menu__item.is-danger:hover,
 .qs-menu__item.is-danger:focus-visible { background: var(--qs-danger-soft); }
-.qs-menu__item[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
+.qs-menu__item[aria-disabled='true'] { cursor: not-allowed; }
+.qs-menu__item[aria-disabled='true'] > :not(.qs-menu__trailing) { opacity: 0.45; }
+.qs-menu__trailing { display: inline-flex; flex: none; margin-left: 8px; }
 .qs-menu__item[aria-disabled='true']:hover { background: transparent; }
 .qs-menu__icon { display: inline-flex; color: var(--qs-text-muted); }
 .qs-menu__icon svg { width: 16px; height: 16px; }
@@ -989,7 +993,7 @@ svg.lucide {
   white-space: nowrap;
 }
 .qs-table td {
-  height: 44px;
+  height: var(--qs-row-height);
   padding: 10px 16px;
   border-bottom: 1px solid var(--qs-divider);
   vertical-align: middle;
@@ -999,6 +1003,7 @@ svg.lucide {
 .qs-table .is-end { text-align: right; font-variant-numeric: tabular-nums; }
 .qs-table tr.is-clickable { cursor: pointer; }
 .qs-table tbody tr:hover td { background: var(--qs-surface-hover); }
+.qs-table tbody tr:hover .qs-avatar-group { --qs-avatar-ring: var(--qs-surface-hover); }
 .qs-table tbody tr.is-skeleton:hover td { background: none; }
 
 @media (max-width: 759px) {
@@ -1016,6 +1021,7 @@ svg.lucide {
   .qs-table tbody tr:last-child { border-bottom: 0; }
   .qs-table td { display: block; height: auto; padding: 0; border: 0; text-align: left; }
   .qs-table tbody tr:hover td { background: none; }
+  .qs-table tbody tr:hover .qs-avatar-group { --qs-avatar-ring: var(--qs-surface); }
   .qs-table tbody tr.is-clickable:active { background: var(--qs-surface-hover); }
   .qs-table td[data-mobile='primary'] { flex: 1 1 60%; min-width: 0; }
   .qs-table td[data-mobile='secondary'] { flex: 0 0 auto; }
@@ -1244,17 +1250,26 @@ button.qs-stepper__btn:hover { background: var(--qs-surface-hover); color: var(-
 .qs-timeline__item.is-warning .qs-timeline__dot { --_fg: var(--qs-warning); border-color: var(--qs-warning-border); }
 .qs-timeline__content { flex: 1; min-width: 0; padding-top: 2px; }
 .qs-timeline__line {
-  display: flex;
-  flex-wrap: wrap;
+  /* Title wraps in its own column so the stamp always sits top-right, whatever the text length (#176). */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  justify-content: space-between;
   gap: 2px 12px;
   font-size: var(--qs-text-ui);
   line-height: var(--qs-leading-ui);
   letter-spacing: var(--qs-tracking-ui);
 }
 .qs-timeline__title { font-weight: var(--qs-weight-medium); }
-.qs-timeline__time { color: var(--qs-text-muted); font-size: var(--qs-text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qs-timeline__time { justify-self: end; color: var(--qs-text-muted); font-size: var(--qs-text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.qs-timeline.is-time-only .qs-timeline__time { min-width: 5ch; text-align: right; }
+/* Narrow screens: a full date-time stamp drops under the title; time-only stamps stay right. */
+@media (max-width: 479px) {
+  .qs-timeline:not(.is-time-only) .qs-timeline__line { grid-template-columns: minmax(0, 1fr); }
+  .qs-timeline:not(.is-time-only) .qs-timeline__time { justify-self: start; }
+}
+.qs-timeline__exact { margin: 0 0 var(--qs-space-2); color: var(--qs-text-muted); font-size: var(--qs-text-caption); }
+.qs-timeline__exact time { color: var(--qs-text); font-family: var(--qs-font-mono); font-variant-numeric: tabular-nums; }
+.qs-timeline__details > .qs-timeline__exact:only-child { margin-bottom: 0; }
 .qs-timeline__meta { margin-top: 2px; color: var(--qs-text-muted); font-size: var(--qs-text-small); line-height: var(--qs-leading-small); }
 .qs-timeline__toggle {
   display: inline-flex;
@@ -1661,10 +1676,15 @@ button.qs-stepper__btn:hover { background: var(--qs-surface-hover); color: var(-
 }
 .qs-avatar--cc svg { width: 12px; height: 12px; }
 .qs-avatar--32.qs-avatar--cc svg { width: 15px; height: 15px; }
-.qs-avatar-group { display: inline-flex; align-items: center; }
-.qs-avatar-group > .qs-avatar { box-shadow: 0 0 0 2px var(--qs-surface); }
-.qs-avatar-group > .qs-avatar--more { box-shadow: 0 0 0 2px var(--qs-surface), inset 0 0 0 1px var(--qs-border); }
-.qs-avatar-group > .qs-avatar + .qs-avatar { margin-left: -6px; }
+/* Stacks (#177): 2px surface ring; each avatar overlaps the previous by 2px (24) / 4px (32), so
+   overlap + ring (4px / 6px) stays clear of the widest initials ("MK" ink starts ~4.9px / ~7.5px in).
+   Set --qs-avatar-ring to match a non-surface background (table row hover, raised card). */
+.qs-avatar-group { --qs-avatar-ring: var(--qs-surface); display: inline-flex; align-items: center; }
+.qs-avatar-group > .qs-avatar { box-shadow: 0 0 0 2px var(--qs-avatar-ring); }
+.qs-avatar-group > .qs-avatar--more { box-shadow: 0 0 0 2px var(--qs-avatar-ring), inset 0 0 0 1px var(--qs-border); }
+.qs-avatar-group > .qs-avatar--24 + .qs-avatar { margin-left: -2px; }
+.qs-avatar-group > .qs-avatar--32 + .qs-avatar { margin-left: -4px; }
+.qs-avatar-group > .qs-avatar--24 { font-size: 9.5px; letter-spacing: -0.01em; }
 
 /* ---------- ProgressMeter ---------- */
 .qs-meter { display: inline-flex; flex-direction: column; gap: 6px; min-width: 72px; }

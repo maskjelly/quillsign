@@ -10,6 +10,8 @@ import { signingOperations } from './signing'
 import { webhooksFragment } from './webhooks'
 import { remindersFragment } from './reminders'
 import { retentionFragment } from './retention'
+import { privacyFragment } from './privacy'
+import { opsFragment } from './ops'
 import { templatesFragment } from './templates'
 
 // Community API description. New area? Add paths/<area>.ts exporting an ApiFragment (operations plus any
@@ -32,4 +34,6 @@ export const COMMUNITY_FRAGMENTS: ApiFragment[] = [
   templatesFragment,
   remindersFragment,
   retentionFragment,
+  opsFragment,
+  privacyFragment,
 ]

@@ -21,7 +21,6 @@ export interface SsoOptions {
 export function registerSso(app: Hono<AppEnv>, deps: Deps, opts: SsoOptions): void {
   const production = deps.config.nodeEnv === 'production'
   const box = loadSecretBox(opts.env, production)
-  if (box.devKey) deps.log.warn('SSO secrets use the built-in development key; set QUILLSIGN_SSO_SECRET_KEY before production')
   const rt: SsoRuntime = {
     deps,
     box,

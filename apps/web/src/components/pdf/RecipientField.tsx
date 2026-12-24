@@ -30,7 +30,7 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
 
 /**
  * A recipient-coloured field drawn on a PDF page (DESIGN.md §3.3, §4.7 builder mode): colour fill,
- * 1.5px border, type icon + label, initials chip top-left, required dot top-right. Read-only by
+ * 1.5px border, type icon + label, initials chip top-left (outside the box when it is tiny), required dot top-right. Read-only by
  * itself; the builder wraps it with drag/resize handles. Must be rendered inside .qs-on-page.
  */
 export function RecipientField({ field: f, scale, colorIndex, initials, cycled, selected, compact, children, className, style, ...rest }: Props) {
@@ -52,13 +52,16 @@ export function RecipientField({ field: f, scale, colorIndex, initials, cycled, 
   const labelSize = Math.max(8, Math.min(12, boxH * 0.66))
   // Zoomed-out pages (previews, phones): smaller chip, label and dot so the chrome stays in proportion to the box.
   const dense = !compact && scale < 0.9
+  // On tiny boxes (under 16px tall or 20px wide) the 16px chip, which overlaps the box by 6px, would hide most of
+  // it; dropping it would leave colour as the only recipient cue. Move it outside, just above the top-left corner (#184).
+  const chipOutside = !compact && (boxH < 16 || f.w * scale < 20)
   return (
     <div
       {...rest}
-      className={`qs-rfield qs-rfield-${f.kind}${cycled ? ' cycled' : ''}${selected ? ' selected' : ''}${compact ? ' compact' : ''}${dense ? ' dense' : ''}${className ? ` ${className}` : ''}`}
+      className={`qs-rfield qs-rfield-${f.kind}${cycled ? ' cycled' : ''}${selected ? ' selected' : ''}${compact ? ' compact' : ''}${dense ? ' dense' : ''}${chipOutside ? ' chip-outside' : ''}${className ? ` ${className}` : ''}`}
       style={boxStyle}
     >
-      {!compact && f.h * scale >= 12 && (
+      {!compact && (
         <span className="qs-rfield-chip" aria-hidden>
           {initials}
         </span>

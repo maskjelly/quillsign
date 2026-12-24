@@ -1,5 +1,5 @@
-import type { Envelope, Recipient, RecipientReminderState } from '@quillsign/core'
-import { AppWindow, Bell, BellRing, Lock, Mail, Pencil } from 'lucide-react'
+import type { Envelope, Recipient, RecipientReminderState, SmsRecipientSetting } from '@quillsign/core'
+import { AppWindow, Bell, BellRing, Lock, MessageSquare, Pencil } from 'lucide-react'
 import { Button, Card, formatDateTime, plural, ProgressMeter, RecipientAvatar, RecipientStatusChip, signerProgress, Tooltip } from '../../ui'
 import { canCorrect, canRemind, isEmbedded } from './eligibility'
 import { shortDate } from './kit'
@@ -31,16 +31,37 @@ function ReminderLine({ state }: { state: RecipientReminderState | undefined }) 
   )
 }
 
+/** "Text code to +1 ••••••0123" (+ Locked after too many wrong codes) for a signer who must enter a texted code (task #127). */
+function SmsLine({ setting }: { setting: SmsRecipientSetting }) {
+  return (
+    <span className="qsd-reminder qsd-sms">
+      <MessageSquare size={13} aria-hidden />
+      <span>
+        Text code to <span className="qsd-phone">{setting.phoneMasked}</span>
+      </span>
+      {setting.locked && (
+        <span className="qsd-tag is-warning" title="Too many wrong codes. Change the number (or save it again) to unlock.">
+          <Lock size={11} aria-hidden />
+          Locked
+        </span>
+      )}
+    </span>
+  )
+}
+
 /** Recipients in routing order with status, progress and per-row actions (DESIGN.md §5.10, §1.4.6). */
 export function RecipientsCard({
   envelope,
   reminders,
+  sms,
   onRemind,
   onCorrect,
 }: {
   envelope: Envelope
   /** Per-signer automatic reminder state (sent envelopes). */
   reminders?: RecipientReminderState[]
+  /** Signers who must enter a texted code (ee). */
+  sms?: SmsRecipientSetting[]
   onRemind: (r: Recipient) => void
   onCorrect: (r: Recipient) => void
 }) {
@@ -50,6 +71,7 @@ export function RecipientsCard({
   const fieldCount = (id: string) => envelope.fields.filter((f) => f.recipientId === id).length
   const progress = signerProgress(envelope.recipients)
   const reminderFor = (id: string) => reminders?.find((s) => s.recipientId === id)
+  const smsFor = (id: string) => sms?.find((s) => s.recipientId === id)
   return (
     <Card
       title="Recipients"
@@ -65,6 +87,7 @@ export function RecipientsCard({
           const when = statusDate(r)
           const embedded = isEmbedded(r)
           const waiting = envelope.status === 'sent' && r.role === 'signer' && (r.status === 'sent' || r.status === 'viewed')
+          const text = r.role === 'signer' && r.status !== 'signed' && r.status !== 'declined' ? smsFor(r.id) : undefined
           return (
             <li key={r.id} className="qsd-person">
               <span className="qsd-order" aria-hidden>
@@ -73,9 +96,7 @@ export function RecipientsCard({
               {r.role === 'signer' ? (
                 <RecipientAvatar name={r.name} email={r.email} colorIndex={r.colorIndex} size={32} decorative />
               ) : (
-                <span className="qsd-cc-avatar" aria-hidden>
-                  <Mail size={15} />
-                </span>
+                <RecipientAvatar variant="cc" name={r.name} email={r.email} colorIndex={null} size={32} decorative />
               )}
               <div className="qsd-person-text">
                 <span className="qsd-person-name">
@@ -97,6 +118,7 @@ export function RecipientsCard({
                   {r.role === 'signer' ? ` · ${plural(fieldCount(r.id), 'field')}` : ''}
                 </span>
                 {r.status === 'declined' && r.declineReason && <span className="qsd-decline">“{r.declineReason}”</span>}
+                {text && <SmsLine setting={text} />}
                 {waiting && !embedded && <ReminderLine state={reminderFor(r.id)} />}
               </div>
               <div className="qsd-person-status">

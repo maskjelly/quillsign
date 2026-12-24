@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { TeamMember, TeamOverview, WorkspaceRole } from '@quillsign/core'
-import { UserPlus } from 'lucide-react'
+import { Lock, UserPlus } from 'lucide-react'
 import { isApiClientError } from '../../../lib/api'
 import { Button, ConfirmDialog, formatDateTime, formatRelative, Menu, ProgressBar, RecipientAvatar, Select, Table, Tooltip, useToast } from '../../../ui'
 import { Tag } from '../devkit'
@@ -54,8 +54,8 @@ export function MembersCard({ team, meId, onInvite, onChanged, onLeave }: Props)
       description={seatsText(team.seats)}
       actions={
         admin ? (
-          <Tooltip content={!team.entitled ? 'Inviting people needs the Team plan' : full ? 'All seats are in use' : 'Invite people by email'}>
-            <Button size="sm" variant="primary" leadingIcon={<UserPlus aria-hidden />} onClick={onInvite} disabled={!team.entitled}>
+          <Tooltip content={!team.entitled ? 'Upgrade this workspace to Team to invite people' : full ? 'All seats are in use' : 'Invite people by email'}>
+            <Button size="sm" variant="primary" leadingIcon={team.entitled ? <UserPlus aria-hidden /> : <Lock aria-hidden />} onClick={onInvite} disabled={!team.entitled}>
               Invite people
             </Button>
           </Tooltip>

@@ -21,8 +21,7 @@
  *
  * Layers:
  *   1. Primitives  --qs-gray-*, --qs-blue-*, --qs-green-*, --qs-red-*, --qs-amber-*
- *      (v1 primitive names --qs-paper-*, --qs-stone-*, --qs-ink-* are kept as DEPRECATED
- *      aliases at the end of :root; never use primitives in components)
+ *      (never use primitives in components)
  *   2. Semantic    --qs-<role>   (bg, surface, text, accent, border, success, ...)
  *   3. Component   --qs-status-*, --qs-recipient-*, --qs-field-*, --qs-inverse-*, ...
  *
@@ -310,7 +309,7 @@
   --qs-control-height-sm: 32px;
   --qs-control-height-md: 36px;
   --qs-control-height-lg: 44px;       /* min touch target on signer mobile */
-  --qs-row-height: 52px;              /* NEW: table row (two-line cells) */
+  --qs-row-height: 44px;              /* table row, matches .qs-table rows (DESIGN §1.4.2) */
   --qs-badge-height: 22px;            /* NEW: StatusBadge md; sm = 20px */
 
   /* ===================================================================
@@ -368,34 +367,6 @@
    * Breakpoints (CSS vars can't be used in @media; use these literal values):
    *   sm 480px · md 760px · lg 1024px · xl 1280px
    */
-
-  /* ===================================================================
-   * DEPRECATED v1 PRIMITIVE NAMES — still referenced by some feature CSS.
-   * Remapped to the v2 palette so nothing breaks; redesign tasks replace them with
-   * semantic tokens. Do not use in new code.
-   * =================================================================== */
-
-  --qs-paper-0: var(--qs-gray-0);
-  --qs-paper-50: var(--qs-gray-0);
-  --qs-paper-100: var(--qs-gray-50);
-  --qs-paper-200: var(--qs-gray-100);
-  --qs-paper-300: var(--qs-gray-200);
-  --qs-paper-400: var(--qs-gray-300);
-  --qs-paper-500: var(--qs-gray-400);
-  --qs-stone-500: var(--qs-gray-600);
-  --qs-stone-600: var(--qs-gray-700);
-  --qs-stone-700: var(--qs-gray-800);
-  --qs-stone-800: var(--qs-gray-900);
-  --qs-stone-900: var(--qs-gray-950);
-  --qs-ink-50: var(--qs-blue-50);
-  --qs-ink-100: var(--qs-blue-100);
-  --qs-ink-200: var(--qs-blue-200);
-  --qs-ink-300: var(--qs-blue-300);
-  --qs-ink-400: var(--qs-blue-400);
-  --qs-ink-500: var(--qs-blue-500);
-  --qs-ink-600: var(--qs-blue-600);
-  --qs-ink-700: var(--qs-blue-700);
-  --qs-ink-800: var(--qs-blue-800);
 }
 
 /* =====================================================================
@@ -541,22 +512,10 @@
 }
 
 /* =====================================================================
- * MVP ALIASES — Quick Sign stylesheet (styles/mvp.css) still uses these.
+ * MVP ALIAS — Quick Sign stylesheet (styles/mvp.css) still uses this one.
  * New code uses --qs-* names. Do not add new aliases.
  * ===================================================================== */
 
 :root {
-  --paper: var(--qs-bg);
-  --paper-2: var(--qs-bg-sunken);
-  --card: var(--qs-surface);
   --line: var(--qs-border);
-  --text: var(--qs-text);
-  --muted: var(--qs-text-muted);
-  --ink: var(--qs-accent);
-  --ink-2: var(--qs-accent-hover);
-  --ink-soft: var(--qs-accent-soft);
-  --danger: var(--qs-danger);
-  --ok: var(--qs-success);
-  --radius: var(--qs-radius-lg);
-  --shadow: var(--qs-shadow-sm);
 }

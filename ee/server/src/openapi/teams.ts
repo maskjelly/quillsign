@@ -95,7 +95,7 @@ const operations: OperationSpec[] = [
   {
     method: 'post', path: '/api/ee/invitations/accept', tag: 'Teams', auth: 'session',
     summary: 'Accept an invitation',
-    description: 'The signed-in account\'s email must match the invited address (`forbidden` otherwise). Joins the workspace and makes it the session\'s active workspace. Repeating the call as the user who accepted succeeds. Accepting a pending invitation needs the workspace\'s `teams` entitlement and a free seat.',
+    description: 'The signed-in account\'s email must match the invited address (`forbidden` otherwise). Joins the workspace and makes it the session\'s active workspace. Repeating the call as the user who accepted succeeds. Because the link was mailed to that address, accepting also confirms the account\'s email if it was unconfirmed (org audit `auth.email_verified`). Accepting a pending invitation needs the workspace\'s `teams` entitlement and a free seat.',
     body: { json: 'TeamInvitationTokenRequest' },
     responses: { 200: { json: 'AuthSession', description: 'The session, now in the joined workspace.' } },
     errors: ['token_invalid', 'token_expired', 'feature_locked', 'quota_exceeded', 'rate_limited'],

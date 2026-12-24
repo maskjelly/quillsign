@@ -38,6 +38,8 @@ export interface SignerContext {
   unlocked: boolean
   /** Opened from an ee embedded signing session: the sender's app authenticated the signer (docs/EMBEDDING.md). */
   embedded: boolean
+  /** Opened from a dashboard "Sign now" link: a signed-in Quillsign account, not the emailed link, reached it (#153). */
+  viaAccount: boolean
 }
 
 const invalid = () => new AppError('token_invalid', 'This signing link is not valid. Ask the sender for a new one.')
@@ -92,7 +94,7 @@ export async function resolveSignerToken(c: Context<AppEnv>, token: string): Pro
     scope !== 'closed' && !embedded && deps.hooks.signerVerification
       ? await deps.hooks.signerVerification(c, { envelopeId: envelope.id, workspaceId: envelope.workspaceId, recipientId: recipient.id })
       : null
-  return withAccessCode({ tokenId: row.id, scope, envelope, recipient, recipients, accessCodePassed, verification, unlocked: false, embedded }, accessCodePassed)
+  return withAccessCode({ tokenId: row.id, scope, envelope, recipient, recipients, accessCodePassed, verification, unlocked: false, embedded, viaAccount: row.purpose === 'account' }, accessCodePassed)
 }
 
 /** Recompute `unlocked` after the access code state changed (e.g. the code was just entered). */

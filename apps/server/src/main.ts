@@ -5,6 +5,7 @@ import { buildDeps } from './platform/deps'
 import { prepareAdminBootstrap } from './modules/auth/bootstrap'
 import { authCleanupJob } from './modules/auth/jobs'
 import { registerEnvelopeJobs } from './modules/completion/jobs'
+import { registerOpsJobs } from './modules/ops/jobs'
 import { automaticRemindersJob } from './modules/reminders/job'
 import { retentionJob } from './modules/retention/job'
 import { registerWebhookJobs } from './modules/webhooks/jobs'
@@ -25,6 +26,7 @@ async function main() {
   registerJob(automaticRemindersJob)
   registerJob(retentionJob)
   registerWebhookJobs()
+  registerOpsJobs(config)
   const stopJobs = startJobs(deps)
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

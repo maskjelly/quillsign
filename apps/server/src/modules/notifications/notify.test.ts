@@ -66,6 +66,42 @@ describe('renderEmail', () => {
   })
 })
 
+describe('white label (#166)', () => {
+  const base = { preheader: 'p', headline: 'h', paragraphs: ['b'], footer: ['f'], button: { label: 'Go', url: 'http://x' } }
+
+  it('drops "Secured by Quillsign" and the Quillsign mark, and shows the workspace name instead', () => {
+    const { html, text } = renderEmail({ ...base, branding: { accentColor: null, logoUrl: null, whiteLabel: true, name: 'Acme & <Co>' } })
+    expect(html).not.toContain('Quillsign')
+    expect(text).not.toContain('Quillsign')
+    expect(html).not.toContain('<svg')
+    expect(html).toContain('>Acme &amp; &lt;Co&gt;</p>')
+    expect(text.endsWith('--\nf')).toBe(true)
+  })
+
+  it('uses the logo (alt = workspace name) when one is set', () => {
+    const { html } = renderEmail({ ...base, branding: { accentColor: '#0a5c36', logoUrl: 'https://x.test/logo.png', whiteLabel: true, name: 'Acme' } })
+    expect(html).toContain('<img src="https://x.test/logo.png" class="qs-logo" alt="Acme"')
+    expect(html).toContain('background:#0a5c36')
+    expect(html).not.toContain('Quillsign')
+  })
+
+  it('renders no header at all when there is neither a logo nor a name', () => {
+    const { html } = renderEmail({ ...base, branding: { accentColor: null, logoUrl: null, whiteLabel: true, name: '  ' } })
+    expect(html).not.toContain('Quillsign')
+    expect(html).not.toContain('padding:0 0 20px')
+  })
+
+  it('leaves non-white-label workspaces unchanged (branded or not)', () => {
+    for (const branding of [null, { accentColor: '#0a5c36', logoUrl: null }, { accentColor: null, logoUrl: null, whiteLabel: false, name: 'Acme' }]) {
+      const { html, text } = renderEmail({ ...base, branding })
+      expect(html).toContain('Secured by Quillsign')
+      expect(html).toContain('>Quillsign</td>')
+      expect(html).not.toContain('Acme')
+      expect(text).toContain('Secured by Quillsign')
+    }
+  })
+})
+
 describe('branding in signer emails', () => {
   let t: TestApp
   let dana: SignedInUser
@@ -93,6 +129,18 @@ describe('branding in signer emails', () => {
     const html = await inviteHtml()
     expect(html).toContain('background:#2456e6')
     expect(html).not.toContain('<img')
+    expect(html).toContain('Secured by Quillsign')
+    expect(html).toContain('asked you to sign a document with Quillsign.')
+  })
+
+  it('white-label workspaces: no Quillsign anywhere in the invite (#166)', async () => {
+    t.deps.hooks.branding = async () => ({ accentColor: null, logoUrl: null, whiteLabel: true, name: 'Okafor Legal' })
+    const html = await inviteHtml()
+    expect(html).not.toContain('Quillsign')
+    expect(html).toContain('Okafor Legal')
+    expect(html).toContain('asked you to sign a document.')
+    const [mail] = await t.outbox({ kind: 'sign_request', to: 'ana@example.com' })
+    expect(JSON.stringify(mail)).not.toContain('Secured by Quillsign')
   })
 
   it('applies the workspace accent and logo when the branding hook returns them', async () => {

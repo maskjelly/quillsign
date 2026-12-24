@@ -1,11 +1,11 @@
-import type { AuditEvent, AuditTrail, Envelope, SignerView } from '@quillsign/core'
+import type { AuditEvent, AuditTrail, CertificateInput, Envelope, SignerView } from '@quillsign/core'
 import { sha256Hex } from '@quillsign/core'
 import { CONSENT_DISCLOSURE } from '@quillsign/core/consent'
 import { readFixture } from '@quillsign/core/fonts-node'
 import { and, eq, like, or } from 'drizzle-orm'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from '../../platform/context'
 import type { Mailer } from '../../platform/mail/index'
 import type { Storage } from '../../platform/storage/index'
@@ -14,7 +14,7 @@ import { signupAndLogin, type SignedInUser } from '../../testing/auth'
 import { createTestApp, type TestApp } from '../../testing/index'
 import { documents, envelopes } from '../envelopes/schema'
 import { expireDueEnvelopes } from '../envelopes/service'
-import { json, readyDraft, send, signer, TINY_PNG, tokenFor } from '../envelopes/test-support'
+import { json, readyDraft, send, signer, TINY_PNG, tokenFor, verifyEmail } from '../envelopes/test-support'
 import { files } from '../files/schema'
 import { signatures } from '../signing/schema'
 import { retryPendingCompletions } from './jobs'
@@ -25,7 +25,21 @@ import { authenticationOf, COMPLETION_LEASE_MS, completeEnvelope } from './servi
 // Regression tests for the completion review findings: #61 (one publisher, bytes match the recorded hash),
 // #65 (on-time signatures survive expiry/void while completion is pending), #66 (durable completion mail),
 // #67 (originals verified against frozen digests), #79 (no attachment for access-code recipients),
-// #129 (no attachment for recipients a plugin verifies, e.g. SMS).
+// #129 (no attachment for recipients a plugin verifies, e.g. SMS), #153 (certificate says how a signer authenticated).
+
+// Pass-through spy on the (worker-thread) completion render, so tests can read the CertificateInput completion
+// built (task #153). Spies inside the worker are not seen here, so wrap the main-thread entry point.
+const certificateInputs = vi.hoisted(() => [] as CertificateInput[])
+vi.mock('./render-pool', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./render-pool')>()
+  return {
+    ...real,
+    renderCompletionBounded: (input: Parameters<typeof real.renderCompletionBounded>[0], onWarning?: (message: string) => void) => {
+      certificateInputs.push(input.certificate)
+      return real.renderCompletionBounded(input, onWarning)
+    },
+  }
+})
 
 let t: TestApp
 let dana: SignedInUser
@@ -439,5 +453,53 @@ describe('#129 completion mail never attaches the PDF for recipients a plugin ve
       expect(mail!.attachments, to).toEqual([])
     }
     expect((await t.outbox({ kind: 'completed', to: 'dana@example.com' }))[0]!.attachments).toHaveLength(1)
+  })
+})
+
+describe('#153 the certificate records whether a signer used the emailed link or their Quillsign account', () => {
+  it('audits dashboard Sign now as account_session and labels only that signer Quillsign account', async () => {
+    const { envelope } = await readyDraft(
+      t,
+      dana,
+      [
+        { name: 'Dana Okafor', email: 'dana@example.com', role: 'signer', routingOrder: 1 },
+        { name: 'Ana Silva', email: 'ana@example.com', role: 'signer', routingOrder: 2 },
+      ],
+      { extraFields: false },
+    )
+    await send(dana, envelope.id)
+    await verifyEmail(t, dana.user.id)
+    const { url } = await json<{ url: string }>(await dana.request(`/api/envelopes/${envelope.id}/sign-link`, { method: 'POST', json: {} }), 200)
+    certificateInputs.length = 0
+    await signAs(url.split('/sign/')[1]!) // Dana: dashboard Sign now
+    await signAs(await tokenFor(t, 'ana@example.com')) // Ana: emailed link
+    expect((await envelopeRow(envelope.id)).status).toBe('completed')
+
+    const trail = await json<AuditTrail>(await dana.request(`/api/envelopes/${envelope.id}/audit`), 200)
+    expect(trail.chain.valid).toBe(true)
+    const recipientIdOf = (email: string) => trail.events.find((e) => e.type === 'recipient.invited' && e.data.email === email)!.data.recipientId
+    const danaId = recipientIdOf('dana@example.com')
+    const anaId = recipientIdOf('ana@example.com')
+    const of = (type: string, id: unknown) => trail.events.find((e) => e.type === type && e.data.recipientId === id)!
+    for (const type of ['recipient.viewed', 'recipient.consented', 'recipient.signed']) {
+      expect(of(type, danaId).data).toMatchObject({ authentication: 'account_session', signingTokenId: expect.stringMatching(/^tok_/) })
+      expect(of(type, anaId).data.authentication).toBeUndefined()
+    }
+
+    const cert = certificateInputs.at(-1)!
+    expect(cert.recipients.find((r) => r.email === 'dana@example.com')!.authentication).toEqual(['account_session'])
+    expect(cert.recipients.find((r) => r.email === 'ana@example.com')!.authentication).toEqual(['email_link'])
+  })
+
+  it('authenticationOf reads account_session only from that recipient\'s signature event', () => {
+    const ev = (type: string, data: Record<string, unknown>) => ({ type, actor: { type: 'recipient', id: 'x', label: 'x' }, data }) as unknown as AuditEvent
+    const signedViaAccount = ev('recipient.signed', { recipientId: 'rcp_dana', authentication: 'account_session' })
+    const events = [signedViaAccount, ev('recipient.sms_verified', { recipientId: 'rcp_dana' }), ev('recipient.signed', { recipientId: 'rcp_ana' })]
+    expect(authenticationOf({ id: 'rcp_dana', accessCodeHash: 'h' }, events)).toEqual(['account_session', 'access_code', 'sms_code'])
+    expect(authenticationOf({ id: 'rcp_ana', accessCodeHash: null }, events)).toEqual(['email_link'])
+    // Opening from the dashboard without signing there is not enough: the signature decides.
+    const viewedOnly = [ev('recipient.viewed', { recipientId: 'rcp_ana', authentication: 'account_session' }), ev('recipient.signed', { recipientId: 'rcp_ana' })]
+    expect(authenticationOf({ id: 'rcp_ana', accessCodeHash: null }, viewedOnly)).toEqual(['email_link'])
+    expect(authenticationOf({ id: 'rcp_ana', accessCodeHash: null }, [ev('recipient.signed', { recipientId: 'rcp_ana', authentication: 'embedded' })])).toEqual(['email_link'])
   })
 })

@@ -163,11 +163,11 @@ window.addEventListener('message', (event) => {
       <ol className="qse-steps">
         <li>
           <span className="qse-steps__title">Create a session for the signer</span>
-          <CodeBlock title="cURL" language="bash" code={curl} tone="inverse" />
+          <CodeBlock title="cURL" language="bash" code={curl} />
         </li>
         <li>
           <span className="qse-steps__title">Show the returned url in an iframe, then listen for the outcome</span>
-          <CodeBlock title="Your page (JavaScript)" language="js" code={listener} tone="inverse" />
+          <CodeBlock title="Your page (JavaScript)" language="js" code={listener} />
         </li>
       </ol>
       <p className="qse-help">

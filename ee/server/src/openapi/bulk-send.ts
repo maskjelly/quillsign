@@ -65,7 +65,7 @@ export const bulkSendFragment: ApiFragment = {
     {
       method: 'post', path: '/api/ee/bulk-sends/:id/resume', tag: 'Bulk send', auth: 'user', feature: 'bulk_send',
       summary: 'Resume a paused bulk send',
-      description: 'For batches paused by the monthly quota or the plan (see pausedReason). Creator or workspace owner/admin. 422 send_blocked when the batch creator may no longer send (cloud: email_not_verified).',
+      description: 'For batches paused by the monthly quota, the plan, or because the batch creator could no longer send (see pausedReason). Creator or workspace owner/admin. 422 send_blocked while the batch creator still may not send (cloud: email_not_verified).',
       body: 'none',
       responses: { 200: { json: 'BulkSend', description: 'The resumed batch.' } },
       errors: ['forbidden', 'invalid_state', 'send_blocked', 'quota_exceeded'],
@@ -117,7 +117,7 @@ function responseSchemas() {
     templateId: id,
     templateTitle: z.string(),
     status: z.enum(['queued', 'processing', 'paused', 'completed', 'cancelled', 'failed']),
-    pausedReason: z.enum(['quota_exceeded', 'feature_locked']).nullable(),
+    pausedReason: z.enum(['quota_exceeded', 'feature_locked', 'send_blocked']).nullable(),
     failureReason: z.string().nullable(),
     progress: z.object({ total: count, pending: count, sent: count, failed: count, cancelled: count }),
     createdBy: z.object({ id, name: z.string() }),

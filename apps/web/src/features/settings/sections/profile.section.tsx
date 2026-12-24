@@ -9,6 +9,7 @@ import { defineSettingsSection } from '../defineSection'
 import { META } from './index'
 import { SaveFooter, SettingsCard, SettingsRow } from '../kit'
 import { Tag } from '../devkit'
+import { DeleteAccountCard, ExportDataCard } from './profile-privacy'
 
 function ProfileSection() {
   const { session, setSession } = useSession()
@@ -113,6 +114,9 @@ function ProfileSection() {
           </dd>
         </dl>
       </SettingsCard>
+
+      <ExportDataCard />
+      <DeleteAccountCard />
     </>
   )
 }

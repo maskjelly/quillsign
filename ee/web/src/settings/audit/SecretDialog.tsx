@@ -38,7 +38,7 @@ export function SecretDialog({ name, secret, rotated, onClose }: { name: string;
           Every batch carries a <code>Quillsign-Signature: t=&lt;unix time&gt;,v1=&lt;hex&gt;</code> header, where v1 is HMAC-SHA256 of{' '}
           <code>t + "." + body</code> with this secret. Verify it before you trust the payload:
         </p>
-        <CodeBlock title="Verify a batch (Node.js)" language="js" code={SNIPPET} tone="inverse" />
+        <CodeBlock title="Verify a batch (Node.js)" language="js" code={SNIPPET} />
       </div>
     </Modal>
   )

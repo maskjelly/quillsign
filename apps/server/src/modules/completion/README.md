@@ -12,3 +12,8 @@ Completion service + jobs (docs/ARCHITECTURE.md §6.5). No routes. Tables (schem
 
 An envelope stuck with `envelope_completions.failure = 'integrity'` needs an operator: restore the right
 bytes, then clear the row's `failure` to let the retry job try again.
+
+`failure = 'unrenderable'` (#117): a document's form cannot be flattened (`PdfFlattenError`). Deterministic, so
+one attempt only; the lease holder records `envelope.completion_failed` (documentId, documentIndex, filename).
+`status.ts` turns either failure (or exhausted attempts, `gave_up`) into `Envelope.completionProblem`. The sender
+may void such an envelope even though every signer signed (`voidEnvelope`), then resend a flattened copy.

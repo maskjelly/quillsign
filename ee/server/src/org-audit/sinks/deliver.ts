@@ -7,9 +7,11 @@ import {
   resolveSafe,
   signatureHeader,
   type Resolver,
+  type SecretBox,
   type WebhookTransport,
 } from '@quillsign/server/plugin-api'
 import type { orgAuditSinks } from '../schema'
+import { openSinkSecrets } from './secrets'
 
 // SIEM delivery (task #101). Two transports:
 //  - https: POST of a batch, signed like webhooks: `Quillsign-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, `${t}.${body}`)>`.
@@ -50,6 +52,8 @@ export interface DelivererOptions {
   syslogConnect?: SyslogConnect
   resolver?: Resolver
   timeoutMs?: number
+  /** Instance key that opens the sealed signing secret and auth header value (task #188). */
+  secrets: SecretBox
 }
 
 export const SINK_TIMEOUT_MS = 10_000
@@ -121,7 +125,13 @@ export function createDeliverer(opts: DelivererOptions) {
   const http = opts.httpTransport ?? createHttpTransport({ requireHttps: true, allowPrivate: opts.allowPrivate, resolver: opts.resolver })
   const syslogConnect = opts.syslogConnect ?? defaultSyslogConnect
 
-  async function deliverHttps(sink: SinkRow, events: SiemEvent[]): Promise<Omit<DeliveryResult, 'ms'>> {
+  async function deliverHttps(stored: SinkRow, events: SiemEvent[]): Promise<Omit<DeliveryResult, 'ms'>> {
+    let sink: SinkRow
+    try {
+      sink = openSinkSecrets(opts.secrets, stored)
+    } catch {
+      return { ok: false, status: null, error: 'The signing secret or auth header cannot be decrypted with this server\'s key: rotate the secret and re-enter the header value.' }
+    }
     if (!sink.url || !sink.secret) return { ok: false, status: null, error: 'The sink has no URL or signing secret.' }
     const now = opts.clock()
     const deliveryId = randomUUID()

@@ -84,7 +84,8 @@ export function DoneScreen({ view, api, justSigned }: Props) {
       actions={actions}
       note={canCopyOriginal && 'This copy is the document as it was sent. Signatures are added once everyone has signed.'}
       footer={
-        justSigned && !embedded && (
+        // No Quillsign promotion inside a white-label workspace's flow (#166).
+        justSigned && !embedded && !view.branding?.whiteLabel && (
           <p>
             Have a PDF of your own to sign? Quillsign is free.{' '}
             <Link to={ROUTES.home} className="qs-sg-link">

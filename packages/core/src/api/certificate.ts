@@ -4,8 +4,12 @@ import type { Branding } from './entitlements'
 import type { Id, IsoDateTime, RecipientRole, Sha256Hex } from './common'
 
 // ---- certificate input (core, used by server completion; docs/ARCHITECTURE.md §6.5, §11) ----
-/** How a recipient proved who they are. sms_code: entered a texted one-time code (ee SMS verification). */
-export type CertificateAuthMethod = 'email_link' | 'access_code' | 'sms_code'
+/**
+ * How a recipient proved who they are. email_link: opened the emailed signing link. account_session: signed from
+ * the dashboard ("Sign now") while signed in to a verified Quillsign account, instead of the emailed link.
+ * sms_code: entered a texted one-time code (ee SMS verification).
+ */
+export type CertificateAuthMethod = 'email_link' | 'account_session' | 'access_code' | 'sms_code'
 
 export interface CertificateInput {
   envelope: { id: Id; title: string; createdAt: IsoDateTime; sentAt: IsoDateTime; completedAt: IsoDateTime }

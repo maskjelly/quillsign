@@ -146,7 +146,15 @@ export async function runRetention(deps: Deps, opts: RunRetentionOptions = {}): 
   }
 
   await deliverWarnings(deps, warnings, report, dryRun)
-  if (report.warned.length || report.purged.length || report.held.length || report.errors.length || report.blobRetries) {
+  // ee: the organization audit log has its own retention window and is trimmed on the same schedule.
+  if (deps.hooks.orgAudit.purgeExpired) {
+    try {
+      report.orgAuditTrimmed = await deps.hooks.orgAudit.purgeExpired({ dryRun })
+    } catch (err) {
+      deps.log.error('org audit retention failed', { err })
+    }
+  }
+  if (report.warned.length || report.purged.length || report.held.length || report.errors.length || report.blobRetries || report.orgAuditTrimmed?.length) {
     deps.log.info('retention run', {
       dryRun,
       warned: report.warned.length,
@@ -154,6 +162,7 @@ export async function runRetention(deps: Deps, opts: RunRetentionOptions = {}): 
       held: report.held.length,
       errors: report.errors.length,
       blobRetries: report.blobRetries,
+      orgAuditTrimmed: report.orgAuditTrimmed?.length ?? 0,
     })
   }
   return report

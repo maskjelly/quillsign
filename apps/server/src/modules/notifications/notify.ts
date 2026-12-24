@@ -1,7 +1,7 @@
 import type { Branding } from '@quillsign/core'
 import type { Deps } from '../../platform/context'
 import type { MailKind, MailMessage } from '../../platform/mail/index'
-import { renderEmail, type EmailContent } from './layout'
+import { isWhiteLabel, renderEmail, type EmailContent } from './layout'
 
 // notify.*: one function per envelope MailKind (DESIGN.md §5.14 subject/headline/button table).
 // Every URL in a mail is also in meta.links so tests and agents never parse HTML. Failures are logged and
@@ -9,6 +9,11 @@ import { renderEmail, type EmailContent } from './layout'
 
 export interface EnvelopeRef { id: string; title: string; message: string | null; subject: string | null; workspaceId: string }
 export interface Person { name: string; email: string }
+
+/** " with Quillsign" in footer lines, dropped for white-label workspaces (task #166). */
+function withQuillsign(branding: Branding | null): string {
+  return isWhiteLabel(branding) ? '' : ' with Quillsign'
+}
 
 const FORWARD_WARNING = "Don't forward this email: the link lets anyone sign as you."
 
@@ -89,7 +94,7 @@ export function notifySignRequest(
       paragraphs,
       quote: input.variant === 'invite' || input.variant === 'your_turn' ? (envelope.message ? { author: sender.name, text: envelope.message } : null) : null,
       button: { label: 'Review and sign', url: input.signUrl },
-      footer: [`You received this because ${sender.name} asked you to sign a document with Quillsign.`, FORWARD_WARNING],
+      footer: [`You received this because ${sender.name} asked you to sign a document${withQuillsign(input.branding)}.`, FORWARD_WARNING],
       branding: input.branding,
     },
   )
@@ -131,7 +136,7 @@ export function notifyCompleted(
       headline: 'Everyone has signed',
       paragraphs,
       button: { label: 'Download document', url: input.downloadUrl },
-      footer: [input.isSender ? 'You received this because you sent this document with Quillsign.' : 'You received this because you were a recipient of this document.'],
+      footer: [input.isSender ? `You received this because you sent this document${withQuillsign(input.branding)}.` : 'You received this because you were a recipient of this document.'],
       branding: input.branding,
     },
     input.attachment ? [{ filename: input.attachment.filename, contentType: 'application/pdf', content: input.attachment.content }] : undefined,
@@ -199,7 +204,7 @@ export function notifyExpired(
       headline: 'This document expired before everyone signed',
       paragraphs: [`Hi ${to.name},`, `"${envelope.title}" passed its expiration date before every signer finished. You can send it again as a new envelope.`],
       button: { label: 'View envelope', url: input.envelopeUrl },
-      footer: ['You received this because you sent this document with Quillsign.'],
+      footer: [`You received this because you sent this document${withQuillsign(input.branding)}.`],
       branding: input.branding,
     },
   )

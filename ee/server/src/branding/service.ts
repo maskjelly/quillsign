@@ -1,5 +1,5 @@
 import type { Branding } from '@quillsign/core'
-import { AppError, entitlementsFor, sha256HexSync, storageKeys, type Deps } from '@quillsign/server/plugin-api'
+import { AppError, entitlementsFor, sha256HexSync, storageKeys, workspaces, type Deps } from '@quillsign/server/plugin-api'
 import { randomBytes } from 'node:crypto'
 import { and, eq, isNull } from 'drizzle-orm'
 import { branding } from './schema'
@@ -29,15 +29,18 @@ export function toBranding(config: Deps['config'], row: Row | null): Branding {
 }
 
 /**
- * hooks.branding implementation: the workspace's branding only while it holds the `branding`
- * entitlement and something is set; otherwise null (signer pages and emails use Quillsign defaults).
+ * hooks.branding implementation. Custom logo/accent only while the workspace holds the `branding` entitlement and
+ * something is set; `whiteLabel` + workspace `name` while it holds `white_label` (task #166: signer pages and
+ * emails drop "Secured by Quillsign" and the Quillsign mark). Neither applies -> null (Quillsign defaults).
  */
 export function createBrandingHook(deps: Pick<Deps, 'db' | 'clock' | 'hooks' | 'config'>) {
   return async (workspaceId: string): Promise<Branding | null> => {
     const row = await getBrandingRow(deps, workspaceId)
-    if (!row || (!row.accentColor && !row.logoStorageKey)) return null
-    if (!(await entitlementsFor(deps, workspaceId)).has('branding')) return null
-    return toBranding(deps.config, row)
+    const ent = await entitlementsFor(deps, workspaceId)
+    const custom = row && (row.accentColor || row.logoStorageKey) && ent.has('branding') ? toBranding(deps.config, row) : null
+    if (!ent.has('white_label')) return custom
+    const [ws] = await deps.db.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1)
+    return { ...(custom ?? { logoUrl: null, accentColor: null }), whiteLabel: true, name: ws?.name ?? null }
   }
 }
 

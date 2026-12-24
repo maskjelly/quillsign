@@ -11,15 +11,16 @@ import { CODE_TTL_MS, MAX_ATTEMPTS_PER_CODE, RESEND_COOLDOWN_MS } from './codes'
 
 // SMS verification for signers (task #109): sender configuration, signer gate, codes, limits, metering, audit.
 
-// Pass-through spy on certificate rendering, so tests can read the CertificateInput completion built (task #129).
+// Pass-through spy on completion rendering, so tests can read the CertificateInput completion built (task #129).
+// Rendering runs in a worker thread (#154), where a spy is not seen: wrap the server's main-thread entry point.
 const certificateInputs = vi.hoisted(() => [] as CertificateInput[])
-vi.mock('@quillsign/core/completion', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@quillsign/core/completion')>()
+vi.mock('../../../../apps/server/src/modules/completion/render-pool', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../apps/server/src/modules/completion/render-pool')>()
   return {
     ...real,
-    buildCertificate: (input: CertificateInput, ...rest: unknown[]) => {
-      certificateInputs.push(input)
-      return (real.buildCertificate as (...args: unknown[]) => unknown)(input, ...rest)
+    renderCompletionBounded: (input: Parameters<typeof real.renderCompletionBounded>[0], onWarning?: (message: string) => void) => {
+      certificateInputs.push(input.certificate)
+      return real.renderCompletionBounded(input, onWarning)
     },
   }
 })

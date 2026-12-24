@@ -118,9 +118,12 @@ loses the `sso` entitlement or the connection is disabled, SSO stops and passwor
 Audit (org audit log): `sso.config_updated`, `sso.domain_verified`, `sso.user_provisioned`, `auth.sso_login`,
 `auth.sso_login_failed`, `auth.password_login_blocked`.
 
-Secrets: `QUILLSIGN_SSO_SECRET_KEY` (32 bytes, base64 or hex; `openssl rand -base64 32`) seals client secrets with
-AES-256-GCM. Required in production; development uses a built-in key and logs a warning. To rotate, set the new key
-and put the old one in `QUILLSIGN_SSO_SECRET_KEY_PREVIOUS` (comma-separated); secrets are re-sealed at the next SSO sign-in.
+Secrets: client secrets are sealed with AES-256-GCM under the instance key `QUILLSIGN_SECRET_KEY` (32 bytes, base64
+or hex; `openssl rand -base64 32`; shared with webhook and SIEM secrets, `apps/server/src/platform/secret-box.ts`).
+The older `QUILLSIGN_SSO_SECRET_KEY` still works: it is the key when `QUILLSIGN_SECRET_KEY` is unset, and an accepted
+old key when both are set. Required in production; development uses a built-in key and logs a warning. To rotate, set
+the new key and put the old one in `QUILLSIGN_SECRET_KEY_PREVIOUS` (comma-separated); SSO secrets are re-sealed at the
+next SSO sign-in, SIEM sink secrets at the next start. See docs/SELF_HOSTING.md, "Encryption key".
 
 SAML 2.0 plugs in as another `SsoProtocolHandler` (`src/sso/provider.ts`); the flow, domains, JIT and enforcement
 are shared. Tests run against an in-process OIDC issuer (`src/sso/testing/mock-idp.ts`, jose).

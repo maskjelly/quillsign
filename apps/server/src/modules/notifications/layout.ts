@@ -71,6 +71,16 @@ function safeAccent(branding: Branding | null | undefined): string {
   return contrastWithWhite(hex) >= MIN_CONTRAST_ON_WHITE ? hex : T.accent
 }
 
+/** White label (ee 'white_label', task #166): no Quillsign mark, wordmark or "Secured by Quillsign". */
+export function isWhiteLabel(branding: Branding | null | undefined): boolean {
+  return branding?.whiteLabel === true
+}
+
+/** Footer attribution line; omitted for white-label workspaces. */
+function attribution(branding: Branding | null | undefined): string[] {
+  return isWhiteLabel(branding) ? [] : ['Secured by Quillsign']
+}
+
 function safeLogo(branding: Branding | null | undefined): string | null {
   const url = branding?.logoUrl
   return url && /^https?:\/\//.test(url) ? url : null
@@ -97,9 +107,17 @@ ${rules('[data-ogsc] ')}
 </style>`
 }
 
-function brandHeader(accent: string, logo: string | null): string {
+/** Header above the card: brand logo, else (white label) the workspace name, else the Quillsign mark + wordmark. */
+function brandHeader(accent: string, logo: string | null, branding: Branding | null | undefined): string {
+  const whiteLabel = isWhiteLabel(branding)
+  const name = whiteLabel ? branding?.name?.trim() || '' : ''
   if (logo) {
-    return `<img src="${escapeHtml(logo)}" class="qs-logo" alt="" height="40" style="max-height:40px;height:40px;width:auto;border:0;outline:none;display:block">`
+    return `<img src="${escapeHtml(logo)}" class="qs-logo" alt="${escapeHtml(name)}" height="40" style="max-height:40px;height:40px;width:auto;border:0;outline:none;display:block">`
+  }
+  if (whiteLabel) {
+    return name
+      ? `<p class="qs-text" style="margin:0;font-family:${T.font};font-size:17px;line-height:24px;font-weight:600;letter-spacing:-0.34px;color:${T.text}">${escapeHtml(name)}</p>`
+      : ''
   }
   // 24px mark: accent tile with the signature stroke. Clients that strip inline SVG (Gmail) still show the tile.
   const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="24" height="24" style="display:block"><path d="M7 21c3-1 4-9 7-9s0 9 3 9 3-5 5-5 1 4 3 4" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
@@ -113,6 +131,7 @@ function brandHeader(accent: string, logo: string | null): string {
 export function renderEmailHtml(content: EmailContent): string {
   const accent = safeAccent(content.branding)
   const logo = safeLogo(content.branding)
+  const header = brandHeader(accent, logo, content.branding)
   const base = `font-family:${T.font};-webkit-text-size-adjust:100%`
   const p = (s: string) =>
     `<p class="qs-text" style="margin:0 0 16px;${base};font-size:15px;line-height:1.6;color:${T.text}">${escapeHtml(s)}</p>`
@@ -132,7 +151,7 @@ export function renderEmailHtml(content: EmailContent): string {
 <p class="qs-muted" style="margin:0 0 8px;${base};font-size:13px;line-height:1.45;color:${T.muted};word-break:break-all">Or open this link: <a class="qs-link" href="${escapeHtml(content.button.url)}" style="color:${accent};text-decoration:underline">${escapeHtml(content.button.url)}</a></p>`
     : ''
 
-  const footer = [...content.footer, 'Secured by Quillsign']
+  const footer = [...content.footer, ...attribution(content.branding)]
     .map((l) => `<p class="qs-muted" style="margin:0 0 6px;${base};font-size:13px;line-height:1.45;color:${T.muted}">${escapeHtml(l)}</p>`)
     .join('\n')
 
@@ -147,7 +166,7 @@ ${darkStyles()}
 <table class="qs-bg" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${T.bg}" style="background:${T.bg}"><tr>
 <td class="qs-outer" align="center" style="padding:32px 12px">
 <table role="presentation" width="${T.cardWidth}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${T.cardWidth}px">
-<tr><td align="left" style="padding:0 0 20px">${brandHeader(accent, logo)}</td></tr>
+${header ? `<tr><td align="left" style="padding:0 0 20px">${header}</td></tr>` : ''}
 <tr><td class="qs-card" bgcolor="${T.surface}" style="background:${T.surface};border:1px solid ${T.border};border-radius:${T.cardRadius}px;padding:32px">
 <h1 class="qs-text" style="margin:0 0 16px;${base};font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-0.3px;color:${T.text}">${escapeHtml(content.headline)}</h1>
 ${content.paragraphs.map(p).join('\n')}
@@ -169,7 +188,7 @@ export function renderEmailText(content: EmailContent): string {
     ...(content.button ? [`${content.button.label}: ${content.button.url}`, ''] : []),
     '--',
     ...content.footer,
-    'Secured by Quillsign',
+    ...attribution(content.branding),
   ].join('\n')
 }
 

@@ -38,7 +38,7 @@ export interface SsoConnectionResponse {
   connection: SsoConnectionView | null
   /** Register this as the redirect (callback) URI at the IdP. */
   redirectUri: string
-  /** False when the operator has not set QUILLSIGN_SSO_SECRET_KEY (production): saving fails until they do. */
+  /** False when the operator has not set QUILLSIGN_SECRET_KEY (or the older QUILLSIGN_SSO_SECRET_KEY) in production: saving fails until they do. */
   secretKeyConfigured: boolean
 }
 

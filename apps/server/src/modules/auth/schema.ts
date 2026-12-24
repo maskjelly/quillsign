@@ -11,6 +11,8 @@ export const users = sqliteTable('users', {
   passwordHash: text('password_hash').notNull(), // scrypt$N$r$p$salt$hash
   emailVerifiedAt: ts('email_verified_at'),
   isInstanceAdmin: bool('is_instance_admin').notNull().default(false),
+  /** Set when the account was closed (task #113): the row stays, anonymized, so sent envelopes keep their sender id. */
+  deletedAt: ts('deleted_at'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })

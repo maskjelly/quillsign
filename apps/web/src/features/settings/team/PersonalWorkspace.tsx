@@ -4,13 +4,14 @@ import { FeatureGate } from '../../../app/FeatureGate'
 import { activateWorkspace, createWorkspace, isApiClientError } from '../../../lib/api'
 import { useSession } from '../../../lib/session'
 import { Button, TextField, useToast } from '../../../ui'
-import { SaveFooter, SettingsCard } from '../kit'
+import { SaveFooter, SettingsCard, useSettingsContext } from '../kit'
 import { ROLE_LABEL } from './policy'
 
 /** Team settings while a personal workspace is active: switch to a team, or create one. */
 export function PersonalWorkspace() {
   const { session, setSession } = useSession()
   const { toast } = useToast()
+  const { selfHosted } = useSettingsContext()
   const teams = session!.workspaces.filter((w) => w.kind === 'team')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | undefined>()
@@ -34,13 +35,27 @@ export function PersonalWorkspace() {
     try {
       const ws = await createWorkspace({ name: name.trim() })
       setSession(await activateWorkspace(ws.id))
-      toast({ tone: 'success', message: `${ws.name} is ready. Invite your colleagues next.` })
+      toast({ tone: 'success', message: selfHosted ? `${ws.name} is ready. Invite your colleagues next.` : `${ws.name} is ready.` })
     } catch (err) {
       setError(isApiClientError(err) ? err.message : 'Couldn’t create the workspace. Try again.')
     } finally {
       setBusy(null)
     }
   }
+
+  // Cloud: any plan may create a team workspace; it starts on its own plan (decision #196). Self-host: license.
+  const createCard = (
+    <SettingsCard
+      title="Create a team workspace"
+      description={selfHosted ? 'You’ll be its owner. Your personal workspace stays as it is.' : 'You’ll be its owner. Your personal workspace stays as it is. The new workspace has its own plan: inviting colleagues needs Team on it.'}
+      onSubmit={() => void create()}
+      footer={<SaveFooter dirty={!!name.trim()} saving={busy === 'create'} label="Create workspace" />}
+    >
+      <div className="qs-set-fields">
+        <TextField label="Workspace name" placeholder="e.g. Halcyon Legal" value={name} onChange={(e) => setName(e.target.value)} error={error} maxLength={80} />
+      </div>
+    </SettingsCard>
+  )
 
   return (
     <>
@@ -71,18 +86,13 @@ export function PersonalWorkspace() {
           <p className="qs-set-rolenote">You’re not a member of any team workspace yet. Create one below, or ask a colleague to invite you.</p>
         )}
       </SettingsCard>
-      <FeatureGate feature="teams" title="A team workspace" description="Work with colleagues in a shared workspace with owner, admin, member and viewer roles.">
-        <SettingsCard
-          title="Create a team workspace"
-          description="You’ll be its owner. Your personal workspace stays as it is."
-          onSubmit={() => void create()}
-          footer={<SaveFooter dirty={!!name.trim()} saving={busy === 'create'} label="Create workspace" />}
-        >
-          <div className="qs-set-fields">
-            <TextField label="Workspace name" placeholder="e.g. Halcyon Legal" value={name} onChange={(e) => setName(e.target.value)} error={error} maxLength={80} />
-          </div>
-        </SettingsCard>
-      </FeatureGate>
+      {selfHosted ? (
+        <FeatureGate feature="teams" title="A team workspace" description="Work with colleagues in a shared workspace with owner, admin, member and viewer roles.">
+          {createCard}
+        </FeatureGate>
+      ) : (
+        createCard
+      )}
     </>
   )
 }

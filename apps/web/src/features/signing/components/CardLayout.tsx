@@ -30,7 +30,7 @@ export function CardLayout({ branding, senderName, children, backdrop, onDisclos
         {backdrop}
         <div className="qs-sg-cardcol">{children}</div>
       </main>
-      <SignerFooter onDisclosure={onDisclosure} onHelp={onHelp} />
+      <SignerFooter onDisclosure={onDisclosure} onHelp={onHelp} whiteLabel={branding?.whiteLabel === true} />
     </div>
   )
 }

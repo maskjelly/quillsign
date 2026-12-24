@@ -4,8 +4,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { signupAndLogin, type SignedInUser } from '../../testing/auth'
 import { sha256HexSync } from '../../platform/crypto'
 import { createTestApp, type TestApp } from '../../testing/index'
+import type { Client, Transaction } from '@libsql/client'
+import { inArray } from 'drizzle-orm'
+import type { Db } from '../../platform/db'
+import { auditEvents } from '../audit/schema'
+import { files } from '../files/schema'
 import { signingTokens } from '../signing/schema'
 import { addMembership } from '../workspaces/service'
+import { documents, fields, recipients } from './schema'
 import { createDraft, json, putFields, putRecipients, readyDraft, send, signer, tokenFor, upload, uploadFixture, verifyEmail } from './test-support'
 
 // Envelope lifecycle API (ARCHITECTURE §4.1, §10.4): drafts, documents, recipients, fields, send, void,
@@ -38,6 +44,43 @@ describe('drafts', () => {
 
     expect((await dana.request(`/api/envelopes/${env.id}`, { method: 'DELETE' })).status).toBe(204)
     expect((await dana.request(`/api/envelopes/${env.id}`)).status).toBe(404)
+  })
+
+  it('deleting drafts removes their documents, recipients, fields and files by ON DELETE CASCADE alone (#193)', async () => {
+    // Each delete runs while every connection the pool has opened so far is pinned by an open read transaction,
+    // so it lands on a freshly opened connection: cascades must work on whichever connection runs them (#102).
+    const drafts = await Promise.all(
+      ['NDA', 'Lease', 'Offer'].map((title) =>
+        readyDraft(t, dana, [
+          { name: 'Ana Silva', email: 'ana@example.com', role: 'signer', routingOrder: 1 },
+          { name: 'Cy Watts', email: 'cy@example.com', role: 'cc', routingOrder: 1 },
+        ], { title }),
+      ),
+    )
+    const ids = drafts.map((d) => d.envelope.id)
+    const fileIds = (await t.deps.db.select({ id: documents.fileId }).from(documents).where(inArray(documents.envelopeId, ids))).map((r) => r.id)
+    const counts = async () => ({
+      documents: (await t.deps.db.select({ id: documents.id }).from(documents).where(inArray(documents.envelopeId, ids))).length,
+      recipients: (await t.deps.db.select({ id: recipients.id }).from(recipients).where(inArray(recipients.envelopeId, ids))).length,
+      fields: (await t.deps.db.select({ id: fields.id }).from(fields).where(inArray(fields.envelopeId, ids))).length,
+      files: (await t.deps.db.select({ id: files.id }).from(files).where(inArray(files.id, fileIds))).length,
+    })
+    expect(await counts()).toEqual({ documents: 3, recipients: 6, fields: 15, files: 3 })
+
+    const client = (t.deps.db as Db & { $client: Client }).$client
+    const held: Transaction[] = []
+    try {
+      for (const id of ids) {
+        held.push(...(await Promise.all(Array.from({ length: 4 }, () => client.transaction('read')))))
+        expect((await dana.request(`/api/envelopes/${id}`, { method: 'DELETE' })).status).toBe(204)
+      }
+    } finally {
+      for (const tx of held) tx.close()
+    }
+
+    expect(await counts()).toEqual({ documents: 0, recipients: 0, fields: 0, files: 0 })
+    // The audit trail is append-only and outlives the draft (no FK from audit_events).
+    expect((await t.deps.db.select({ id: auditEvents.id }).from(auditEvents).where(inArray(auditEvents.envelopeId, ids))).length).toBeGreaterThan(0)
   })
 
   it('validates input and requires auth + CSRF', async () => {

@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks'
 import type { Deps } from '../../platform/context'
 import { entitlementsFor } from '../entitlements/index'
 import { webhookDeliveries, webhookEndpoints, webhookEvents } from './schema'
+import { openWebhookSecret } from './secrets'
 import { signatureHeader } from './signature'
 import { createHttpTransport, TransportError, type TransportErrorCode, type WebhookTransport } from './transport'
 
@@ -94,6 +95,16 @@ export async function attemptDelivery(deps: Deps, deliveryId: string, opts: { re
     return true
   }
 
+  let secret: string
+  try {
+    secret = openWebhookSecret(deps, endpoint)
+  } catch {
+    // Sealed with a key this server no longer has: retrying cannot help until the secret is rotated.
+    deps.log.warn('webhook secret cannot be opened with the configured keys; rotate it', { endpointId: endpoint.id })
+    await settle({ attempts, lastAttemptAt: deps.clock(), status: 'failed', nextAttemptAt: null, error: 'secret_unreadable' })
+    return true
+  }
+
   const started = performance.now()
   let status: number | null = null
   let body: string | null = null
@@ -107,7 +118,7 @@ export async function attemptDelivery(deps: Deps, deliveryId: string, opts: { re
       headers: {
         'content-type': 'application/json',
         'user-agent': USER_AGENT,
-        [WEBHOOK_SIGNATURE_HEADER.toLowerCase()]: signatureHeader(endpoint.secret, event.body, deps.clock()),
+        [WEBHOOK_SIGNATURE_HEADER.toLowerCase()]: signatureHeader(secret, event.body, deps.clock()),
         'quillsign-event-id': event.id,
         'quillsign-event-type': event.type,
         'quillsign-delivery-id': delivery.id,

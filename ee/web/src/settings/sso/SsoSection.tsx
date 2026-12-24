@@ -40,7 +40,7 @@ function SsoSettings() {
     <div className="qse-stack">
       {!data.secretKeyConfigured && (
         <Notice tone="warning" title="Server setup needed before you can save">
-          The server has no encryption key for client secrets. Ask your administrator to set <code>QUILLSIGN_SSO_SECRET_KEY</code> and restart Quillsign.
+          The server has no encryption key for client secrets. Ask your administrator to set <code>QUILLSIGN_SECRET_KEY</code> and restart Quillsign.
         </Notice>
       )}
       <IdentityProviderCard data={data} />

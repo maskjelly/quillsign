@@ -1,4 +1,4 @@
-import type { EnvelopeStatus, VerifyResult, VerifySummary } from '@quillsign/core'
+import type { AuditEvent, EnvelopeStatus, VerifyResult, VerifySummary } from '@quillsign/core'
 import { and, eq, ne } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
 import { documents, envelopes, recipients } from '../envelopes/schema'
@@ -30,6 +30,7 @@ export async function verifyHash(db: Db, sha256: string): Promise<VerifyResult> 
 /**
  * Counts and timestamps only: this endpoint is public, so no names, emails, IPs or event details leave here.
  * chainValid is a fresh check of the trail against its recorded head, the same verdict the audit API gives.
+ * auditEvents is stable over time: see evidenceEventCount.
  */
 export async function evidenceSummary(db: Db, envelopeId: string): Promise<VerifySummary> {
   const [[envelope], signerRows, trail] = await Promise.all([
@@ -40,9 +41,19 @@ export async function evidenceSummary(db: Db, envelopeId: string): Promise<Verif
   return {
     sentAt: envelope?.sentAt?.toISOString() ?? null,
     signers: { total: signerRows.length, signed: signerRows.filter((r) => r.status === 'signed').length },
-    auditEvents: trail.events.length,
+    auditEvents: evidenceEventCount(trail.events),
     chainValid: trail.chain.valid,
   }
+}
+
+/**
+ * The public event count (task #171): events up to and including envelope.completed (every event so far when the
+ * envelope has not completed), never counting document downloads. Downloads keep being recorded after completion,
+ * so counting them would make the number a verifier sees change each time someone opens the file.
+ */
+export function evidenceEventCount(events: AuditEvent[]): number {
+  const completedSeq = events.find((e) => e.type === 'envelope.completed')?.seq ?? Infinity
+  return events.filter((e) => e.seq <= completedSeq && e.type !== 'document.downloaded').length
 }
 
 async function matchHash(db: Db, sha256: string): Promise<VerifyResult> {

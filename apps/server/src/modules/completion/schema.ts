@@ -2,7 +2,9 @@ import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlit
 import { createdAt, ts, updatedAt } from '../../db/columns'
 import { envelopes, recipients } from '../envelopes/schema'
 
-// Owner: completion module (tasks #61, #66, #67). docs/ARCHITECTURE.md §6.5.
+// Owner: completion module (tasks #61, #66, #67, #117). docs/ARCHITECTURE.md §6.5.
+
+export type CompletionFailure = 'integrity' | 'unrenderable'
 
 /**
  * One row per envelope that reached "all signers signed": the completion lease. A worker renders only while it
@@ -16,8 +18,14 @@ export const envelopeCompletions = sqliteTable('envelope_completions', {
   /** Random id of the attempt holding the lease; also names that attempt's blobs. Null when free. */
   leaseId: text('lease_id'),
   leaseUntil: ts('lease_until'),
-  /** 'integrity' when stored originals did not match their frozen digests (retries stop). */
-  failure: text('failure').$type<'integrity'>(),
+  /**
+   * Set when retries stop until someone acts: 'integrity' when stored originals did not match their frozen digests;
+   * 'unrenderable' when a document's form cannot be flattened (PdfFlattenError, #117: deterministic, so retrying
+   * cannot help; the sender must void and resend with a flattened copy).
+   */
+  failure: text('failure').$type<CompletionFailure>(),
+  /** The document that could not be rendered ('unrenderable' only). */
+  failedDocumentId: text('failed_document_id'),
   lastError: text('last_error'),
   publishedAt: ts('published_at'),
   createdAt: createdAt(),

@@ -1,3 +1,4 @@
+import type { OrgAuditTrimResult } from '@quillsign/core'
 import type { Context } from 'hono'
 import type { AppEnv, AuthContext, Deps } from './context'
 
@@ -24,6 +25,7 @@ export const ORG_EVENT_TYPES = [
   'auth.logout',
   'auth.password_changed',
   'auth.password_reset',
+  'auth.email_verified', // data.method says how it was proven: 'team_invitation' (task #192)
   'auth.sso_login',
   'auth.sso_login_failed',
   // workspace membership (teams)
@@ -42,6 +44,7 @@ export const ORG_EVENT_TYPES = [
   'sso.domain_verified', // ee SSO (task #99)
   'sso.user_provisioned',
   'auth.password_login_blocked',
+  'user.deleted', // the account holder closed their account (task #113); recorded in each workspace they belonged to
   'retention.policy_updated',
   'retention.envelope_purged',
   'legal_hold.applied',
@@ -49,6 +52,8 @@ export const ORG_EVENT_TYPES = [
   'plan.changed',
   // envelopes (only admin-relevant ones; the full envelope trail lives in modules/audit)
   'envelope.voided',
+  // stored evidence failed its SHA-256 check and was not served (task #195)
+  'file.integrity_failed',
   // ee bulk send (task #60)
   'bulk_send.created',
   'bulk_send.cancelled',
@@ -57,6 +62,8 @@ export const ORG_EVENT_TYPES = [
   'audit_log.sink_created',
   'audit_log.sink_updated',
   'audit_log.sink_deleted',
+  'audit_log.retention_updated',
+  'audit_log.purged',
 ] as const
 
 export type OrgActorType = 'user' | 'api_key' | 'system' | 'anonymous'
@@ -104,6 +111,11 @@ export interface OrgEvent extends OrgEventInput {
 
 export interface OrgAuditHook {
   record(event: OrgEvent): Promise<void>
+  /**
+   * Remove events older than each workspace's audit log retention window (ee). Called by the community
+   * retention job (modules/retention/job.ts) on every run; dryRun = report only. Absent = nothing to purge.
+   */
+  purgeExpired?(opts: { dryRun: boolean }): Promise<OrgAuditTrimResult[]>
 }
 
 /** Community default: the organization audit log is a commercial feature, so nothing is stored. */

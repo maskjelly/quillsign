@@ -1,9 +1,10 @@
 import type { AuthSession, InvitationPreview, TeamAuditLog, TeamInvitation, TeamOverview, WorkspaceRole, WorkspaceSummary } from '@quillsign/core'
-import { addMembership, setSubscription } from '@quillsign/server/plugin-api'
+import { addMembership, setSubscription, users, type OrgEvent } from '@quillsign/server/plugin-api'
 import { CookieJar, createTestApp, seedUser, type SeededUser, type TestApp } from '@quillsign/server/testing'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createEePlugin } from '../index'
+import { orgAuditEvents } from '../org-audit/schema'
 import { teamAuditEvents } from './schema'
 
 const JSON_HEADERS = { 'content-type': 'application/json' }
@@ -30,8 +31,8 @@ interface Team {
   stranger: SeededUser
 }
 
-/** Cloud instance; the owner's personal workspace is on Team so it may create a team workspace, which gets its own Team plan. */
-async function setupTeam(opts: { seats?: number; plan?: 'team' | 'free' } = {}): Promise<Team> {
+/** Cloud instance; the owner creates a team workspace (any plan may), which gets its own Team plan. */
+async function setupTeam(opts: { seats?: number; plan?: 'team' | 'free' | 'enterprise' } = {}): Promise<Team> {
   t = await createTestApp({ mode: 'cloud' }, { plugins: [createEePlugin({ env: {} })] })
   const owner = await seedUser(t.deps, { name: 'Olu Owner', email: 'olu@example.com' })
   await setSubscription(t.deps, owner.workspaceId, { plan: 'team', seats: 2, provider: 'manual' })
@@ -197,6 +198,82 @@ describe('team overview + permissions matrix (HTTP)', () => {
 })
 
 describe('invitations', () => {
+  describe('accepting proves ownership of the invited address (task #192)', () => {
+    /** Spy on org audit events (wrapping whatever the ee plugin installed). */
+    function captureOrgEvents(): OrgEvent[] {
+      const seen: OrgEvent[] = []
+      const inner = t.deps.hooks.orgAudit
+      t.deps.hooks.orgAudit = { record: async (e) => { seen.push(e); await inner.record(e) } }
+      return seen
+    }
+    const verifiedAt = async (userId: string) =>
+      (await t.deps.db.select({ at: users.emailVerifiedAt }).from(users).where(eq(users.id, userId)))[0]!.at
+
+    it('marks an unverified account verified when its email matches the invite (case-insensitive), once', async () => {
+      const tm = await setupTeam()
+      const events = captureOrgEvents()
+      expect((await invite(tm.owner, tm.wsId, 'Pat.Doe@Example.com')).status).toBe(201)
+      const token = await lastInviteToken('pat.doe@example.com')
+      const pat = await signup('  PAT.doe@EXAMPLE.com ', 'Pat Doe')
+      expect(pat.session.user.emailVerified).toBe(false)
+
+      const res = await call(pat, 'POST', '/api/ee/invitations/accept', { token })
+      expect(res.status).toBe(200)
+      expect(((await res.json()) as AuthSession).user.emailVerified).toBe(true)
+      expect(await verifiedAt(pat.session.user.id)).toEqual(t.clock())
+      const verified = events.filter((e) => e.type === 'auth.email_verified')
+      expect(verified).toHaveLength(1)
+      expect(verified[0]).toMatchObject({
+        workspaceId: null,
+        subjectUserId: pat.session.user.id,
+        actor: { type: 'user', userId: pat.session.user.id },
+        target: { type: 'user', id: pat.session.user.id, label: 'pat.doe@example.com' },
+        data: { method: 'team_invitation', workspaceId: tm.wsId },
+      })
+
+      // Replaying the accept is idempotent and does not log a second verification.
+      expect((await call(pat, 'POST', '/api/ee/invitations/accept', { token })).status).toBe(200)
+      expect(events.filter((e) => e.type === 'auth.email_verified')).toHaveLength(1)
+      const me = (await (await call(pat, 'GET', '/api/auth/me')).json()) as AuthSession
+      expect(me.user.emailVerified).toBe(true)
+    })
+
+    it('never verifies a different address: another account is refused and stays unverified', async () => {
+      const tm = await setupTeam()
+      const events = captureOrgEvents()
+      await invite(tm.owner, tm.wsId, 'invitee@example.com')
+      const token = await lastInviteToken('invitee@example.com')
+      const other = await signup('someone.else@example.com', 'Someone Else')
+
+      const res = await call(other, 'POST', '/api/ee/invitations/accept', { token })
+      expect(res.status).toBe(403)
+      expect(await code(res)).toBe('forbidden')
+      expect(await verifiedAt(other.session.user.id)).toBeNull()
+      expect(events.filter((e) => e.type === 'auth.email_verified')).toEqual([])
+    })
+
+    it('an already verified account keeps its original verification time and logs nothing', async () => {
+      const tm = await setupTeam()
+      const events = captureOrgEvents()
+      const earlier = new Date(t.clock().getTime() - 86_400_000)
+      await t.deps.db.update(users).set({ emailVerifiedAt: earlier }).where(eq(users.id, tm.stranger.userId))
+      await invite(tm.owner, tm.wsId, 'sam@example.com')
+      expect((await call(tm.stranger, 'POST', '/api/ee/invitations/accept', { token: await lastInviteToken('sam@example.com') })).status).toBe(200)
+      expect(await verifiedAt(tm.stranger.userId)).toEqual(earlier)
+      expect(events.filter((e) => e.type === 'auth.email_verified')).toEqual([])
+    })
+
+    it('a withdrawn or expired invitation verifies nothing', async () => {
+      const tm = await setupTeam()
+      const res = await invite(tm.owner, tm.wsId, 'sam@example.com')
+      const inv = (await res.json()) as TeamInvitation
+      const token = await lastInviteToken('sam@example.com')
+      expect((await call(tm.owner, 'DELETE', `/api/ee/teams/${tm.wsId}/invitations/${inv.id}`)).status).toBe(204)
+      expect((await call(tm.stranger, 'POST', '/api/ee/invitations/accept', { token })).status).toBe(404)
+      expect(await verifiedAt(tm.stranger.userId)).toBeNull()
+    })
+  })
+
   it('signup-then-accept: preview, create account, accept, land in the team', async () => {
     const tm = await setupTeam()
     const res = await invite(tm.admin, tm.wsId, 'New.Hire@Example.com', 'member')
@@ -329,6 +406,31 @@ describe('seats and entitlement', () => {
   })
 })
 
+describe('cloud: team workspace on its own plan (decision #196)', () => {
+  it('a free user creates a team workspace; inviting is 402 until that workspace has Team', async () => {
+    t = await createTestApp({ mode: 'cloud' }, { plugins: [createEePlugin({ env: {} })] })
+    const owner = await seedUser(t.deps, { name: 'Fay Free', email: 'fay@example.com' })
+    const created = await call(owner, 'POST', '/api/workspaces', { name: 'Studio' })
+    expect(created.status).toBe(201)
+    const wsId = ((await created.json()) as WorkspaceSummary).id
+    expect((await call(owner, 'POST', `/api/workspaces/${wsId}/activate`, {})).status).toBe(200)
+
+    const overview = (await (await call(owner, 'GET', `/api/ee/teams/${wsId}`)).json()) as TeamOverview
+    expect(overview).toMatchObject({ myRole: 'owner', entitled: false })
+    const locked = await invite(owner, wsId, 'kai@example.com')
+    expect(locked.status).toBe(402)
+    expect(await locked.json()).toMatchObject({ error: { code: 'feature_locked', details: { feature: 'teams', plan: 'free', requiredPlan: 'team' } } })
+    expect(await t.outbox({ kind: 'team_invitation', to: 'kai@example.com' })).toHaveLength(0)
+
+    // Team on the owner's personal workspace does not unlock the team workspace: its own plan decides.
+    await setSubscription(t.deps, owner.workspaceId, { plan: 'team', seats: 2, provider: 'manual' })
+    expect((await invite(owner, wsId, 'kai@example.com')).status).toBe(402)
+
+    await setSubscription(t.deps, wsId, { plan: 'team', seats: 3, provider: 'manual' })
+    expect((await invite(owner, wsId, 'kai@example.com')).status).toBe(201)
+  })
+})
+
 describe('shared envelopes per role', () => {
   async function createEnvelope(u: Caller, title: string) {
     const res = await call(u, 'POST', '/api/envelopes', { title })
@@ -402,5 +504,88 @@ describe('membership audit trail', () => {
 
     await t.deps.db.update(teamAuditEvents).set({ data: { from: 'viewer', to: 'owner' } }).where(eq(teamAuditEvents.seq, 3))
     expect(((await (await call(tm.admin, 'GET', `/api/ee/teams/${tm.wsId}/audit`)).json()) as TeamAuditLog).chainValid).toBe(false)
+  })
+})
+
+describe('removed members lose their API keys and workspace sessions (task #191)', () => {
+  const bearer = (secret: string, extra: Record<string, string> = {}) => ({ authorization: `Bearer ${secret}`, ...extra })
+  async function createKey(u: Caller, name: string) {
+    const res = await call(u, 'POST', '/api/api-keys', { name })
+    expect(res.status).toBe(201)
+    return (await res.json()) as { apiKey: { id: string; prefix: string }; secret: string }
+  }
+  const activeWorkspace = async (u: Caller) => ((await (await call(u, 'GET', '/api/auth/me')).json()) as AuthSession).activeWorkspaceId
+  const personalWorkspace = async (u: Caller) =>
+    ((await (await call(u, 'GET', '/api/auth/me')).json()) as AuthSession).workspaces.find((w) => w.kind === 'personal')!.id
+
+  it('remove: the member’s team keys are revoked (401), others keep working; team + org audit record it', async () => {
+    const tm = await setupTeam({ plan: 'enterprise' })
+    const memberKey = await createKey(tm.member, 'Max CI')
+    const ownerKey = await createKey(tm.owner, 'Owner CI')
+    expect((await t.request('/api/envelopes', { headers: bearer(memberKey.secret) })).status).toBe(200)
+
+    expect((await call(tm.owner, 'DELETE', `/api/ee/teams/${tm.wsId}/members/${tm.member.userId}`)).status).toBe(204)
+    expect((await t.request('/api/envelopes', { headers: bearer(memberKey.secret) })).status).toBe(401)
+    expect((await t.request('/api/envelopes', { headers: bearer(ownerKey.secret) })).status).toBe(200)
+    // The member's session lands in their personal workspace.
+    expect(await activeWorkspace(tm.member)).toBe(await personalWorkspace(tm.member))
+
+    // Re-inviting them does not bring the old key back.
+    await addMembership(t.deps.db, { workspaceId: tm.wsId, userId: tm.member.userId, role: 'member', now: t.clock() })
+    expect((await t.request('/api/envelopes', { headers: bearer(memberKey.secret) })).status).toBe(401)
+
+    const log = (await (await call(tm.owner, 'GET', `/api/ee/teams/${tm.wsId}/audit`)).json()) as TeamAuditLog
+    expect(log.items.at(-1)).toMatchObject({
+      type: 'team.member_removed',
+      target: { userId: tm.member.userId },
+      data: { role: 'member', revokedApiKeys: [{ id: memberKey.apiKey.id, prefix: memberKey.apiKey.prefix }] },
+    })
+    const org = await t.deps.db.select().from(orgAuditEvents).where(eq(orgAuditEvents.workspaceId, tm.wsId))
+    const removed = org.find((e) => e.type === 'member.removed')!
+    expect(removed).toMatchObject({ actorUserId: tm.owner.userId, targetId: tm.member.userId, data: { role: 'member', revokedApiKeys: 1 } })
+    const revoked = org.filter((e) => e.type === 'api_key.revoked')
+    expect(revoked).toHaveLength(1)
+    expect(revoked[0]).toMatchObject({
+      actorUserId: tm.owner.userId,
+      targetType: 'api_key',
+      targetId: memberKey.apiKey.id,
+      targetLabel: 'Max CI',
+      data: { prefix: memberKey.apiKey.prefix, reason: 'member_removed', ownerUserId: tm.member.userId },
+    })
+    expect(revoked[0]!.seq).toBeGreaterThan(removed.seq)
+  })
+
+  it('leave: the leaver’s team keys are revoked and their session falls back to the personal workspace', async () => {
+    const tm = await setupTeam({ plan: 'enterprise' })
+    const key = await createKey(tm.admin, 'Ada CI')
+    expect((await call(tm.admin, 'POST', `/api/ee/teams/${tm.wsId}/leave`, {})).status).toBe(204)
+    expect((await t.request('/api/envelopes', { headers: bearer(key.secret) })).status).toBe(401)
+    expect(await activeWorkspace(tm.admin)).toBe(await personalWorkspace(tm.admin))
+    const org = await t.deps.db.select().from(orgAuditEvents).where(eq(orgAuditEvents.workspaceId, tm.wsId))
+    expect(org.find((e) => e.type === 'api_key.revoked')).toMatchObject({ actorUserId: tm.admin.userId, targetId: key.apiKey.id, data: { reason: 'member_left' } })
+  })
+
+  it('a removal that would leave no owner revokes nothing', async () => {
+    const tm = await setupTeam()
+    const key = await createKey(tm.owner, 'Owner CI')
+    expect((await call(tm.owner, 'POST', `/api/ee/teams/${tm.wsId}/leave`, {})).status).toBe(409)
+    expect((await t.request('/api/envelopes', { headers: bearer(key.secret) })).status).toBe(200)
+  })
+
+  it('downgraded to viewer: the key keeps reading but can no longer create, change or send envelopes', async () => {
+    const tm = await setupTeam()
+    const key = await createKey(tm.member, 'Max CI')
+    const created = await t.request('/api/envelopes', { method: 'POST', headers: bearer(key.secret, JSON_HEADERS), body: JSON.stringify({ title: 'Draft NDA' }) })
+    expect(created.status).toBe(201)
+    const envId = ((await created.json()) as { id: string }).id
+
+    expect((await call(tm.owner, 'PATCH', `/api/ee/teams/${tm.wsId}/members/${tm.member.userId}`, { role: 'viewer' })).status).toBe(200)
+
+    const asKey = (method: string, path: string, body?: unknown) =>
+      t.request(path, { method, headers: bearer(key.secret, JSON_HEADERS), ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+    expect((await asKey('GET', `/api/envelopes/${envId}`)).status).toBe(200)
+    expect((await asKey('POST', `/api/envelopes/${envId}/send`, {})).status).toBe(403)
+    expect((await asKey('PATCH', `/api/envelopes/${envId}`, { title: 'x' })).status).toBe(403)
+    expect((await asKey('POST', '/api/envelopes', { title: 'Another' })).status).toBe(403)
   })
 })

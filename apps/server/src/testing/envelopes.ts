@@ -19,7 +19,7 @@ export interface SeededEnvelope {
 }
 
 export async function seedFinishedEnvelope(
-  deps: Pick<Deps, 'db' | 'storage' | 'clock'>,
+  deps: Pick<Deps, 'db' | 'storage' | 'clock' | 'log'>,
   input: { workspaceId: string; userId: string; status?: EnvelopeStatus; finishedAt?: Date; title?: string },
 ): Promise<SeededEnvelope> {
   const status = input.status ?? 'completed'

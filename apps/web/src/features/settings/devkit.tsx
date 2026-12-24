@@ -108,19 +108,19 @@ export function CodeSample({ tabs, title, className }: { tabs: CodeSampleTab[]; 
   const tab = tabs.find((t) => t.id === active) ?? tabs[0]
   if (!tab) return null
   return (
-    <div className={cx('qs-code', className)}>
-      <div className="qs-code__bar">
-        {title && <span className="qs-code__title">{title}</span>}
-        <div className="qs-code__tabs" role="tablist" aria-label="Language" hidden={tabs.length < 2}>
+    <div className={cx('qs-devcode', className)}>
+      <div className="qs-devcode__bar">
+        {title && <span className="qs-devcode__title">{title}</span>}
+        <div className="qs-devcode__tabs" role="tablist" aria-label="Language" hidden={tabs.length < 2}>
           {tabs.map((t) => (
-            <button key={t.id} type="button" role="tab" aria-selected={t.id === tab.id} className={cx('qs-code__tab', t.id === tab.id && 'is-active')} onClick={() => setActive(t.id)}>
+            <button key={t.id} type="button" role="tab" aria-selected={t.id === tab.id} className={cx('qs-devcode__tab', t.id === tab.id && 'is-active')} onClick={() => setActive(t.id)}>
               {t.label}
             </button>
           ))}
         </div>
         <CopyButton value={tab.code} what={`${tab.label} sample`} />
       </div>
-      <pre className="qs-code__pre" tabIndex={0}>
+      <pre className="qs-devcode__pre" tabIndex={0}>
         <code translate="no">{tint(tab.code)}</code>
       </pre>
     </div>

@@ -1,7 +1,8 @@
 import type { Hono } from 'hono'
 import type { AppEnv } from '../../platform/context'
-import { loadEnvelopeFor } from '../auth/middleware'
-import { readFileById } from '../files/service'
+import { requestMeta, userActor } from '../audit/service'
+import { loadEnvelopeFor, requireAuth } from '../auth/middleware'
+import { readVerifiedForServing } from '../files/integrity'
 import { findDocument } from './documents'
 import { expireIfDue } from './service'
 
@@ -24,7 +25,10 @@ export function registerDocumentPreviewRoute(r: Hono<AppEnv>) {
     const deps = c.get('deps')
     const env = await expireIfDue(deps, await loadEnvelopeFor(c, c.req.param('id'), 'read'))
     const doc = await findDocument(deps, env.id, c.req.param('docId'))
-    const { bytes } = await readFileById(deps, deps.db, doc.fileId)
+    const { bytes } = await readVerifiedForServing(deps, doc.fileId, { expectSha256: doc.sha256 }, {
+      workspaceId: env.workspaceId, envelopeId: env.id, file: 'original', documentId: doc.id, filename: doc.filename,
+      channel: 'sender_preview', actor: userActor(requireAuth(c)), meta: requestMeta(c),
+    })
     return new Response(new Uint8Array(bytes), {
       status: 200,
       headers: {

@@ -42,6 +42,19 @@ export interface Envelope extends EnvelopeSummary {
   documents: DocumentInfo[]; recipients: Recipient[]; fields: Field[]
   completedSha256: Sha256Hex | null
   signatures: { id: Id; recipientId: Id; kind: 'signature' | 'initials'; imageDataUrl: string }[]  // after signing
+  /** Set while a fully signed envelope cannot complete and retrying will not help (task #117); else null/absent. */
+  completionProblem?: CompletionProblem | null
+}
+/**
+ * Why a fully signed envelope stays `sent`: 'unrenderable' = a document's form fields cannot be flattened (void
+ * and resend a flattened copy); 'integrity' = stored files failed verification (operator); 'gave_up' = every
+ * automatic attempt failed (operator).
+ */
+export interface CompletionProblem {
+  reason: 'unrenderable' | 'integrity' | 'gave_up'
+  message: string                      // plain language, safe to show the sender
+  documentId: Id | null                // 'unrenderable': the document at fault
+  since: IsoDateTime
 }
 export interface CreateEnvelopeRequest { title: string; subject?: string | null; message?: string | null; expiryDays?: number }
 export interface UpdateEnvelopeRequest { title?: string; subject?: string | null; message?: string | null; expiryDays?: number }

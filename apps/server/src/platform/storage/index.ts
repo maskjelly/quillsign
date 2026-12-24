@@ -4,6 +4,17 @@ export interface Storage {
   /** Throws AppError not_found when missing. */
   get(key: string): Promise<Uint8Array>
   delete(key: string): Promise<void>
+  /**
+   * Every stored blob (any order), for maintenance such as the orphan sweep (modules/ops). Optional: an adapter
+   * without it simply cannot be swept. Entries whose path is not a valid storage key are not listed.
+   */
+  list?(): AsyncIterable<StoredBlob>
+}
+
+export interface StoredBlob {
+  key: string
+  sizeBytes: number
+  modifiedAt: Date
 }
 
 export { assertStorageKey, STORAGE_KEY_RE, storageKeys } from './keys'

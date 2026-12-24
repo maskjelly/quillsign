@@ -131,27 +131,19 @@ function retryKind(err: unknown): Retry {
   return null
 }
 
-// One write transaction at a time per database handle in this process. SQLite allows a single writer anyway,
-// and libsql's pooled connections do not inherit PRAGMA busy_timeout, so concurrent BEGINs would fail fast
-// with SQLITE_BUSY instead of waiting. Never call runInTx from inside a runInTx callback (it would deadlock).
-const writeQueues = new WeakMap<object, Promise<unknown>>()
-
-function serialized<T>(key: object, fn: () => Promise<T>): Promise<T> {
-  const run = (writeQueues.get(key) ?? Promise.resolve()).then(fn, fn)
-  writeQueues.set(key, run.catch(() => undefined))
-  return run
-}
-
 /**
- * db.transaction, serialized per process, retried when the audit chain head moved underneath us (unique seq
- * clash, up to 3 attempts) or SQLite reported a lock held by another process/module (busy, with backoff).
- * The callback must be safe to re-run: do side effects such as mail after it returns.
+ * db.transaction, retried when the audit chain head moved underneath us (unique seq clash, up to 3 attempts) or
+ * SQLite reported a lock held by another process (busy, with backoff). In-process writers need no queue here:
+ * createDb's write gate already runs one write transaction at a time per database (#102, arch:db-concurrency),
+ * so these retries only matter for other processes or remote databases. Never call runInTx from inside a runInTx
+ * callback (it fails with WRITE_WOULD_DEADLOCK). The callback must be safe to re-run: do side effects such as
+ * mail after it returns.
  */
 export async function runInTx<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
   let clashes = 0
   for (let attempt = 1; ; attempt++) {
     try {
-      return await serialized(db, () => db.transaction(fn))
+      return await db.transaction(fn)
     } catch (err) {
       const kind = retryKind(err)
       if (kind === 'seq_clash' && ++clashes < 3) continue
@@ -190,14 +182,10 @@ export async function listEvents(db: Db | Tx, envelopeId: string): Promise<Audit
  * recorded head (catches a lost tail, which a consistent prefix cannot reveal). `valid` = both.
  * brokenAtSeq: first bad seq; for an incomplete history, the first missing seq (or the unmatched tail).
  */
-export interface VerifiedChain extends ChainCheck {
-  consistent: boolean
-  complete: boolean
-  /** The recorded head, or null when none exists (only an empty history is then provably complete). */
-  recordedHead: ChainHead | null
-}
+export type VerifiedChain = AuditTrail['chain']
 
-export type VerifiedAuditTrail = AuditTrail & { chain: VerifiedChain }
+/** The core AuditTrail: its chain carries consistent, complete and recordedHead (task #163). */
+export type VerifiedAuditTrail = AuditTrail
 
 export function checkAgainstHead(check: ChainCheck, events: AuditEvent[], head: ChainHead | null): VerifiedChain {
   const count = events.length

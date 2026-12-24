@@ -44,6 +44,10 @@ const envSchema = z.object({
   SIGNER_DOWNLOAD_DAYS: z.coerce.number().int().min(1).default(365),
   RETENTION_WARNING_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   RETENTION_DRY_RUN: bool01.default(false),
+  STUCK_ENVELOPE_MINUTES: z.coerce.number().int().min(5).max(10_080).default(30),
+  ORPHAN_SWEEP_INTERVAL_HOURS: z.coerce.number().min(0).max(720).default(24),
+  ORPHAN_SWEEP_GRACE_HOURS: z.coerce.number().min(1).max(8_760).default(24),
+  ORPHAN_SWEEP_DRY_RUN: bool01.default(true),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   TRUST_PROXY: z
     .string()
@@ -95,6 +99,14 @@ export interface Config {
   retentionWarningDays: number
   /** The retention job only reports what it would do (no mail, no purge). */
   retentionDryRun: boolean
+  /** An envelope whose signers all signed this long ago but that is still not completed is reported stuck (modules/ops). */
+  stuckEnvelopeMinutes: number
+  /** How often the orphan blob sweep runs; 0 = never on a schedule (POST /api/admin/orphan-sweep still works). */
+  orphanSweepIntervalHours: number
+  /** Blobs younger than this are never swept (covers uploads and completion renders not yet recorded in the DB). */
+  orphanSweepGraceHours: number
+  /** The scheduled orphan sweep only logs what it would delete. */
+  orphanSweepDryRun: boolean
   sessionTtlDays: number
   /** Which X-Forwarded-For hops to believe (null: none, use the socket address). See platform/proxy.ts. */
   trustProxy: TrustProxy
@@ -165,6 +177,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     signerDownloadDays: e.SIGNER_DOWNLOAD_DAYS,
     retentionWarningDays: e.RETENTION_WARNING_DAYS,
     retentionDryRun: e.RETENTION_DRY_RUN,
+    stuckEnvelopeMinutes: e.STUCK_ENVELOPE_MINUTES,
+    orphanSweepIntervalHours: e.ORPHAN_SWEEP_INTERVAL_HOURS,
+    orphanSweepGraceHours: e.ORPHAN_SWEEP_GRACE_HOURS,
+    orphanSweepDryRun: e.ORPHAN_SWEEP_DRY_RUN,
     sessionTtlDays: e.SESSION_TTL_DAYS,
     trustProxy: e.TRUST_PROXY,
     rateLimit: e.RATE_LIMIT === 'on',

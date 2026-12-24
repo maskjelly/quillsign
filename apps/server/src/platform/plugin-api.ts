@@ -68,12 +68,16 @@ export {
   addMembership,
   getMembershipRole,
   removeMembership,
+  type RemovedMembership,
   renameWorkspace,
   roleSatisfies,
   setMembershipRole,
   type WorkspaceNeed,
 } from '../modules/workspaces/service'
 export { activateWorkspace, authSessionFor } from '../modules/auth/service'
+/** Invitation acceptance proves control of the invited address (task #192). */
+export { markEmailVerifiedByProof } from '../modules/auth/email-proof'
+export { normalizeEmail } from '../modules/auth/validation'
 export { escapeHtml, renderEmail, type EmailContent } from '../modules/notifications/layout'
 export { rateLimit } from './ratelimit'
 /** ee SSO (task #99): JIT accounts, sessions in the SSO workspace, the session cookie, password sign-in policy. */
@@ -108,3 +112,16 @@ export { apiKeys } from '../modules/apikeys/schema'
 export type { LegalHoldInfo, RetentionHooks, RetentionRuleResult } from './hooks'
 export { filesPurgedAt, workspaceRetention } from '../modules/retention/service'
 export { LegalHoldSchema, WorkspaceRetentionSchema } from '../modules/openapi/paths/retention'
+/** Secrets at rest (task #188): ee seals SIEM sink and SSO secrets with the instance key (deps.secrets). */
+export {
+  isSealed,
+  LEGACY_SSO_KEY_ENV,
+  LEGACY_SSO_PREVIOUS_KEYS_ENV,
+  loadSecretBox,
+  openStored,
+  SECRET_KEY_ENV,
+  SECRET_KEY_MISSING_MESSAGE,
+  SECRET_PREVIOUS_KEYS_ENV,
+  type LoadSecretBoxOptions,
+  type SecretBox,
+} from './secret-box'

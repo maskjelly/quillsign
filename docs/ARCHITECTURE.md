@@ -96,7 +96,7 @@ fail fast with a readable message). Web reads only `WEB_PORT` and `PORT` (for th
 | `APP_URL` | `http://localhost:${WEB_PORT}` in dev, `http://localhost:${PORT}` in production | Public origin. Used in email links, CSRF origin check, cookie `Secure` flag (https ⇒ Secure). |
 | `DATA_DIR` | `<repo>/.data/default` | Root for the SQLite DB, stored files and dev outbox. Resolved to an absolute path. |
 | `DATABASE_URL` | `file:${DATA_DIR}/quillsign.db` | libsql URL. Postgres support is a later adapter. |
-| `DB_AUTO_PUSH` | `1` when `NODE_ENV!=='production'` | Sync schema on boot (§3.3). |
+| `DB_AUTO_PUSH` | `1` when `NODE_ENV!=='production'` | Sync schema on boot (§3.3). Off in production: migrations run instead. |
 | `STORAGE_DRIVER` | `fs` | `fs` (under `${DATA_DIR}/files`). `s3` later. |
 | `MAIL_DRIVER` | `outbox` (dev/test), `smtp` (production) | `outbox` writes JSON+HTML to `${DATA_DIR}/outbox`; `smtp`; `console`. |
 | `SMTP_URL` | none | e.g. `smtp://user:pass@host:587`. Required when `MAIL_DRIVER=smtp`. |
@@ -367,9 +367,14 @@ logo_file_id, accent_color, updated_at). Licenses are not stored in the DB (env 
   setup. Either way the binding outcome is: **starting the server on an empty `DATA_DIR` creates every
   table; no agent ever writes or edits a migration file.**
 - ee schema modules are passed to `ensureSchema` by the ee plugin (`plugin.schema`).
-- Before the first release the platform owner generates a single baseline migration
-  (`drizzle-kit generate` → `apps/server/drizzle/`) and production switches to `migrate()`.
-  Only the platform department generates migrations.
+- **Migrations (task #121).** `apps/server/drizzle/` holds the drizzle-kit migrations for the community
+  and ee tables together (baseline `0000_baseline.sql`). When `NODE_ENV=production` and `DB_AUTO_PUSH`
+  is off (the image default), boot runs `runMigrations()` (`platform/migrate.ts`, drizzle `migrate()`,
+  table `__drizzle_migrations`). A database created by push (tables but no `__drizzle_migrations`) is
+  adopted: `ensureSchema` syncs it additively, then the baseline is recorded as applied. Dev/test keep
+  `ensureSchema`. After changing any `schema.ts`, run `pnpm --filter @quillsign/server db:generate`;
+  `platform/migrate.test.ts` fails when the migrations no longer match the schema files.
+  `build.mjs` copies the folder to `dist/drizzle`.
 
 ---
 

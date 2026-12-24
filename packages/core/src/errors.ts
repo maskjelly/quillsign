@@ -29,6 +29,7 @@ export const ERROR_STATUS = {
   document_purged: 410,
   legal_hold: 409,
   rate_limited: 429,
+  integrity_failed: 500,
   internal: 500,
 } as const satisfies Record<ErrorCode, number>
 

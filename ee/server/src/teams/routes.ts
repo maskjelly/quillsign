@@ -17,6 +17,8 @@ import {
   createRouter,
   entitlementsFor,
   entitlementsForRequest,
+  markEmailVerifiedByProof,
+  normalizeEmail,
   notFound,
   orgActorFor,
   parseJson,
@@ -385,32 +387,47 @@ export function teamsRoutes(deps: Deps) {
     const me = await getMember(deps.db, workspaceId, auth.userId)
     if (!me) throw notFound('Workspace not found.')
     await removeMember(c, auth, workspaceId, me, 'team.member_left')
-    // A session whose active workspace was this one falls back to the personal workspace on its next
-    // request (auth resolveSession); the web app reloads GET /api/auth/me.
+    // The leaver's sessions that had this workspace active now point at their personal workspace
+    // (removeMembership); the web app reloads GET /api/auth/me.
     return c.body(null, 204)
   })
 
   async function removeMember(c: Ctx, auth: AuthContext, workspaceId: string, target: TeamMember, type: 'team.member_removed' | 'team.member_left') {
     const now = deps.clock()
-    await deps.db.transaction(async (tx) => {
-      if (!(await removeMembership(tx, { workspaceId, userId: target.userId }))) throw notFound('Member not found.')
+    // removeMembership also revokes the member's API keys bound to this workspace and moves their sessions
+    // that had it active to their personal workspace (task #191).
+    const removed = await deps.db.transaction(async (tx) => {
+      const res = await removeMembership(tx, { workspaceId, userId: target.userId, now })
+      if (!res) throw notFound('Member not found.')
       await assertHasOwner(tx, workspaceId)
       await appendTeamEvent(tx, {
         workspaceId,
         type,
         actor: actorOf(auth),
         target: { userId: target.userId, email: target.email },
-        data: { role: target.role },
+        data: {
+          role: target.role,
+          ...(res.revokedApiKeys.length ? { revokedApiKeys: res.revokedApiKeys.map((k) => ({ id: k.id, prefix: k.prefix })) } : {}),
+        },
         ...requestMeta(c),
         at: now,
       })
+      return res
     })
     await recordOrgEventFor(c, {
       workspaceId,
       type: 'member.removed',
       target: { type: 'user', id: target.userId, label: target.email },
-      data: { role: target.role, ...(type === 'team.member_left' ? { left: true } : {}) },
+      data: { role: target.role, revokedApiKeys: removed.revokedApiKeys.length, ...(type === 'team.member_left' ? { left: true } : {}) },
     })
+    for (const key of removed.revokedApiKeys) {
+      await recordOrgEventFor(c, {
+        workspaceId,
+        type: 'api_key.revoked',
+        target: { type: 'api_key', id: key.id, label: key.name },
+        data: { prefix: key.prefix, reason: type === 'team.member_left' ? 'member_left' : 'member_removed', ownerUserId: target.userId },
+      })
+    }
   }
 
   // ---- audit ----
@@ -466,7 +483,7 @@ export function invitationRoutes(deps: Deps) {
     if (status === 'accepted' && inv.acceptedBy !== auth.userId) {
       throw new AppError('token_invalid', 'This invitation was already used.')
     }
-    if (auth.email.toLowerCase() !== inv.email) {
+    if (normalizeEmail(auth.email) !== normalizeEmail(inv.email)) {
       throw new AppError('forbidden', `This invitation was sent to ${inv.email}. Sign in with that email address to accept it.`)
     }
 
@@ -503,6 +520,18 @@ export function invitationRoutes(deps: Deps) {
         actor: orgActorFor(auth),
         target: { type: 'user', id: auth.userId, label: inv.email },
         data: { role: inv.role, invitationId: inv.id },
+      })
+    }
+
+    // The token was mailed to inv.email and the signed-in account has that address: that proves ownership.
+    if (await markEmailVerifiedByProof(deps.db, { userId: auth.userId, provenEmail: inv.email, now })) {
+      await recordOrgEventFor(c, {
+        type: 'auth.email_verified',
+        workspaceId: null,
+        subjectUserId: auth.userId,
+        actor: orgActorFor(auth),
+        target: { type: 'user', id: auth.userId, label: inv.email },
+        data: { method: 'team_invitation', invitationId: inv.id, workspaceId: inv.workspaceId },
       })
     }
 

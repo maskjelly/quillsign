@@ -7,7 +7,10 @@ import type { Logger } from './logger'
 import { createConsoleMailer, createOutboxMailer, createSmtpMailer, type Mailer } from './mail/index'
 import { noopOrgAudit } from './org-audit'
 import type { QuillsignPlugin } from './plugin-api'
+import { runMigrations } from './migrate'
 import { ensureSchema } from './schema-sync'
+import { migrateWebhookSecrets } from '../modules/webhooks/secrets'
+import { loadSecretBox } from './secret-box'
 import { createFsStorage } from './storage/index'
 import path from 'node:path'
 
@@ -15,16 +18,22 @@ import path from 'node:path'
 export async function buildDeps(
   config: Config,
   log: Logger,
-  opts: { clock?: () => Date; mailer?: Mailer; plugins?: QuillsignPlugin[] } = {},
+  opts: { clock?: () => Date; mailer?: Mailer; plugins?: QuillsignPlugin[]; env?: Record<string, string | undefined> } = {},
 ): Promise<{ deps: Deps; dbHandle: DbHandle }> {
+  // Before opening the database: a malformed key is a ConfigError (readable message, exit 1).
+  const secrets = loadSecretBox(opts.env ?? process.env, { production: config.isProduction })
   const dbHandle = createDb(config.databaseUrl)
   await configureSqlite(dbHandle.client)
   const db = dbHandle.db
   const clock = opts.clock ?? (() => new Date())
 
+  const pluginSchemas = Object.assign({}, ...(opts.plugins ?? []).map((p) => p.schema ?? {}))
   if (config.dbAutoPush) {
-    const pluginSchemas = Object.assign({}, ...(opts.plugins ?? []).map((p) => p.schema ?? {}))
+    // Development/tests (and DB_AUTO_PUSH=1): sync the schema directly, no migration files involved.
     await ensureSchema(db, { ...schema, ...pluginSchemas }, log)
+  } else if (config.isProduction) {
+    // Production: apply apps/server/drizzle migrations; adopts databases created by DB_AUTO_PUSH (task #121).
+    await runMigrations(db, { ...schema, ...pluginSchemas }, log)
   }
 
   const mailer =
@@ -49,6 +58,12 @@ export async function buildDeps(
     clock,
     hooks,
     log,
+    secrets,
   }
+
+  if (secrets.devKey) log.warn('stored secrets use the built-in development key; set QUILLSIGN_SECRET_KEY before production')
+  else if (!secrets.configured) log.warn('QUILLSIGN_SECRET_KEY is not set: webhooks, SIEM destinations and SSO cannot store new secrets until it is (openssl rand -base64 32)')
+  // Encrypt webhook secrets stored before task #188 (idempotent). ee seals its own tables when it registers.
+  await migrateWebhookSecrets(deps).catch((err) => log.error('webhook secret migration failed', { err: String(err) }))
   return { deps, dbHandle }
 }

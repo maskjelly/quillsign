@@ -9,12 +9,12 @@ import { AppError } from '../../platform/errors'
 import { createRouter } from '../../platform/router'
 import { parseJson } from '../../platform/validate'
 import { loadEnvelopeFor, requireAuth } from '../auth/middleware'
-import { requestMeta } from '../audit/service'
+import { requestMeta, userActor } from '../audit/service'
 import { setTemplateCounter } from '../entitlements/index'
 import { pdfResponse } from '../envelopes/documents'
 import { loadAggregate } from '../envelopes/load'
 import { toEnvelope } from '../envelopes/serialize'
-import { readFileById } from '../files/service'
+import { readVerifiedForServing } from '../files/integrity'
 import { addTemplateDocument, deleteTemplateDocument, findTemplateDocument, updateTemplateDocument } from './documents'
 import { createEnvelopeFromTemplate } from './instantiate'
 import { countTemplates, listTemplateRows, loadTemplateAggregate, loadTemplateFor } from './load'
@@ -97,7 +97,10 @@ export function templatesRoutes() {
     const tpl = await loadTemplateFor(c, c.req.param('id'), 'read')
     const deps = c.get('deps')
     const doc = await findTemplateDocument(deps, tpl.id, c.req.param('docId'))
-    const { bytes } = await readFileById(deps, deps.db, doc.fileId)
+    const { bytes } = await readVerifiedForServing(deps, doc.fileId, { expectSha256: doc.sha256 }, {
+      workspaceId: tpl.workspaceId, envelopeId: null, file: 'template', documentId: doc.id, filename: doc.filename,
+      channel: 'template_download', actor: userActor(requireAuth(c)), meta: requestMeta(c),
+    })
     return pdfResponse(bytes, doc.filename)
   })
 

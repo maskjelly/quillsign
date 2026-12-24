@@ -33,6 +33,13 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${dayMonthYear.format(d)}, ${time.format(d)}`
 }
 
+/** "14:05" in the viewer's time zone (rows already grouped under a day heading). */
+export function formatTime(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : time.format(d)
+}
+
 /** "3 Jan 2027" */
 export function formatDate(iso: string | Date | null | undefined): string {
   if (!iso) return ''

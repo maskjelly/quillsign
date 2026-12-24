@@ -32,19 +32,25 @@ export function checkFile(file: File): UploadError | null {
   return null
 }
 
+/** Map an upload failure from any PDF endpoint (envelope or template) to a friendly UploadError. */
+export function toUploadError(err: unknown): UploadError {
+  if (err instanceof UploadError) return err
+  if (isApiClientError(err)) {
+    if (err.code === 'pdf_encrypted') return new UploadError('encrypted', UPLOAD_COPY.encrypted)
+    if (err.code === 'pdf_invalid') return new UploadError('invalid', UPLOAD_COPY.invalid)
+    if (err.code === 'unsupported_media_type') return new UploadError('not_pdf', UPLOAD_COPY.not_pdf)
+    if (err.code === 'payload_too_large') return new UploadError('too_large', UPLOAD_COPY.too_large)
+    return new UploadError('other', err.message)
+  }
+  return new UploadError('other', 'Couldn’t upload that file. Check your connection and try again.')
+}
+
 /** Upload one PDF to a draft envelope; maps API errors to friendly kinds. */
 export async function uploadPdf(envelopeId: string, bytes: Uint8Array, filename: string): Promise<DocumentInfo> {
   try {
     return await uploadDocument(envelopeId, new Blob([bytes as BlobPart], { type: 'application/pdf' }), filename)
   } catch (err) {
-    if (isApiClientError(err)) {
-      if (err.code === 'pdf_encrypted') throw new UploadError('encrypted', UPLOAD_COPY.encrypted)
-      if (err.code === 'pdf_invalid') throw new UploadError('invalid', UPLOAD_COPY.invalid)
-      if (err.code === 'unsupported_media_type') throw new UploadError('not_pdf', UPLOAD_COPY.not_pdf)
-      if (err.code === 'payload_too_large') throw new UploadError('too_large', UPLOAD_COPY.too_large)
-      throw new UploadError('other', err.message)
-    }
-    throw new UploadError('other', 'Couldn’t upload that file. Check your connection and try again.')
+    throw toUploadError(err)
   }
 }
 

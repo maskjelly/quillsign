@@ -2,6 +2,7 @@ import type { HealthResponse } from '@quillsign/core'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { apiKeyMiddleware } from './modules/apikeys/middleware'
+import { accountRoutes } from './modules/account/routes'
 import { apikeysRoutes } from './modules/apikeys/routes'
 import { auditRoutes } from './modules/audit/routes'
 import { hasInstanceAdmin } from './modules/auth/bootstrap'
@@ -9,6 +10,8 @@ import { sessionMiddleware } from './modules/auth/middleware'
 import { authRoutes } from './modules/auth/routes'
 import { entitlementsRoutes } from './modules/entitlements/routes'
 import { openapiRoutes } from './modules/openapi/routes'
+import { opsRoutes } from './modules/ops/routes'
+import { opsState } from './modules/ops/state'
 import { envelopesRoutes } from './modules/envelopes/routes'
 import { retentionRoutes } from './modules/retention/routes'
 import { remindersRoutes } from './modules/reminders/routes'
@@ -40,6 +43,8 @@ const MODULES: { name: string; mount: string; routes: () => Hono<AppEnv> }[] = [
   { name: 'templates', mount: '/api/templates', routes: templatesRoutes },
   { name: 'reminders', mount: '/api', routes: remindersRoutes }, // /api/envelopes/:id/reminders
   { name: 'retention', mount: '/api', routes: retentionRoutes }, // /api/retention, /api/envelopes/:id/retention (task #100)
+  { name: 'account', mount: '/api/account', routes: accountRoutes }, // export + deletion (task #113)
+  { name: 'ops', mount: '/api/admin', routes: opsRoutes }, // instance-admin health + orphan sweep (task #194)
 ]
 
 export interface CreateAppOptions {
@@ -75,6 +80,9 @@ export async function createApp(deps: Deps, opts: CreateAppOptions = {}): Promis
   let adminExists = false
   app.get('/api/health', async (c) => {
     const body: HealthResponse = { ok: true, version: deps.config.version, mode: deps.config.mode }
+    // Only a boolean from the last scheduled check (no query, no counts); details are on GET /api/admin/health.
+    const stuck = opsState(deps).stuckEnvelopes
+    if (stuck !== null) body.stuckEnvelopes = stuck
     if (deps.config.mode === 'selfhost') {
       try {
         if (!adminExists) adminExists = await hasInstanceAdmin(deps.db)

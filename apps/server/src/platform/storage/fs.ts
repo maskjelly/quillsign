@@ -1,7 +1,7 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { AppError } from '../errors'
-import type { Storage } from './index'
+import type { Storage, StoredBlob } from './index'
 import { assertStorageKey } from './keys'
 
 /** Local disk storage under `${DATA_DIR}/files`. Every resolved path must stay inside the root. */
@@ -32,6 +32,34 @@ export function createFsStorage(root: string): Storage {
     },
     async delete(key) {
       await rm(resolve(key), { force: true })
+    },
+    async *list() {
+      // Depth-first walk; symlinks and other non-regular entries are never followed or listed.
+      const walk = async function* (dir: string, prefix: string): AsyncGenerator<StoredBlob> {
+        let entries
+        try {
+          entries = await readdir(dir, { withFileTypes: true })
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
+          throw err
+        }
+        for (const entry of entries) {
+          const key = prefix ? `${prefix}/${entry.name}` : entry.name
+          const full = path.join(dir, entry.name)
+          if (entry.isDirectory()) {
+            yield* walk(full, key)
+          } else if (entry.isFile()) {
+            try {
+              assertStorageKey(key)
+            } catch {
+              continue
+            }
+            const st = await lstat(full).catch(() => null)
+            if (st?.isFile()) yield { key, sizeBytes: st.size, modifiedAt: st.mtime }
+          }
+        }
+      }
+      yield* walk(base, '')
     },
   }
 }

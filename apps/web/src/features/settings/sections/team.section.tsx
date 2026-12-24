@@ -8,13 +8,14 @@ import { useSession } from '../../../lib/session'
 import { Button, ConfirmDialog, Notice, Skeleton } from '../../../ui'
 import { defineSettingsSection } from '../defineSection'
 import { META } from './index'
-import { LockedNotice, SettingsCard } from '../kit'
+import { SettingsCard } from '../kit'
 import { getTeam, leaveTeam, teamAuditKey, teamKey } from '../team/api'
 import { InvitationsCard } from '../team/InvitationsCard'
 import { InviteDialog } from '../team/InviteDialog'
 import { MembersCard } from '../team/MembersCard'
 import { PersonalWorkspace } from '../team/PersonalWorkspace'
 import { isTeamAdmin } from '../team/policy'
+import { TeamLockedNotice } from '../team/TeamLockedNotice'
 import { EnvelopeSharingCard, LeaveCard, MembershipHistoryCard, WorkspaceNameCard } from '../team/TeamSettingsCards'
 
 /** Settings > Team (task #124, decision commercial:teams-api). */
@@ -67,11 +68,7 @@ function TeamWorkspace({ wsId }: { wsId: string }) {
   const t = team.data
   return (
     <>
-      {!t.entitled && (
-        <LockedNotice feature="teams" title="Teams">
-          Inviting people, raising roles and changing settings are paused. You can still lower roles, remove members and revoke invitations.
-        </LockedNotice>
-      )}
+      {!t.entitled && <TeamLockedNotice team={t} />}
       <MembersCard team={t} meId={session!.user.id} onInvite={() => setInviting(true)} onChanged={refresh} onLeave={() => setLeaving(true)} />
       {isTeamAdmin(t.myRole) && <InvitationsCard team={t} onChanged={refresh} />}
       <WorkspaceNameCard team={t} onSaved={onSaved} />

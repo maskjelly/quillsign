@@ -25,9 +25,9 @@ export const signingOperations: OperationSpec[] = [
   {
     method: 'get', path: '/api/sign/:token/documents/:docId', tag: 'Signing', auth: 'token',
     summary: 'Download a document to sign',
-    description: 'Original PDF bytes while the envelope is out for signature.',
+    description: 'Original PDF bytes while the envelope is out for signature. Every download is checked against its recorded SHA-256 first; bytes that no longer match are never served (500 integrity_failed, recorded on the audit trail).',
     responses: { 200: { pdf: 'Original PDF.' } },
-    errors: [...SIGNER_ERRORS],
+    errors: [...SIGNER_ERRORS, 'integrity_failed'],
   },
   {
     method: 'post', path: '/api/sign/:token/consent', tag: 'Signing', auth: 'token',
@@ -56,14 +56,14 @@ export const signingOperations: OperationSpec[] = [
   {
     method: 'get', path: '/api/sign/:token/completed', tag: 'Signing', auth: 'token',
     summary: 'Download the completed PDF (signer)',
-    description: 'Available once everyone has signed, within the download window. Audited as document.downloaded.',
+    description: 'Available once everyone has signed, within the download window. Audited as document.downloaded. Every download is checked against its recorded SHA-256 first; bytes that no longer match are never served (500 integrity_failed, recorded on the audit trail).',
     responses: { 200: { pdf: 'Completed PDF with certificate.' } },
-    errors: [...SIGNER_ERRORS, 'invalid_state'],
+    errors: [...SIGNER_ERRORS, 'invalid_state', 'integrity_failed'],
   },
   {
     method: 'get', path: '/api/sign/:token/certificate', tag: 'Signing', auth: 'token',
     summary: 'Download the certificate (signer)',
     responses: { 200: { pdf: 'Certificate of completion.' } },
-    errors: [...SIGNER_ERRORS, 'invalid_state'],
+    errors: [...SIGNER_ERRORS, 'invalid_state', 'integrity_failed'],
   },
 ]

@@ -22,6 +22,7 @@ import type {
 import { REMINDER_LIMITS, type PutReminderSettingsRequest } from './reminders'
 import { WEBHOOK_EVENT_TYPES, WEBHOOK_LIMITS, type CreateWebhookRequest, type UpdateWebhookRequest } from './webhooks'
 import type { PlaceLegalHoldRequest, ReleaseLegalHoldRequest, UpdateRetentionPolicyRequest } from './retention'
+import type { DeleteAccountRequest } from './privacy'
 
 // Request zod schemas (docs/ARCHITECTURE.md §10, §11, §14): one per request type, `satisfies z.ZodType<T>`.
 // Used by the server for validation (422 validation_failed) and by web forms for the same messages.
@@ -67,6 +68,9 @@ export const AUDIT_EVENT_TYPES = [
   'recipient.embedded_session',
   'recipient.sms_sent', 'recipient.sms_verified', 'recipient.sms_failed',
   'envelope.files_purged', 'envelope.legal_hold_placed', 'envelope.legal_hold_released',
+  'document.integrity_failed',
+  'envelope.completion_failed',
+  'user.deleted',
 ] as const satisfies readonly AuditEventType[]
 export const ENVELOPE_STATUS_VALUES = ['draft', 'sent', 'completed', 'declined', 'voided', 'expired'] as const satisfies readonly EnvelopeStatus[]
 
@@ -442,3 +446,10 @@ export const webhookDeliveriesQuerySchema = z.object({
   cursor: z.string().max(200).optional(),
   status: z.enum(['pending', 'succeeded', 'failed'], 'Unknown status.').optional(),
 })
+
+// ---- privacy rights (task #113) ----
+/** DELETE /api/account. The typed email is compared with the account's (case-insensitive) on the server. */
+export const deleteAccountRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().min(1, 'Type your email address to confirm.').max(LIMITS.emailMax, 'Email is too long.'),
+  password: z.string().min(1, 'Enter your password.').max(LIMITS.passwordMax * 4, 'Password is too long.'),
+}) satisfies z.ZodType<DeleteAccountRequest>

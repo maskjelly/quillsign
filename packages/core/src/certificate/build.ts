@@ -5,7 +5,7 @@ import { verifyChain } from '../audit'
 import { actorName, describeAuditEvent } from '../audit-text'
 import type { FontSet } from '../pdf/fonts'
 import { hashLines, isoUtc, localTime, plural, summarizeUserAgent } from './format'
-import { Flow, Painter, leadingOf, textWidth, wrapText, type Row, type Style } from './layout'
+import { Flow, Painter, leadingOf, textWidth, wrapAtSeparator, wrapText, type Row, type Style } from './layout'
 import { Typography } from './typography'
 
 // Certificate of completion (PRODUCT.md §3.4, DESIGN.md v2 §5.13, ARCHITECTURE §6.5). Black-and-white safe:
@@ -94,8 +94,11 @@ export async function buildCertificate(input: CertificateInput, opts: Certificat
   summary(ctx)
   documents(ctx)
   recipients(ctx)
-  eventLog(ctx)
-  verification(ctx, chain)
+  // The verification block is laid out first so the event log can keep its last rows with it:
+  // no page ever holds only the closing block.
+  const closing = verification(ctx, chain)
+  eventLog(ctx, closing.height)
+  closing.place()
   decorate(ctx)
 
   doc.setTitle(`Certificate of completion: ${input.envelope.title}`)
@@ -171,11 +174,14 @@ function pairs(ctx: Ctx, items: Pair[], labelWidth: number, gap = 3) {
   }
 }
 
+const SECTION_GAP = 16
+const sectionTitleHeight = leadingOf(S.overline) + 8
+
 function sectionTitle(ctx: Ctx, title: string, keep = 60) {
   const { flow } = ctx
-  flow.space(16)
-  flow.keepWithNext(leadingOf(S.overline) + 8 + keep)
-  flow.add({ height: leadingOf(S.overline) + 8, draw: (p, top) => p.text(flow.left, top, title, S.overline) })
+  flow.space(SECTION_GAP)
+  flow.keepWithNext(sectionTitleHeight + keep)
+  flow.add({ height: sectionTitleHeight, draw: (p, top) => p.text(flow.left, top, title, S.overline) })
 }
 
 function header(ctx: Ctx, logo: PDFImage | null) {
@@ -274,7 +280,12 @@ function documents(ctx: Ctx) {
   }
 }
 
-const AUTH_LABEL: Record<CertificateAuthMethod, string> = { email_link: 'Email link', access_code: 'Access code', sms_code: 'SMS code' }
+const AUTH_LABEL: Record<CertificateAuthMethod, string> = {
+  email_link: 'Email link',
+  account_session: 'Quillsign account',
+  access_code: 'Access code',
+  sms_code: 'SMS code',
+}
 
 function recipients(ctx: Ctx) {
   const { flow, input } = ctx
@@ -343,9 +354,12 @@ function recipients(ctx: Ctx) {
   }
 }
 
-function eventLog(ctx: Ctx) {
+/** Event rows kept on the same page as the closing (verification) block. */
+const TAIL_ROWS = 2
+
+/** `tail`: height of the content that follows the table (kept together with its last rows). */
+function eventLog(ctx: Ctx, tail: number) {
   const { flow, input } = ctx
-  sectionTitle(ctx, 'Event log', 50)
   const cols = { time: 98, actor: 118, ip: 78 }
   const eventW = flow.contentWidth - cols.time - cols.actor - cols.ip
   const x = {
@@ -365,16 +379,15 @@ function eventLog(ctx: Ctx) {
       p.rule(flow.left, flow.right, top + leadingOf(S.overline) + 3.5, 1, C.ruleStrong)
     },
   }
-  flow.add(headerRow)
-  flow.beginRepeat(headerRow)
   const events = [...input.events].sort((a, b) => a.seq - b.seq)
-  for (const e of events) {
+  const rows: Row[] = events.map((e) => {
     const time = [{ text: isoUtc(e.createdAt), style: S.cellMono }]
     const event = [...wrapped(ctx, describeAuditEvent(e), S.cell, eventW - 8), { text: `#${e.seq} ${e.type}`, style: S.code }]
     const actor = wrapped(ctx, actorName(e.actor.label), S.cell, cols.actor - 8)
-    const ip = wrapped(ctx, e.ip ?? '—', S.cellMono, cols.ip)
+    // IPv6 breaks only after a ':' so a group is never split across lines.
+    const ip = wrapAtSeparator(ctx.typo, S.cellMono, e.ip ?? '—', cols.ip).map((t) => ({ text: t, style: S.cellMono }))
     const h = Math.max(...[time, event, actor, ip].map(linesHeight)) + pad * 2
-    flow.add({
+    return {
       height: h,
       draw: (p, top) => {
         drawLines(p, x.time, top + pad, time)
@@ -383,15 +396,26 @@ function eventLog(ctx: Ctx) {
         drawLines(p, x.ip, top + pad, ip)
         p.rule(flow.left, flow.right, top + h - 0.25, 0.5, C.rule)
       },
-    })
+    }
+  })
+  if (rows.length === 0) rows.push({ height: 16, draw: (p, top) => p.text(flow.left, top + 2, 'No events recorded.', S.muted) })
+  // The last TAIL_ROWS rows travel with the closing block; when that group is the whole table,
+  // the section title and header row travel with it too.
+  const tailStart = Math.max(0, rows.length - TAIL_ROWS)
+  const tailGroup = rows.slice(tailStart).reduce((n, r) => n + r.height, 0) + tail
+  sectionTitle(ctx, 'Event log', headerRow.height + (tailStart === 0 ? tailGroup : rows[0]!.height))
+  flow.add(headerRow)
+  flow.beginRepeat(headerRow)
+  for (const [i, row] of rows.entries()) {
+    if (i === tailStart && i > 0) flow.keepWithNext(tailGroup)
+    flow.add(row)
   }
   flow.endRepeat()
-  if (events.length === 0) flow.add({ height: 16, draw: (p, top) => p.text(flow.left, top + 2, 'No events recorded.', S.muted) })
 }
 
+/** Lays out the verification block; `height` includes its section gap and title, `place` adds it to the flow. */
 function verification(ctx: Ctx, chain: { valid: boolean; brokenAtSeq: number | null; headHash: string }) {
   const { flow, input } = ctx
-  sectionTitle(ctx, 'Verification', 80)
   const labelW = 110
   const valueW = flow.contentWidth - labelW
   const integrity = chain.valid && chain.headHash === input.auditHeadHash
@@ -413,13 +437,20 @@ function verification(ctx: Ctx, chain: { valid: boolean; brokenAtSeq: number | n
     S.body,
     flow.contentWidth,
   )
-  flow.add({
+  const body: Row = {
     height: kv.height + 8 + linesHeight(note),
     draw: (p, top) => {
       kv.draw(p, flow.left, top)
       drawLines(p, flow.left, top + kv.height + 8, note)
     },
-  })
+  }
+  return {
+    height: SECTION_GAP + sectionTitleHeight + body.height,
+    place() {
+      sectionTitle(ctx, 'Verification', body.height)
+      flow.add(body)
+    },
+  }
 }
 
 function decorate(ctx: Ctx) {

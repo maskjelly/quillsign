@@ -1,8 +1,8 @@
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, Lock } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
-import { cx, PlanBadge, Tooltip } from '../../ui'
+import { cx, Tooltip } from '../../ui'
 import { UsageCard } from '../UsageCard'
-import { isNavActive, type AppNavEntry, type AppNavGroup } from './useAppNav'
+import { isNavActive, lockedHint, type AppNavEntry, type AppNavGroup } from './useAppNav'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 /**
@@ -49,19 +49,41 @@ export function NavGroup({ group, compact = false, onNavigate }: { group: AppNav
   )
 }
 
+/**
+ * Locked entry marker (decision design:locked-nav-badge): a quiet 14px lock, no plan text. The plan is named
+ * by the row's tooltip (rail + side nav), the native title (inside dialogs, where portalled tooltips sit
+ * under the top layer) and visually hidden text for screen readers.
+ */
+export function NavLock({ plan, native = false, className }: { plan: string; native?: boolean; className?: string }) {
+  return (
+    <span className={cx('qs-navlock', className)} title={native ? lockedHint(plan) : undefined}>
+      <Lock aria-hidden />
+      <span className="qs-visually-hidden">, {lockedHint(plan)}</span>
+    </span>
+  )
+}
+
 function NavItem({ entry: e, active, compact, onNavigate }: { entry: AppNavEntry; active: boolean; compact: boolean; onNavigate?: () => void }) {
+  // onNavigate is only passed by the mobile menu sheet, a native <dialog>: there the lock carries a native title.
+  const inSheet = onNavigate !== undefined
   const countText = e.count ? `, ${e.count} need your signature` : ''
+  const lockText = e.plan ? `, ${lockedHint(e.plan)}` : ''
   const link = (
     <Link
       to={e.to}
-      className={cx('qs-navlist__link', active && 'is-active')}
+      className={cx('qs-navlist__link', active && 'is-active', e.plan && 'is-locked')}
       aria-current={active ? 'page' : undefined}
-      aria-label={compact ? `${e.label}${countText}` : undefined}
+      aria-label={compact ? `${e.label}${countText}${lockText}` : undefined}
       onClick={onNavigate}
     >
       <span className="qs-navlist__icon" aria-hidden>
         {e.icon}
         {compact && e.count && <span className="qs-navlist__dot" />}
+        {compact && !e.count && e.plan && (
+          <span className="qs-navlist__lockdot">
+            <Lock />
+          </span>
+        )}
       </span>
       {!compact && (
         <>
@@ -72,14 +94,21 @@ function NavItem({ entry: e, active, compact, onNavigate }: { entry: AppNavEntry
               <span className="qs-visually-hidden"> need your signature</span>
             </span>
           )}
-          {e.plan && <PlanBadge plan={e.plan} className="qs-navlist__plan" />}
+          {e.plan && <NavLock plan={e.plan} native={inSheet} className="qs-navlist__lock" />}
           {e.external && <ArrowUpRight className="qs-navlist__ext" aria-hidden />}
         </>
       )}
     </Link>
   )
-  return compact ? (
-    <Tooltip content={e.label} placement="right">
+  if (compact) {
+    return (
+      <Tooltip content={e.plan ? `${e.label} · ${e.plan} plan` : e.label} placement="right">
+        {link}
+      </Tooltip>
+    )
+  }
+  return e.plan && !inSheet ? (
+    <Tooltip content={lockedHint(e.plan)} placement="right">
       {link}
     </Tooltip>
   ) : (

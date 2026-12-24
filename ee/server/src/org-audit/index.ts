@@ -1,5 +1,6 @@
 import type { AppEnv, Deps, Resolver, WebhookTransport } from '@quillsign/server/plugin-api'
 import type { Hono } from 'hono'
+import { orgAuditDefaultDays, purgeExpiredOrgEvents } from './retention'
 import { orgAuditRoutes } from './routes'
 import { createOrgAuditHook } from './service'
 import { createDeliverer, type SyslogConnect } from './sinks/deliver'
@@ -10,6 +11,7 @@ export { orgAuditSchema } from './schema'
 // Organization audit log + SIEM export (task #101). Wiring for ee/server/src/index.ts.
 
 export interface OrgAuditOptions {
+  /** Reads AUDIT_SINKS_ALLOW_PRIVATE and ORG_AUDIT_RETENTION_DAYS (days or 'forever'). */
   env: Record<string, string | undefined>
   /** Test seams. */
   httpTransport?: WebhookTransport
@@ -36,12 +38,19 @@ export function registerOrgAudit(app: Hono<AppEnv>, deps: Deps, opts: OrgAuditOp
     httpTransport: opts.httpTransport,
     syslogConnect: opts.syslogConnect,
     resolver: opts.resolver,
+    secrets: deps.secrets,
   })
   const dispatcher = createDispatcher(deps, deliverer, { auto: opts.autoDeliver ?? !deps.config.nodeEnv.startsWith('test') })
   dispatchers.set(deps, dispatcher)
 
-  deps.hooks.orgAudit = createOrgAuditHook(deps, (workspaceId) => dispatcher.kick(workspaceId))
-  app.route('/api/ee/audit-log', orgAuditRoutes(deps, { deliverer, dispatcher }))
+  const kick = (workspaceId: string) => dispatcher.kick(workspaceId)
+  const retentionDefaultDays = orgAuditDefaultDays(deps, opts.env)
+  deps.hooks.orgAudit = {
+    ...createOrgAuditHook(deps, kick),
+    // Runs with the community retention job (task #189).
+    purgeExpired: ({ dryRun }) => purgeExpiredOrgEvents(deps, retentionDefaultDays, { dryRun, onAppended: kick }),
+  }
+  app.route('/api/ee/audit-log', orgAuditRoutes(deps, { deliverer, dispatcher, retentionDefaultDays }))
   dispatcher.start()
   return dispatcher
 }

@@ -37,8 +37,54 @@ export interface OrgAuditList { items: OrgAuditEvent[]; nextCursor: string | nul
 /** GET /api/ee/audit-log/event-types: known types for filter pickers. */
 export interface OrgAuditEventTypes { types: string[] }
 
-/** GET /api/ee/audit-log/verify: recomputes the workspace hash chain. */
-export interface OrgAuditChainStatus { valid: boolean; brokenAtSeq: number | null; headHash: Sha256Hex; count: number }
+/**
+ * GET /api/ee/audit-log/verify: recomputes the workspace hash chain. After a retention purge the chain is
+ * verified from the purge anchor (the hash of the last removed event) instead of the genesis hash.
+ */
+export interface OrgAuditChainStatus {
+  valid: boolean
+  brokenAtSeq: number | null
+  headHash: Sha256Hex
+  /** Events that verified (the retained ones). */
+  count: number
+  /** Events that occurred before this time were removed by retention; null = nothing removed. */
+  trimmedBefore: IsoDateTime | null
+  /** Seq of the last removed event (0 = nothing removed); retained events start at trimmedThroughSeq + 1. */
+  trimmedThroughSeq: number
+}
+
+// ---- retention of the audit log itself: GET/PUT /api/ee/audit-log/retention ----
+
+/** How long events are kept. 'default' = the deployment default; 'days' = a custom window; 'forever' = never purge. */
+export type OrgAuditRetentionMode = 'default' | 'days' | 'forever'
+
+export interface OrgAuditRetention {
+  mode: OrgAuditRetentionMode
+  /** Effective window in days; null = kept forever. */
+  retentionDays: number | null
+  /** The deployment default (cloud: 365 days; self-hosted: forever unless ORG_AUDIT_RETENTION_DAYS is set). */
+  defaultDays: number | null
+  minDays: number
+  maxDays: number
+  /** Who changed the setting last (null = never changed). */
+  updatedAt: IsoDateTime | null
+  updatedBy: { id: Id | null; label: string } | null
+  /** Events before this time have been removed; null = nothing removed yet. */
+  trimmedBefore: IsoDateTime | null
+  trimmedThroughSeq: number
+}
+
+/** PUT /api/ee/audit-log/retention. days is required (minDays..maxDays) for mode 'days'. */
+export interface UpdateOrgAuditRetentionRequest { mode: OrgAuditRetentionMode; days?: number }
+
+/** One workspace's audit log trim in a retention run (RetentionRunReport.orgAuditTrimmed). */
+export interface OrgAuditTrimResult {
+  workspaceId: Id
+  /** Events removed (or, in a dry run, that would be). */
+  events: number
+  throughSeq: number
+  trimmedBefore: IsoDateTime
+}
 
 // ---- SIEM sinks: /api/ee/audit-log/sinks (session only) ----
 export type OrgAuditSinkKind = 'https' | 'syslog'

@@ -136,7 +136,7 @@ const deliveryShape = {
   nextAttemptAt: dateTime.nullable(),
   lastAttemptAt: dateTime.nullable(),
   responseStatus: z.number().int().nullable(),
-  error: z.string().nullable().meta({ description: 'Last failure: HTTP <status>, timeout, connection_failed, dns_failed, blocked_address, https_required, endpoint_disabled, feature_locked.' }),
+  error: z.string().nullable().meta({ description: 'Last failure: HTTP <status>, timeout, connection_failed, dns_failed, blocked_address, https_required, endpoint_disabled, feature_locked, secret_unreadable (the stored secret was sealed with a key the server no longer has: rotate it).' }),
   durationMs: z.number().int().nullable(),
   createdAt: dateTime,
 }

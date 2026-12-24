@@ -1,13 +1,13 @@
 import type { TemplateSummary } from '@quillsign/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { LayoutTemplate, Pencil, Plus, RotateCw, Send, Trash, Type } from 'lucide-react'
+import { Layers, LayoutTemplate, Pencil, Plus, RotateCw, Send, Trash, Type } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { editTemplatePath, templateUsePath } from '../../app/routes'
 import { isApiClientError } from '../../lib/api'
-import { entitlementsKey, useEntitlements } from '../../lib/session'
+import { entitlementsKey, useEntitlements, useFeature } from '../../lib/session'
 import {
-  Button, ConfirmDialog, EmptyState, formatDateTime, formatRelative, LinkButton, Menu, Notice, plural, ProgressBar, Table, useToast, type Column,
+  Button, ConfirmDialog, EmptyState, formatDateTime, formatRelative, LinkButton, Menu, Notice, PlanBadge, plural, ProgressBar, Table, useToast, type Column,
 } from '../../ui'
 import { createTemplate, deleteTemplate, updateTemplate } from './api'
 import { templatesKey, useTemplates } from './queries'
@@ -17,12 +17,16 @@ import { TemplateLimitNotice } from './TemplateLimitNotice'
 import { TemplateTitleDialog } from './TemplateTitleDialog'
 import './templates.css'
 
+/** Bulk send is ee (decision frontend:bulk-send-ui); community code can't import its newBulkSendPath, so the path is spelled out. */
+const bulkSendPath = (templateId: string) => `/bulk-sends/new?templateId=${encodeURIComponent(templateId)}`
+
 type Dialog = { kind: 'create' } | { kind: 'rename'; template: TemplateSummary } | { kind: 'delete'; template: TemplateSummary } | null
 
 /** /templates — personal templates: list, plan usage, create / rename / delete, use. */
 export default function TemplatesPage() {
   const list = useTemplates()
   const ent = useEntitlements()
+  const bulk = useFeature('bulk_send')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -83,7 +87,7 @@ export default function TemplatesPage() {
                 Use
               </LinkButton>
             ) : (
-              <LinkButton size="sm" variant="subtle" to={editTemplatePath(t.id)}>
+              <LinkButton size="sm" to={editTemplatePath(t.id)} title="Add documents and roles to use this template">
                 Finish
               </LinkButton>
             )}
@@ -91,7 +95,20 @@ export default function TemplatesPage() {
               label={`Actions for ${t.title}`}
               align="end"
               items={[
-                ...(ready ? [{ label: 'Use template', icon: <Send size={15} aria-hidden />, to: templateUsePath(t.id) }] : []),
+                ...(ready
+                  ? [
+                      { label: 'Use template', icon: <Send size={15} aria-hidden />, to: templateUsePath(t.id) },
+                      bulk.enabled
+                        ? { label: 'Send in bulk', icon: <Layers size={15} aria-hidden />, to: bulkSendPath(t.id) }
+                        : {
+                            label: 'Send in bulk',
+                            icon: <Layers size={15} aria-hidden />,
+                            disabled: true,
+                            title: `Bulk send is available on ${bulk.unlockPlan}`,
+                            trailing: <PlanBadge plan={bulk.unlockPlan} />,
+                          },
+                    ]
+                  : []),
                 { label: 'Edit', icon: <Pencil size={15} aria-hidden />, to: editTemplatePath(t.id) },
                 { label: 'Rename…', icon: <Type size={15} aria-hidden />, onSelect: () => setDialog({ kind: 'rename', template: t }) },
                 { label: 'Delete…', icon: <Trash size={15} aria-hidden />, tone: 'danger', onSelect: () => setDialog({ kind: 'delete', template: t }) },

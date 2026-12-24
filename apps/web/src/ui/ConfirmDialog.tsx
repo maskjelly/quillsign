@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './Button'
 import { Modal } from './Modal'
 import { Notice } from './Notice'
@@ -30,6 +30,7 @@ export function ConfirmDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [touched, setTouched] = useState(false)
+  const reasonRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     if (open) {
@@ -37,6 +38,9 @@ export function ConfirmDialog({
       setError(null)
       setBusy(false)
       setTouched(false)
+      // Modal opens the <dialog> in a layout effect and parks focus on the dialog itself; passive effects
+      // run after that, so the reason field can take focus here (React's autoFocus fires too early).
+      reasonRef.current?.focus()
     }
   }, [open])
 
@@ -95,7 +99,7 @@ export function ConfirmDialog({
             onChange={(e) => setText(e.target.value)}
             error={touched && missing ? 'Add a short reason.' : undefined}
             required={reason.required}
-            autoFocus
+            ref={reasonRef}
           />
         )}
       </form>
