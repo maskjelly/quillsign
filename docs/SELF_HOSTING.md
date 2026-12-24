@@ -241,6 +241,7 @@ Without `QUILLSIGN_SEAL_P12`, Quillsign generates a self-signed "Quillsign Docum
 |---|---|---|
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON lines on stdout. They never contain passwords, signing tokens or document contents. |
 | `RATE_LIMIT` | `on` | Cannot be turned off in production. |
+| `STATE_STORE` | `memory` (`db` when `VERCEL` is set) | Where phone-signing relay pairs and rate-limit counters live. Use `db` when several server processes share one database. |
 | `WEBHOOKS_ALLOW_PRIVATE` | `0` | `1` lets webhooks deliver to private and loopback addresses (for receivers on your own network). |
 | `NODE_ENV` | `production` | Keep `production`. It turns on the secure defaults above. |
 | `STUCK_ENVELOPE_MINUTES` | `30` | An envelope whose signers all signed this many minutes ago but that is still not completed counts as stuck. Checked every 5 minutes: each one is logged as a warning (`"event":"ops.envelope_stuck"`, with `envelopeId` and `reason`), ones completion may still retry are retried, and `/api/health` shows `"stuckEnvelopes": true`. Instance admins see counts and reasons at `GET /api/admin/health`. `gave_up` and `integrity_failed` need you: see `apps/server/src/modules/completion/README.md`. Minimum 5. |

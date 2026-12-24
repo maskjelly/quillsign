@@ -22,6 +22,20 @@
       "when": 1798138079138,
       "tag": "0002_seal_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798143400182,
+      "tag": "0003_shared_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798144081472,
+      "tag": "0004_job_leases",
+      "breakpoints": true
     }
   ]
 }

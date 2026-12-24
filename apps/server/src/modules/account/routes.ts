@@ -20,7 +20,7 @@ export function accountRoutes() {
 
   r.get('/export', async (c) => {
     const auth = requireSessionAuth(c)
-    authLimit(c, 'changePassword', `export:${auth.userId}`)
+    await authLimit(c, 'changePassword', `export:${auth.userId}`)
     const data = await buildAccountExport(c.get('deps'), auth.userId, auth.sessionId)
     const day = data.exportedAt.slice(0, 10)
     c.header('Cache-Control', 'private, no-store')
@@ -37,7 +37,7 @@ export function accountRoutes() {
   r.delete('/', async (c) => {
     const auth = requireSessionAuth(c)
     const body = await parseJson(c, deleteAccountRequestSchema)
-    authLimit(c, 'changePassword', auth.userId)
+    await authLimit(c, 'changePassword', auth.userId)
     await deleteAccount(c.get('deps'), auth, requestMeta(c), body)
     clearSessionCookie(c)
     return c.body(null, 204)

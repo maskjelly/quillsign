@@ -103,11 +103,14 @@ async function lease(deps: Deps, id: string, owner: string): Promise<BulkSendRec
   return row ?? null
 }
 
-async function renewLease(deps: Deps, id: string, owner: string): Promise<void> {
-  await deps.db
+/** Extend our lease on the batch; false when it expired and another worker took it over (stop: the batch is theirs). */
+async function renewLease(deps: Deps, id: string, owner: string): Promise<boolean> {
+  const rows = await deps.db
     .update(bulkSends)
     .set({ leaseUntil: new Date(deps.clock().getTime() + LEASE_MS) })
     .where(and(eq(bulkSends.id, id), eq(bulkSends.leaseOwner, owner)))
+    .returning({ id: bulkSends.id })
+  return rows.length === 1
 }
 
 /** Move a running batch to a new status; no-op when it was cancelled meanwhile. */
@@ -215,6 +218,8 @@ async function processBatch(deps: Deps, batch: BulkSendRecord, owner: string, bu
   const limit = ent.limit('envelopes_per_month')
 
   while (budget > out.sent + out.failed) {
+    // Renew before each row, so a slow previous row cannot let the lease lapse unnoticed; lost it: stop.
+    if (!(await renewLease(deps, batch.id, owner))) break
     // Cancelled (or otherwise stopped) since the last row?
     const [current] = await deps.db.select({ status: bulkSends.status }).from(bulkSends).where(eq(bulkSends.id, batch.id)).limit(1)
     if (current?.status !== 'processing') break
@@ -251,7 +256,6 @@ async function processBatch(deps: Deps, batch: BulkSendRecord, owner: string, bu
       await stopBatch(deps, batch, outcome.message, outcome.code)
       break
     }
-    await renewLease(deps, batch.id, owner)
   }
   return out
 }

@@ -4,7 +4,7 @@ import type { Deps } from './context'
 import { configureSqlite, createDb, schema, type DbHandle } from './db'
 import type { Hooks } from './hooks'
 import type { Logger } from './logger'
-import { createConsoleMailer, createOutboxMailer, createSmtpMailer, type Mailer } from './mail/index'
+import { createConsoleMailer, createOutboxMailer, createResendMailer, createSmtpMailer, type Mailer } from './mail/index'
 import { noopOrgAudit } from './org-audit'
 import type { QuillsignPlugin } from './plugin-api'
 import { runMigrations } from './migrate'
@@ -12,8 +12,7 @@ import { ensureSchema } from './schema-sync'
 import { migrateSealKeys } from '../modules/seal/keys'
 import { migrateWebhookSecrets } from '../modules/webhooks/secrets'
 import { loadSecretBox } from './secret-box'
-import { createFsStorage } from './storage/index'
-import path from 'node:path'
+import { createStorage } from './storage/index'
 
 /** Build the Deps object from config (used by main.ts and testing/createTestApp). */
 export async function buildDeps(
@@ -23,7 +22,7 @@ export async function buildDeps(
 ): Promise<{ deps: Deps; dbHandle: DbHandle }> {
   // Before opening the database: a malformed key is a ConfigError (readable message, exit 1).
   const secrets = loadSecretBox(opts.env ?? process.env, { production: config.isProduction })
-  const dbHandle = createDb(config.databaseUrl)
+  const dbHandle = createDb(config.databaseUrl, config.databaseAuthToken)
   await configureSqlite(dbHandle.client)
   const db = dbHandle.db
   const clock = opts.clock ?? (() => new Date())
@@ -32,8 +31,9 @@ export async function buildDeps(
   if (config.dbAutoPush) {
     // Development/tests (and DB_AUTO_PUSH=1): sync the schema directly, no migration files involved.
     await ensureSchema(db, { ...schema, ...pluginSchemas }, log)
-  } else if (config.isProduction) {
+  } else if (config.isProduction && config.migrateOnBoot) {
     // Production: apply apps/server/drizzle migrations; adopts databases created by DB_AUTO_PUSH (task #121).
+    // On Vercel the build applies them once (apps/server/vercel-build.mjs), so cold starts never race on migrate().
     await runMigrations(db, { ...schema, ...pluginSchemas }, log)
   }
 
@@ -43,7 +43,9 @@ export async function buildDeps(
       ? createOutboxMailer(config.dataDir, config.mailFrom, clock)
       : config.mailDriver === 'smtp'
         ? createSmtpMailer(config.smtpUrl!, config.mailFrom)
-        : createConsoleMailer(log))
+        : config.mailDriver === 'resend'
+          ? createResendMailer({ apiKey: config.resendApiKey!, from: config.mailFrom })
+          : createConsoleMailer(log))
 
   const hooks: Hooks = {
     entitlementProvider: communityEntitlementProvider({ config, db }),
@@ -54,7 +56,7 @@ export async function buildDeps(
   const deps: Deps = {
     config,
     db,
-    storage: createFsStorage(path.join(config.dataDir, 'files')),
+    storage: createStorage(config),
     mailer,
     clock,
     hooks,

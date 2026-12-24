@@ -3,13 +3,8 @@ import { createApp } from './app'
 import { ConfigError, loadConfig } from './platform/config'
 import { buildDeps } from './platform/deps'
 import { prepareAdminBootstrap } from './modules/auth/bootstrap'
-import { authCleanupJob } from './modules/auth/jobs'
-import { registerEnvelopeJobs } from './modules/completion/jobs'
-import { registerOpsJobs } from './modules/ops/jobs'
-import { automaticRemindersJob } from './modules/reminders/job'
-import { retentionJob } from './modules/retention/job'
-import { registerWebhookJobs } from './modules/webhooks/jobs'
-import { registerJob, startJobs } from './platform/jobs'
+import { startJobs } from './platform/jobs'
+import { registerCoreJobs } from './register-jobs'
 import { createLogger } from './platform/logger'
 import { loadPlugins } from './platform/plugins'
 import { SchemaSyncError } from './platform/schema-sync'
@@ -21,12 +16,7 @@ async function main() {
   const { deps, dbHandle } = await buildDeps(config, log, { plugins })
   // Serve the built web app unless running the Vite dev server (development).
   const app = await createApp(deps, { plugins, serveWeb: config.nodeEnv !== 'development' })
-  registerJob(authCleanupJob)
-  registerEnvelopeJobs()
-  registerJob(automaticRemindersJob)
-  registerJob(retentionJob)
-  registerWebhookJobs()
-  registerOpsJobs(config)
+  registerCoreJobs(config)
   const stopJobs = startJobs(deps)
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

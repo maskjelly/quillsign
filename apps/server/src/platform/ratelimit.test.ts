@@ -1,7 +1,12 @@
+import { sql } from 'drizzle-orm'
+import { Hono } from 'hono'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createTestApp, type TestApp } from '../testing/index'
+import type { AppEnv } from './context'
+import { createDb } from './db'
+import { AppError } from './errors'
 import { parseTrustProxy } from './proxy'
-import { RateLimiter } from './ratelimit'
+import { DB_CLEANUP_INTERVAL_MS, DbRateLimiter, RateLimiter, rateLimit, sharedLimiter, stateLimiter } from './ratelimit'
 
 // Task #92: bounded limiter state, amortized expiry, aggregate reset limits.
 
@@ -52,12 +57,84 @@ describe('RateLimiter', () => {
   })
 })
 
-describe('password reset limits through a trusted proxy', () => {
+describe('DbRateLimiter (counters shared by several instances)', () => {
+  let t: TestApp | undefined
+  afterEach(async () => t?.close())
+
+  /** Two limiters over two connections to one database file: two server instances. */
+  async function twoInstances() {
+    t = await createTestApp({ stateStore: 'db' })
+    const second = createDb(t.config.databaseUrl)
+    const close = t.close
+    t.close = async () => {
+      second.close()
+      await close()
+    }
+    return [new DbRateLimiter(t.deps.db, 'test'), new DbRateLimiter(second.db, 'test')] as const
+  }
+  const rows = () => t!.deps.db.all<{ key: string; count: number }>(sql`SELECT key, count FROM rate_limits ORDER BY key`)
+
+  it('counts one window across instances and reports the wait', async () => {
+    const [a, b] = await twoInstances()
+    expect(await a.hit('k', 2, 60_000, 0)).toBe(0)
+    expect(await b.hit('k', 2, 60_000, 1_000)).toBe(0)
+    expect(await a.hit('k', 2, 60_000, 2_000)).toBe(58)
+    expect(await b.hit('k', 2, 60_000, 60_000)).toBe(0) // next window
+    expect(await a.hit('other', 2, 60_000, 60_000)).toBe(0)
+  })
+
+  it('counts concurrent hits atomically (upsert … RETURNING count)', async () => {
+    const [a, b] = await twoInstances()
+    const waits = await Promise.all(Array.from({ length: 40 }, (_, i) => (i % 2 ? a : b).hit('burst', 25, 60_000, 0)))
+    expect(waits.filter((w) => w === 0)).toHaveLength(25)
+    expect(waits.filter((w) => w > 0)).toHaveLength(15)
+    expect(await rows()).toEqual([{ key: 'test:burst', count: 40 }])
+  })
+
+  it('deletes expired counters lazily', async () => {
+    const [a] = await twoInstances()
+    await a.hit('short', 5, 1_000, 0)
+    await a.hit('long', 5, 3_600_000, 0)
+    await a.hit('long', 5, 3_600_000, 2_000) // within the cleanup interval: nothing swept yet
+    expect(await rows()).toHaveLength(2)
+    await a.hit('long', 5, 3_600_000, DB_CLEANUP_INTERVAL_MS)
+    expect(await rows()).toEqual([{ key: 'test:long', count: 3 }])
+  })
+
+  it('keeps namespaces apart, and stateLimiter picks the store from STATE_STORE', async () => {
+    t = await createTestApp({ stateStore: 'db' })
+    const auth = stateLimiter(t.deps, 'auth', new RateLimiter())
+    expect(auth).toBeInstanceOf(DbRateLimiter)
+    expect(stateLimiter(t.deps, 'auth', new RateLimiter())).toBe(auth)
+    await auth.hit('login:x', 1, 60_000, 0)
+    expect(await stateLimiter(t.deps, 'relay', new RateLimiter()).hit('login:x', 1, 60_000, 0)).toBe(0)
+    const mem = new RateLimiter()
+    expect(stateLimiter({ ...t.deps, config: { ...t.deps.config, stateStore: 'memory' } }, 'auth', mem)).toBe(mem)
+  })
+
+  it('backs the rateLimit() middleware when STATE_STORE=db', async () => {
+    t = await createTestApp({ stateStore: 'db', rateLimit: true })
+    const deps = t.deps
+    const app = new Hono<AppEnv>()
+      .use(async (c, next) => {
+        c.set('deps', deps)
+        await next()
+      })
+      .get('/', rateLimit({ name: 'mw', limit: 2, windowMs: 60_000 }), (c) => c.text('ok'))
+    app.onError((err, c) => c.text(err.message, err instanceof AppError ? 429 : 500))
+    const statuses = [await app.request('/'), await app.request('/'), await app.request('/')].map((r) => r.status)
+    expect(statuses).toEqual([200, 200, 429])
+    expect(await rows()).toEqual([{ key: 'api:mw:unknown', count: 3 }])
+    expect(sharedLimiter.size).toBe(0) // the in-memory limiter was not used
+  })
+})
+
+describe.each(['memory', 'db'] as const)('password reset limits through a trusted proxy (%s store)', (stateStore) => {
   let t: TestApp | undefined
   afterEach(async () => t?.close())
 
   it('caps one client IP across many emails even when it spoofs X-Forwarded-For', async () => {
-    t = await createTestApp({ rateLimit: true, trustProxy: parseTrustProxy('1') })
+    t = await createTestApp({ rateLimit: true, trustProxy: parseTrustProxy('1'), stateStore })
     const env = { incoming: { socket: { remoteAddress: '::ffff:10.0.0.2' } } }
     const send = (i: number) =>
       t!.app.request(
@@ -81,7 +158,7 @@ describe('password reset limits through a trusted proxy', () => {
   })
 
   it('caps reset mail to one account across many IPs', async () => {
-    t = await createTestApp({ rateLimit: true, trustProxy: parseTrustProxy('1') })
+    t = await createTestApp({ rateLimit: true, trustProxy: parseTrustProxy('1'), stateStore })
     const statuses: number[] = []
     for (let i = 0; i < 11; i++) {
       const res = await t.app.request(

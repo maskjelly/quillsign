@@ -34,3 +34,5 @@ e2e/.cache/
 # swarm runtime
 .swarm/board.db*
 .swarm/screenshots/
+.vercel
+.env*

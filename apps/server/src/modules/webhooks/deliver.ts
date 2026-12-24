@@ -40,11 +40,12 @@ function retryDelay(attemptsMade: number): number {
   return Math.round(base * (0.9 + Math.random() * 0.2))
 }
 
-/** Lease a delivery for one attempt; false when another worker holds it or it is already settled. */
-async function lease(deps: Deps, id: string, now: Date, opts: { requireDue: boolean }): Promise<boolean> {
+/** Lease a delivery for one attempt (returns the lease's lockedUntil); null when another worker holds it or it is settled. */
+async function lease(deps: Deps, id: string, now: Date, opts: { requireDue: boolean }): Promise<Date | null> {
+  const lockedUntil = new Date(now.getTime() + LEASE_MS)
   const claimed = await deps.db
     .update(webhookDeliveries)
-    .set({ lockedUntil: new Date(now.getTime() + LEASE_MS) })
+    .set({ lockedUntil })
     .where(
       and(
         eq(webhookDeliveries.id, id),
@@ -54,7 +55,7 @@ async function lease(deps: Deps, id: string, now: Date, opts: { requireDue: bool
       ),
     )
     .returning({ id: webhookDeliveries.id })
-  return claimed.length === 1
+  return claimed.length === 1 ? lockedUntil : null
 }
 
 /**
@@ -63,7 +64,8 @@ async function lease(deps: Deps, id: string, now: Date, opts: { requireDue: bool
  */
 export async function attemptDelivery(deps: Deps, deliveryId: string, opts: { requireDue?: boolean } = {}): Promise<boolean> {
   const now = deps.clock()
-  if (!(await lease(deps, deliveryId, now, { requireDue: opts.requireDue ?? false }))) return false
+  const leasedUntil = await lease(deps, deliveryId, now, { requireDue: opts.requireDue ?? false })
+  if (!leasedUntil) return false
 
   const [row] = await deps.db
     .select({ delivery: webhookDeliveries, endpoint: webhookEndpoints, event: webhookEvents })
@@ -81,7 +83,8 @@ export async function attemptDelivery(deps: Deps, deliveryId: string, opts: { re
     await deps.db
       .update(webhookDeliveries)
       .set({ lockedUntil: null, updatedAt: deps.clock(), ...patch })
-      .where(eq(webhookDeliveries.id, deliveryId))
+      // Only while our lease holds: a worker whose lease expired must not overwrite the next worker's outcome.
+      .where(and(eq(webhookDeliveries.id, deliveryId), eq(webhookDeliveries.lockedUntil, leasedUntil)))
   }
 
   // Preconditions that make sending pointless: settle without contacting the endpoint.

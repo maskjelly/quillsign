@@ -1,11 +1,12 @@
 import type { Context } from 'hono'
 import type { AppEnv, Deps } from '../../platform/context'
 import { AppError } from '../../platform/errors'
-import { RateLimiter } from '../../platform/ratelimit'
+import { RateLimiter, stateLimiter } from '../../platform/ratelimit'
 
 // Auth rate limits (docs/ARCHITECTURE.md §8). Applied inside handlers, after the body is validated,
 // because several keys include the (normalized) email. One limiter per app instance (Deps), so test
-// apps never share counters. Disabled with RATE_LIMIT=off (non-production only).
+// apps never share counters. With STATE_STORE=db the counters are shared by every instance (platform/ratelimit.ts).
+// Disabled with RATE_LIMIT=off (non-production only).
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
@@ -24,13 +25,13 @@ export const AUTH_LIMITS = {
 
 const limiters = new WeakMap<Deps, RateLimiter>()
 
-export function authLimit(c: Context<AppEnv>, name: keyof typeof AUTH_LIMITS, key: string): void {
+export async function authLimit(c: Context<AppEnv>, name: keyof typeof AUTH_LIMITS, key: string): Promise<void> {
   const deps = c.get('deps')
   if (!deps.config.rateLimit) return
   let limiter = limiters.get(deps)
   if (!limiter) limiters.set(deps, (limiter = new RateLimiter()))
   const { limit, windowMs } = AUTH_LIMITS[name]
-  const wait = limiter.hit(`${name}:${key}`, limit, windowMs, deps.clock().getTime())
+  const wait = await stateLimiter(deps, 'auth', limiter).hit(`${name}:${key}`, limit, windowMs, deps.clock().getTime())
   if (wait > 0) {
     throw new AppError('rate_limited', 'Too many attempts. Please wait a moment and try again.', undefined, { 'Retry-After': String(wait) })
   }

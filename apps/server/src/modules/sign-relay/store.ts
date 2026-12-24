@@ -1,6 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
-// "Sign on your phone" relay store (task #236). In memory only: no table, nothing survives a restart, and a pair
+// "Sign on your phone" relay store (task #236). This file is the in-memory store (single process: self-host, tests);
+// db-store.ts keeps the same guarantees in the sign_relay_pairs table for multi-instance deployments (STATE_STORE=db).
+// In memory: no table, nothing survives a restart, and a pair
 // lives at most RELAY_TTL_MS. It only ever holds ciphertext: the AES-GCM key stays in the QR code's URL fragment,
 // which browsers never send to a server, so the relay cannot read the signature drawing it carries.
 // Budgets (task #242): live pairs overall and per IP, and resident ciphertext bytes overall. A timer in routes.ts
@@ -46,7 +48,20 @@ export function parseWriteHash(hex: unknown): Buffer | null {
   return typeof hex === 'string' && HEX64.test(hex) ? Buffer.from(hex, 'hex') : null
 }
 
-export class RelayStore {
+/** What routes.ts needs from a store; RelayStore answers synchronously, DbRelayStore over the database. */
+export interface RelayBackend {
+  create(now: number, writeHash: Buffer, ip: string): CreateResult | Promise<CreateResult>
+  admit(pairId: string, writeToken: string, now: number): AdmitResult | Promise<AdmitResult>
+  hasRoom(n: number, now: number): boolean | Promise<boolean>
+  put(pairId: string, writeToken: string, ciphertext: Uint8Array, now: number): PutResult | Promise<PutResult>
+  take(pairId: string, readToken: string, now: number): TakeResult | Promise<TakeResult>
+  sweep(now: number): void | Promise<void>
+}
+
+export const newPairId = id
+export const newReadToken = id
+
+export class RelayStore implements RelayBackend {
   private readonly pairs = new Map<string, Pair>()
   private readonly perIp = new Map<string, number>()
   private bytes = 0
@@ -92,7 +107,7 @@ export class RelayStore {
   }
 
   /** Whether `n` more bytes fit the global budget right now. */
-  hasRoom(n: number): boolean {
+  hasRoom(n: number, _now?: number): boolean {
     return this.bytes + n <= this.limits.maxTotalBytes
   }
 

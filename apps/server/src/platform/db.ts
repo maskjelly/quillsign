@@ -28,10 +28,11 @@ export interface DbHandle {
   close(): void
 }
 
-export function createDb(url: string): DbHandle {
+export function createDb(url: string, authToken?: string | null): DbHandle {
   const file = localSqlitePath(url)
   if (file === null) {
-    const client = createClient({ url })
+    // Remote libsql (Turso): authToken from DATABASE_AUTH_TOKEN / TURSO_AUTH_TOKEN.
+    const client = createClient(authToken ? { url, authToken } : { url })
     return { db: drizzle(client, { schema }), client, close: () => client.close() }
   }
   if (file !== MEMORY_PATH) mkdirSync(path.dirname(path.resolve(file)), { recursive: true })
@@ -48,10 +49,12 @@ export function createDb(url: string): DbHandle {
  */
 export async function configureSqlite(client: Client): Promise<void> {
   await client.execute('PRAGMA foreign_keys = ON')
-  await client.execute(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
-  try {
-    await client.execute('PRAGMA journal_mode = WAL')
-  } catch {
-    // in-memory databases cannot use WAL; harmless
+  // Turso (remote libsql) refuses busy_timeout/journal_mode ("SQL not allowed statement"): the server manages both.
+  for (const pragma of [`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`, 'PRAGMA journal_mode = WAL']) {
+    try {
+      await client.execute(pragma)
+    } catch {
+      // in-memory databases cannot use WAL; remote servers own these settings; harmless
+    }
   }
 }

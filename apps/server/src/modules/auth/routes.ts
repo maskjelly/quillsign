@@ -30,7 +30,7 @@ export function authRoutes() {
 
   r.post('/signup', async (c) => {
     assertSameOrigin(c)
-    authLimit(c, 'signup', ipOf(c))
+    await authLimit(c, 'signup', ipOf(c))
     const body = await parseJson(c, signupSchema)
     const issued = await auth.signup(c.get('deps'), body, clientMeta(c))
     setSessionCookie(c, issued.token)
@@ -40,8 +40,8 @@ export function authRoutes() {
   r.post('/login', async (c) => {
     assertSameOrigin(c)
     const body = await parseJson(c, loginSchema)
-    authLimit(c, 'loginIp', ipOf(c))
-    authLimit(c, 'login', `${ipOf(c)}|${body.email}`)
+    await authLimit(c, 'loginIp', ipOf(c))
+    await authLimit(c, 'login', `${ipOf(c)}|${body.email}`)
     let issued: auth.IssuedSession
     try {
       issued = await auth.login(c.get('deps'), body, clientMeta(c))
@@ -91,7 +91,7 @@ export function authRoutes() {
   r.post('/password', async (c) => {
     const a = requireSessionAuth(c)
     const body = await parseJson(c, changePasswordSchema)
-    authLimit(c, 'changePassword', a.userId)
+    await authLimit(c, 'changePassword', a.userId)
     await auth.changePassword(c.get('deps'), { userId: a.userId, ...body, keepSessionId: a.sessionId })
     await orgUserEvent(c, 'auth.password_changed', { id: a.userId, name: a.name, email: a.email })
     return c.body(null, 204)
@@ -100,16 +100,16 @@ export function authRoutes() {
   r.post('/password-reset/request', async (c) => {
     assertSameOrigin(c)
     const { email } = await parseJson(c, passwordResetRequestSchema)
-    authLimit(c, 'resetRequestIp', ipOf(c))
-    authLimit(c, 'resetRequestAccount', email)
-    authLimit(c, 'resetRequest', `${ipOf(c)}|${email}`)
+    await authLimit(c, 'resetRequestIp', ipOf(c))
+    await authLimit(c, 'resetRequestAccount', email)
+    await authLimit(c, 'resetRequest', `${ipOf(c)}|${email}`)
     await auth.requestPasswordReset(c.get('deps'), email)
     return c.json({}, 202)
   })
 
   r.post('/password-reset/confirm', async (c) => {
     assertSameOrigin(c)
-    authLimit(c, 'tokenRedeem', ipOf(c))
+    await authLimit(c, 'tokenRedeem', ipOf(c))
     const body = await parseJson(c, passwordResetConfirmSchema)
     const issued = await auth.confirmPasswordReset(c.get('deps'), body, clientMeta(c))
     await orgUserEvent(c, 'auth.password_reset', issued.authSession.user)
@@ -119,7 +119,7 @@ export function authRoutes() {
 
   r.post('/verify-email', async (c) => {
     assertSameOrigin(c)
-    authLimit(c, 'tokenRedeem', ipOf(c))
+    await authLimit(c, 'tokenRedeem', ipOf(c))
     const { token } = await parseJson(c, verifyEmailSchema)
     await auth.verifyEmail(c.get('deps'), token)
     return c.json({ verified: true as const })
@@ -128,7 +128,7 @@ export function authRoutes() {
   // Self-host: a signed-in user claims the first instance administrator with the operator's setup token (task #94).
   r.post('/admin-bootstrap', async (c) => {
     const a = requireSessionAuth(c)
-    authLimit(c, 'tokenRedeem', ipOf(c))
+    await authLimit(c, 'tokenRedeem', ipOf(c))
     const { token } = await parseJson(c, adminBootstrapSchema)
     const deps = c.get('deps')
     await redeemAdminBootstrap(deps, a.userId, token)
@@ -138,7 +138,7 @@ export function authRoutes() {
   r.post('/verify-email/resend', async (c) => {
     const a = requireSessionAuth(c)
     await parseJson(c, emptySchema)
-    authLimit(c, 'resendVerify', a.userId)
+    await authLimit(c, 'resendVerify', a.userId)
     await auth.resendVerification(c.get('deps'), a.userId)
     return c.json({}, 202)
   })

@@ -1,0 +1,12 @@
+# Files never uploaded by `vercel deploy` (the build runs on Vercel from source).
+node_modules
+**/node_modules
+.data
+.swarm
+.env
+.env.*
+**/dist
+e2e/test-results
+e2e/playwright-report
+*.db
+*.db-*

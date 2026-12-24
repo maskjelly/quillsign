@@ -8,7 +8,7 @@ const dataDir = path.resolve(import.meta.dirname ?? process.cwd(), '../..', proc
 
 export default defineConfig({
   dialect: 'turso',
-  schema: ['./src/modules/*/schema.ts', '../../ee/server/src/*/schema.ts'],
+  schema: ['./src/modules/*/schema.ts', './src/platform/schema.ts', '../../ee/server/src/*/schema.ts'],
   out: './drizzle',
   dbCredentials: { url: process.env.DATABASE_URL ?? `file:${path.join(dataDir, 'quillsign.db')}` },
 })

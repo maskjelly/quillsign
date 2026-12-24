@@ -22,3 +22,4 @@ export interface Mailer {
 export { createOutboxMailer, readOutbox, type OutboxRecord } from './outbox'
 export { createConsoleMailer } from './console'
 export { createSmtpMailer } from './smtp'
+export { createResendMailer, MailSendError } from './resend'

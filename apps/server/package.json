@@ -22,6 +22,8 @@
     "@signpdf/placeholder-pdf-lib": "^4.1.0",
     "@signpdf/signpdf": "^4.1.0",
     "@signpdf/utils": "^4.1.0",
+    "@vercel/blob": "^3.0.1",
+    "@vercel/schedules": "^0.1.0",
     "drizzle-kit": "^0.31.11",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.5",
