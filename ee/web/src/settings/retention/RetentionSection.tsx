@@ -15,7 +15,7 @@ export function RetentionSection() {
   return (
     <FeatureGate
       feature="retention_policies"
-      title="Retention policies"
+      title="A retention policy"
       description="Set how long finished envelopes keep their files, keep a version history of every change, and put envelopes on legal hold."
     >
       {policy.isPending ? (

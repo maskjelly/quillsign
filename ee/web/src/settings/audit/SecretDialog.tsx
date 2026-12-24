@@ -1,4 +1,4 @@
-import { Button, Modal, Notice } from '../community'
+import { Button, CodeBlock, Modal, Notice } from '../community'
 import { CopyField } from '../shared'
 
 const SNIPPET = `import { createHmac, timingSafeEqual } from 'node:crypto'
@@ -38,7 +38,7 @@ export function SecretDialog({ name, secret, rotated, onClose }: { name: string;
           Every batch carries a <code>Quillsign-Signature: t=&lt;unix time&gt;,v1=&lt;hex&gt;</code> header, where v1 is HMAC-SHA256 of{' '}
           <code>t + "." + body</code> with this secret. Verify it before you trust the payload:
         </p>
-        <CopyField value={SNIPPET} what="verification code" multiline className="qse-code" />
+        <CodeBlock title="Verify a batch (Node.js)" language="js" code={SNIPPET} tone="inverse" />
       </div>
     </Modal>
   )

@@ -20,3 +20,11 @@ export function describeDays(days: number | null): string {
   if (days % 365 === 0) return `${days / 365} ${days === 365 ? 'year' : 'years'}`
   return `${days.toLocaleString()} ${days === 1 ? 'day' : 'days'}`
 }
+
+/** Rough length of a non-round window ("about 4.8 years", "about 3 months"); null when the day count says it all. */
+export function approxDays(days: number): string | null {
+  if (!Number.isFinite(days) || days < 60) return null
+  if (days % 365 === 0) return null
+  if (days >= 365) return `about ${(days / 365).toFixed(1).replace(/\.0$/, '')} years`
+  return `about ${Math.round(days / 30.4)} months`
+}

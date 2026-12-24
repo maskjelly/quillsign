@@ -101,7 +101,7 @@ export function DeliveryLog({ endpoint, canMutate }: { endpoint: WebhookEndpoint
               width: '80px',
               align: 'end',
               mobile: 'hidden',
-              cell: (d) => <span className="qs-set-num qs-set-muted">{d.durationMs !== null ? `${d.durationMs} ms` : '—'}</span>,
+              cell: (d) => <span className="qs-set-num qs-set-muted">{d.durationMs !== null ? `${d.durationMs}\u00a0ms` : '—'}</span>,
             },
             {
               key: 'when',

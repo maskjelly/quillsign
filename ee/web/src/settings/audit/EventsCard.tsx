@@ -50,6 +50,7 @@ export function EventsCard({ live }: { live: boolean }) {
     {
       key: 'actor',
       header: 'Actor',
+      className: 'qse-col-actor',
       cell: (e) => (
         <span className="qse-log__actor">
           {e.actor.type === 'api_key' && <KeyRound size={14} aria-label="API key" className="qse-log__icon" />}
@@ -57,14 +58,14 @@ export function EventsCard({ live }: { live: boolean }) {
         </span>
       ),
     },
-    { key: 'outcome', header: 'Outcome', width: '116px', mobile: 'secondary', cell: (e) => <OutcomeTag outcome={e.outcome} quiet /> },
+    { key: 'outcome', header: 'Outcome', width: '116px', mobile: 'secondary', className: 'qse-col-outcome', cell: (e) => <OutcomeTag outcome={e.outcome} quiet /> },
     { key: 'ip', header: 'IP address', width: '132px', mobile: 'hidden', cell: (e) => <code className="qse-mono qse-muted">{e.ip ?? '—'}</code> },
     {
       key: 'time',
       header: 'Date',
       width: '120px',
       align: 'end',
-      className: 'qse-nowrap',
+      className: 'qse-nowrap qse-col-time',
       cell: (e) => (
         <Tooltip content={formatDateTime(e.occurredAt)}>
           <time dateTime={e.occurredAt} className="qse-tabular qse-muted">

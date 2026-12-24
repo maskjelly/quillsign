@@ -4,7 +4,7 @@ import { CornerDownLeft, FileText, Keyboard, ListFilter, Plus, Search, Settings 
 import { useNavigate } from 'react-router'
 import { envelopeListKey } from '../../features/dashboard/queries'
 import { FILTERS } from '../../features/dashboard/filters'
-import { SETTINGS_SECTIONS as SECTIONS } from '../../features/settings/registry'
+import { SECTIONS as COMMUNITY_SECTIONS, type SectionMeta } from '../../features/settings/sections'
 import { listEnvelopes } from '../../lib/api'
 import { cx, Kbd, StatusBadge } from '../../ui'
 import { envelopePath, ROUTES, settingsPath } from '../routes'
@@ -21,6 +21,28 @@ interface Command {
   run: () => void
 }
 
+type SectionEntry = Pick<SectionMeta, 'id' | 'label' | 'description'>
+
+/**
+ * Settings sections for the menu. Starts from the community metadata (no section components, so the shell
+ * bundle stays small), then, once the menu is open, loads the settings registry in the background to add the
+ * commercial sections (ee/web). That import is the same chunk the /settings route loads anyway.
+ */
+function useSettingsSections(): readonly SectionEntry[] {
+  const [sections, setSections] = useState<readonly SectionEntry[]>(COMMUNITY_SECTIONS)
+  useEffect(() => {
+    let alive = true
+    import('../../features/settings/registry').then(
+      (m) => alive && setSections(m.SETTINGS_SECTIONS),
+      () => undefined,
+    )
+    return () => {
+      alive = false
+    }
+  }, [])
+  return sections
+}
+
 const dashboardSearch = (q: string) => `${ROUTES.dashboard}?status=all&q=${encodeURIComponent(q)}`
 
 /**
@@ -35,6 +57,7 @@ export function CommandMenu({ nav, onClose, onShowShortcuts }: { nav: AppNavGrou
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
   const [active, setActive] = useState(0)
+  const sections = useSettingsSections()
 
   useEffect(() => {
     const dialog = ref.current
@@ -78,7 +101,7 @@ export function CommandMenu({ nav, onClose, onShowShortcuts }: { nav: AppNavGrou
       icon: <ListFilter />,
       run: go(`${ROUTES.dashboard}?status=${f.value}`),
     }))
-    const settings: Command[] = SECTIONS.map((s) => ({
+    const settings: Command[] = sections.map((s) => ({
       id: `settings:${s.id}`,
       group: 'Settings',
       label: s.label,

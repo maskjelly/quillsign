@@ -123,8 +123,9 @@
   --_bw: 1px;
 }
 
+/* Zoomed out, fields can be ~12px tall: the chip overlaps the edge by only 2px so it never covers the icon. */
 .qs-rfield.dense .qs-rfield-chip {
-  top: calc(-8px - var(--_bw));
+  top: calc(-10px - var(--_bw));
   height: 12px;
   min-width: 12px;
   padding: 0 3px;

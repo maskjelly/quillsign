@@ -1,8 +1,8 @@
 import type { OrgAuditEvent } from '@quillsign/core'
 import { CircleCheck, CircleX, Filter, KeyRound } from 'lucide-react'
-import { Button, formatDateTime, formatDateTimeUtc, HashText, KeyValueList } from '../community'
+import { Button, CodeBlock, formatDateTime, formatDateTimeUtc, HashText, KeyValueList } from '../community'
 import { Drawer } from '../Drawer'
-import { CopyField, Tag } from '../shared'
+import { Tag } from '../shared'
 import { eventLabel } from './labels'
 
 /** Full event: key facts, chain fields and the raw JSON as exported. */
@@ -61,7 +61,7 @@ function EventDetails({ event: e, onFilterActor }: { event: OrgAuditEvent; onFil
         </Button>
       )}
       <div className="qse-event__raw">
-        <CopyField label="Raw event" value={JSON.stringify(e, null, 2)} what="raw event JSON" multiline />
+        <CodeBlock title="Raw event" language="json" code={JSON.stringify(e, null, 2)} tone="inverse" wrap maxHeight={420} />
       </div>
     </div>
   )

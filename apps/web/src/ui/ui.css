@@ -591,7 +591,9 @@ svg.lucide {
 .qs-notice--warning { --_fg: var(--qs-warning); --_strong: var(--qs-warning-strong); background: var(--qs-warning-soft); border-color: var(--qs-warning-border); }
 .qs-notice--error { --_fg: var(--qs-danger); --_strong: var(--qs-danger-strong); background: var(--qs-danger-soft); border-color: var(--qs-danger-border); }
 .qs-notice__icon { width: 16px; height: 16px; margin-top: 1px; color: var(--_fg); }
-.qs-notice__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* Wraps instead of squeezing: on narrow widths the action (and a wide icon like a PlanBadge) moves below the text. */
+.qs-notice { flex-wrap: wrap; }
+.qs-notice__body { flex: 1 1 12rem; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .qs-notice__title {
   color: var(--_strong);
   font-size: var(--qs-text-ui);
@@ -601,7 +603,7 @@ svg.lucide {
 }
 .qs-notice__text { color: var(--qs-text); }
 .qs-notice__text a { color: var(--qs-text-link); font-weight: var(--qs-weight-medium); }
-.qs-notice__action { flex-shrink: 0; align-self: center; }
+.qs-notice__action { flex-shrink: 0; align-self: center; margin-left: auto; }
 .qs-notice__dismiss {
   display: grid;
   place-items: center;

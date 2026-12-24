@@ -66,7 +66,7 @@ export function DocumentPages({ docs, ordered, scale, draft, currentId, arrival,
                 ))
               const label = `Page ${pi + 1} of ${info.pages.length}`
               return pdf ? (
-                <PdfPage key={pi} pdf={pdf} index={pi} size={size} scale={scale} eager={pi < 2} label={label}>
+                <PdfPage key={pi} pdf={pdf} index={pi} size={size} scale={scale} eager={pi < 2} pinchZoom label={label}>
                   {layer}
                 </PdfPage>
               ) : (

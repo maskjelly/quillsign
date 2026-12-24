@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { Notice, Radio, RoleNote, TextField, useToast } from '../community'
 import { errorText, fieldErrors, SaveFooter, SettingsCard, Tag } from '../shared'
-import { describeDays, putRetentionPolicy, retentionKeys } from './api'
+import { approxDays, describeDays, putRetentionPolicy, retentionKeys } from './api'
 
 type Mode = RetentionPolicyMode | 'plan'
 
@@ -13,7 +13,11 @@ export function PolicyCard({ view, canEdit }: { view: RetentionPolicyView; canEd
   const { toast } = useToast()
   const eff = view.effective
   const planDays = eff.planRetentionDays
-  const initial = useMemo(() => ({ mode: (view.policy?.mode ?? 'plan') as Mode, days: String(view.policy?.days ?? planDays ?? 365) }), [view.policy, planDays])
+  // A stored policy that isn't in effect (plan no longer includes retention policies) shows as the plan default.
+  const initial = useMemo(
+    () => ({ mode: (eff.source === 'policy' ? (view.policy?.mode ?? 'plan') : 'plan') as Mode, days: String(view.policy?.days ?? planDays ?? 365) }),
+    [view.policy, eff.source, planDays],
+  )
   const [mode, setMode] = useState<Mode>(initial.mode)
   const [days, setDays] = useState(initial.days)
   useEffect(() => {
@@ -91,7 +95,7 @@ export function PolicyCard({ view, canEdit }: { view: RetentionPolicyView; canEd
                 errors.days ??
                 (tooLong ? `Your plan keeps files for at most ${planDays} days; a policy can only shorten that.` : invalid && days ? 'Enter a number from 1 to 36,500.' : undefined)
               }
-              hint={!tooLong && !invalid && Number.isFinite(n) ? `About ${describeDays(n)}.` : undefined}
+              hint={!tooLong && !invalid && approxDays(n) ? `That’s ${approxDays(n)}.` : undefined}
               fieldClassName="qse-field-sm"
               className="qse-tabular"
             />

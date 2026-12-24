@@ -43,9 +43,10 @@ export function RecipientField({ field: f, scale, colorIndex, initials, cycled, 
     height: f.h * scale,
     ...style,
   }
-  // 14px type icon (DESIGN.md §3.3), smaller only when the box itself is tiny.
-  const iconSize = Math.max(10, Math.min(14, f.h * scale * 0.55))
   const boxH = f.h * scale
+  // 14px type icon (DESIGN.md §3.3), smaller only when the box itself is tiny: it must fit inside the
+  // border (2 × 1.5px) with a hair of room, or overflow: hidden clips it.
+  const iconSize = Math.max(8, Math.min(14, boxH - 4))
   const showText = !compact && f.kind !== 'checkbox' && f.w * scale > 54 && boxH >= 11
   // Label 12px (§3.3), shrinking with very short boxes so it never spills out of them.
   const labelSize = Math.max(8, Math.min(12, boxH * 0.66))

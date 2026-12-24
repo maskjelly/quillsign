@@ -76,6 +76,7 @@
   line-height: 20px;
   color: var(--qs-text);
   overflow-wrap: anywhere;
+  word-break: break-all;
 }
 .qse-copy__well.is-multiline { align-items: flex-start; padding: 12px 6px 12px 14px; }
 .qse-copy__well.is-multiline code { white-space: pre; overflow-x: auto; overflow-wrap: normal; font-size: 12.5px; }
@@ -99,11 +100,6 @@
 }
 .qse-copy__btn:hover { color: var(--qs-text); background: var(--qs-surface-hover); }
 .qse-copy__btn:focus-visible { outline: var(--qs-focus-outline); outline-offset: 1px; }
-/* Code samples: dark well (developer surface). */
-.qse-code .qse-copy__well { background: var(--qs-inverse-bg); box-shadow: none; }
-.qse-code .qse-copy__well code { color: var(--qs-inverse-text); }
-.qse-code .qse-copy__btn { background: var(--qs-inverse-surface); box-shadow: 0 0 0 1px var(--qs-inverse-border); color: var(--qs-inverse-text-muted); }
-.qse-code .qse-copy__btn:hover { color: var(--qs-inverse-text); background: var(--qs-inverse-surface); }
 
 /* ---- Inline add forms ---- */
 .qse-inline-form { display: flex; align-items: flex-start; gap: var(--qs-space-2); padding: var(--qs-space-4) var(--qs-space-5); }
@@ -198,7 +194,7 @@
 .qse-log__event { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .qse-log__event:focus-visible { outline: var(--qs-focus-outline); outline-offset: 2px; border-radius: 2px; }
 .qse-log__label { font-size: var(--qs-text-ui); font-weight: var(--qs-weight-medium); color: var(--qs-text); }
-.qse-log__sub { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--qs-text-caption); color: var(--qs-text-muted); }
+.qse-log__sub { max-width: min(280px, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--qs-text-caption); color: var(--qs-text-muted); }
 .qse-log__actor { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 220px; font-size: var(--qs-text-small); color: var(--qs-text); }
 .qse-log__icon { flex: none; color: var(--qs-text-muted); }
 .qse-log__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--qs-space-3); min-height: 52px; padding: var(--qs-space-2) var(--qs-space-5); border-top: 1px solid var(--qs-divider); font-size: var(--qs-text-small); color: var(--qs-text-muted); }
@@ -243,7 +239,6 @@
 .qse-event__actor { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .qse-event__ua { font-size: var(--qs-text-small); color: var(--qs-text-muted); overflow-wrap: anywhere; }
 .qse-event__raw { align-self: stretch; }
-.qse-event__raw .qse-copy__well code { max-height: 360px; overflow: auto; }
 
 /* ---- SIEM destinations ---- */
 .qse-sinks { margin: 0; padding: 0; list-style: none; }
@@ -318,4 +313,11 @@
 @media (max-width: 759.98px) {
   .qse-copy__well.is-multiline { flex-direction: column; align-items: stretch; gap: var(--qs-space-2); padding-right: 14px; }
   .qse-copy__well.is-multiline .qse-copy__btn { align-self: flex-end; order: -1; margin: -4px -6px 0 0; }
+  /* Log and compact tables: primary + status on the first line, people and dates on the second. */
+  .qse-log .qs-table tbody tr, .qse-compact-table .qs-table tbody tr { row-gap: 4px; }
+  .qse-log .qs-table tbody tr::after, .qse-compact-table .qs-table tbody tr::after { content: ''; order: 1; flex-basis: 100%; height: 0; }
+  .qse-log .qs-table td[data-mobile='meta'], .qse-compact-table .qs-table td[data-mobile='meta'] { order: 2; }
+  .qse-log .qs-table tr.is-skeleton::after, .qse-compact-table .qs-table tr.is-skeleton::after { display: none; }
+  .qse-log .qs-table td.qse-col-actor { display: flex; align-items: center; min-width: 0; }
+  .qse-log .qs-table td.qse-col-actor::after { content: '·'; margin-left: 10px; color: var(--qs-text-muted); }
 }

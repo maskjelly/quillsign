@@ -171,8 +171,9 @@ function BrandingForm() {
       </SettingsCard>
 
       <SettingsCard title="White label" description="Hide Quillsign branding from signer pages and emails.">
+        {/* No toggle API: white label follows the entitlement, so the switch reports it rather than controls it. */}
         <Switch
-          checked={false}
+          checked={whiteLabel.enabled}
           onCheckedChange={() => undefined}
           disabled
           label={
@@ -180,7 +181,7 @@ function BrandingForm() {
               Remove “Secured by Quillsign” <PlanBadge plan="Enterprise" locked={!whiteLabel.enabled} />
             </>
           }
-          description="Signers see only your logo and colour."
+          description={whiteLabel.enabled ? 'On for your plan. Signers see only your logo and colour.' : 'Signers see only your logo and colour.'}
         />
       </SettingsCard>
     </>

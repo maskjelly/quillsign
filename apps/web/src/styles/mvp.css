@@ -765,7 +765,8 @@ button {
 .ink-picker {
   display: flex;
   align-items: center;
-  gap: var(--qs-space-2);
+  /* 12px: room for both selection rings (4px each) with a clear gap between them. */
+  gap: var(--qs-space-3);
   /* Inks shown on paper (.qs-on-page): stays legible in dark mode, matches the white signing surfaces. */
   height: 36px;
   padding: 0 10px;
@@ -1148,7 +1149,7 @@ button {
   }
 
   .ink-picker {
-    gap: var(--qs-space-3);
+    gap: var(--qs-space-4);
     height: 44px;
     padding: 0 12px;
   }

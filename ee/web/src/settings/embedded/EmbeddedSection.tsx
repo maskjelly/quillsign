@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Globe, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Button, FeatureGate, IconButton, Notice, RoleNote, Skeleton, TextField, useEntitlements, useToast } from '../community'
-import { CopyField, errorText, fieldErrors, SaveFooter, SettingsCard, useActiveWorkspace } from '../shared'
+import { Button, CodeBlock, FeatureGate, IconButton, Notice, RoleNote, Skeleton, TextField, useEntitlements, useToast } from '../community'
+import { errorText, fieldErrors, SaveFooter, SettingsCard, useActiveWorkspace } from '../shared'
 import { checkOrigin, embeddedKey, getEmbeddedSettings, putEmbeddedSettings, type EmbeddedSettings } from './api'
 
 /** Settings > Embedded signing (task #160 settings half). Registered by embedded.section.tsx. */
@@ -163,11 +163,11 @@ window.addEventListener('message', (event) => {
       <ol className="qse-steps">
         <li>
           <span className="qse-steps__title">Create a session for the signer</span>
-          <CopyField value={curl} what="curl command" multiline className="qse-code" />
+          <CodeBlock title="cURL" language="bash" code={curl} tone="inverse" />
         </li>
         <li>
           <span className="qse-steps__title">Show the returned url in an iframe, then listen for the outcome</span>
-          <CopyField value={listener} what="listener code" multiline className="qse-code" />
+          <CodeBlock title="Your page (JavaScript)" language="js" code={listener} tone="inverse" />
         </li>
       </ol>
       <p className="qse-help">

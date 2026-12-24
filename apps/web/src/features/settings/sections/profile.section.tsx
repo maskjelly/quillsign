@@ -3,6 +3,7 @@ import { Monitor, Moon, Sun } from 'lucide-react'
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../../app/theme'
 import { isApiClientError, resendVerifyEmail, updateMe } from '../../../lib/api'
 import { useSession } from '../../../lib/session'
+import { AdminSetupNotice } from '../../auth/AdminSetupNotice'
 import { Button, Notice, SegmentedControl, TextField, useToast } from '../../../ui'
 import { defineSettingsSection } from '../defineSection'
 import { META } from './index'
@@ -51,6 +52,7 @@ function ProfileSection() {
 
   return (
     <>
+      <AdminSetupNotice />
       <SettingsCard
         title="Your details"
         description="Your name is shown to the people you send envelopes to and on certificates of completion."

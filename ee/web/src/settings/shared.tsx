@@ -1,6 +1,6 @@
 import { Check, Copy } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { cx, isApiClientError, Notice, useSession } from './community'
+import type { ReactNode } from 'react'
+import { cx, isApiClientError, Notice, useClipboard, useSession } from './community'
 
 export { FormRow, SaveFooter, SettingsCard } from './community'
 import './ee-settings.css'
@@ -32,29 +32,15 @@ export function Tag({ tone = 'neutral', icon, children, className }: { tone?: Ta
   )
 }
 
-/** Copies text; `copied` flips back after a moment. */
-export function useCopy() {
-  const [copied, setCopied] = useState<string | null>(null)
-  useEffect(() => {
-    if (!copied) return
-    const t = window.setTimeout(() => setCopied(null), 1600)
-    return () => window.clearTimeout(t)
-  }, [copied])
-  const copy = (value: string, key = value) => {
-    void navigator.clipboard?.writeText(value).then(() => setCopied(key), () => undefined)
-  }
-  return { copied, copy }
-}
-
 /** Read-only value in a mono well with a copy button (redirect URIs, DNS records, secrets). */
 export function CopyField({ label, value, what, multiline, className }: { label?: ReactNode; value: string; what: string; multiline?: boolean; className?: string }) {
-  const { copied, copy } = useCopy()
+  const { copied, copy } = useClipboard()
   return (
     <div className={cx('qse-copy', className)}>
       {label && <span className="qse-copy__label">{label}</span>}
       <div className={cx('qse-copy__well', multiline && 'is-multiline')}>
         <code>{value}</code>
-        <button type="button" className="qse-copy__btn" onClick={() => copy(value)} aria-label={copied ? 'Copied' : `Copy ${what}`}>
+        <button type="button" className="qse-copy__btn" onClick={() => void copy(value)} aria-label={copied ? 'Copied' : `Copy ${what}`}>
           {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
           <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
