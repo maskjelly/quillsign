@@ -7,6 +7,7 @@ import { AppProviders } from './lib/session'
 import './styles/tokens.css'
 import './styles/mvp.css'
 import './styles/shell.css'
+import './ui/ui.css'
 
 const { routes: eeRoutes } = await loadEeRoutes()
 const router = createRouter(eeRoutes)

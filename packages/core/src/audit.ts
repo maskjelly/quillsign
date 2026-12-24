@@ -38,27 +38,40 @@ export function hashAuditEvent(prevHash: Sha256Hex, payload: AuditPayload): Prom
 
 export interface ChainCheck { valid: boolean; brokenAtSeq: number | null; headHash: Sha256Hex }
 
-/** Re-hash every event in seq order; reports the first seq whose prevHash/hash does not match. */
+/** The exact hashed payload of a stored event (§7). */
+export function auditPayloadOf(envelopeId: string, e: AuditEvent): AuditPayload {
+  return {
+    envelopeId,
+    seq: e.seq,
+    type: e.type,
+    actorType: e.actor.type,
+    actorId: e.actor.id,
+    actorLabel: e.actor.label,
+    ip: e.ip,
+    userAgent: e.userAgent,
+    data: e.data as JsonValue,
+    createdAt: e.createdAt,
+  }
+}
+
+/**
+ * Re-hash every event in seq order. Valid only when seqs are exactly 1..n, every prevHash links to the
+ * previous hash (genesis = 64 zeros) and every hash matches its payload. Reports the first bad seq; any
+ * edit, deletion, insertion or reordering of events is detected. headHash is the last stored hash.
+ */
 export async function verifyChain(envelopeId: string, events: AuditEvent[]): Promise<ChainCheck> {
   const sorted = [...events].sort((a, b) => a.seq - b.seq)
+  const headHash = sorted.at(-1)?.hash ?? GENESIS_HASH
   let prev = GENESIS_HASH
   for (const [i, e] of sorted.entries()) {
-    const expected = await hashAuditEvent(prev, {
-      envelopeId,
-      seq: e.seq,
-      type: e.type,
-      actorType: e.actor.type,
-      actorId: e.actor.id,
-      actorLabel: e.actor.label,
-      ip: e.ip,
-      userAgent: e.userAgent,
-      data: e.data as JsonValue,
-      createdAt: e.createdAt,
-    })
-    if (e.seq !== i + 1 || e.prevHash !== prev || e.hash !== expected) {
-      return { valid: false, brokenAtSeq: e.seq, headHash: sorted.at(-1)?.hash ?? GENESIS_HASH }
-    }
+    const expected = await hashAuditEvent(prev, auditPayloadOf(envelopeId, e))
+    if (e.seq !== i + 1 || e.prevHash !== prev || e.hash !== expected) return { valid: false, brokenAtSeq: e.seq, headHash }
     prev = e.hash
   }
-  return { valid: true, brokenAtSeq: null, headHash: prev }
+  return { valid: true, brokenAtSeq: null, headHash }
+}
+
+/** SHA-256 of a document's bytes (documents.sha256, envelopes.completed_sha256). */
+export function hashDocument(bytes: Uint8Array): Promise<Sha256Hex> {
+  return sha256Hex(bytes)
 }

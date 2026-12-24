@@ -2,7 +2,9 @@ import { serve } from '@hono/node-server'
 import { createApp } from './app'
 import { ConfigError, loadConfig } from './platform/config'
 import { buildDeps } from './platform/deps'
-import { startJobs } from './platform/jobs'
+import { authCleanupJob } from './modules/auth/jobs'
+import { registerEnvelopeJobs } from './modules/completion/jobs'
+import { registerJob, startJobs } from './platform/jobs'
 import { createLogger } from './platform/logger'
 import { loadPlugins } from './platform/plugins'
 import { SchemaSyncError } from './platform/schema-sync'
@@ -14,6 +16,8 @@ async function main() {
   const { deps, dbHandle } = await buildDeps(config, log, { plugins })
   // Serve the built web app unless running the Vite dev server (development).
   const app = await createApp(deps, { plugins, serveWeb: config.nodeEnv !== 'development' })
+  registerJob(authCleanupJob)
+  registerEnvelopeJobs()
   const stopJobs = startJobs(deps)
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

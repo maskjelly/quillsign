@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MarkKind, SavedMark } from './types'
 import { loadImage, removeBackground, trimCanvas } from '../../lib/image'
 
-type Tab = 'draw' | 'type' | 'upload'
+export type SignatureTab = 'draw' | 'type' | 'upload'
+type Tab = SignatureTab
 
 const INKS = [
   { name: 'Black', value: '#111318' },
@@ -14,13 +15,28 @@ const SCRIPT_FONTS = ['Mrs Saint Delafield', 'Great Vibes', 'Dancing Script', 'C
 interface Props {
   kind: MarkKind
   onCancel: () => void
-  onDone: (mark: SavedMark, remember: boolean) => void
+  /** `method` is how the mark was made (for the signer API's AdoptedMark). */
+  onDone: (mark: SavedMark, remember: boolean, method: SignatureTab) => void
+  // Optional overrides used by the signer flow (DESIGN.md §5.8.4). Defaults keep Quick Sign unchanged.
+  title?: string
+  confirmLabel?: string
+  initialTab?: SignatureTab
+  /** Pre-fills the Type tab instead of the name remembered on this device. */
+  initialName?: string
+  /** Shown above the footer (e.g. the adoption statement). */
+  statement?: ReactNode
+  /** false hides "Remember on this device" and never reads or stores the typed name on this device. */
+  showRemember?: boolean
+  /** Extra class on the backdrop, for feature-specific layout (e.g. a full-height sheet on phones). */
+  className?: string
 }
 
-export function SignatureModal({ kind, onCancel, onDone }: Props) {
-  const [tab, setTab] = useState<Tab>('draw')
+export function SignatureModal({
+  kind, onCancel, onDone, title, confirmLabel, initialTab, initialName, statement, showRemember = true, className,
+}: Props) {
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'draw')
   const [ink, setInk] = useState(INKS[0]!.value)
-  const [remember, setRemember] = useState(true)
+  const [remember, setRemember] = useState(showRemember)
   const [error, setError] = useState<string | null>(null)
   const produce = useRef<() => HTMLCanvasElement | null>(() => null)
   const register = useCallback((fn: () => HTMLCanvasElement | null) => {
@@ -40,16 +56,16 @@ export function SignatureModal({ kind, onCancel, onDone }: Props) {
       setError(tab === 'draw' ? 'Draw something first.' : tab === 'type' ? 'Type your name first.' : 'Upload an image first.')
       return
     }
-    onDone({ dataUrl: trimmed.toDataURL('image/png'), aspect: trimmed.width / trimmed.height }, remember)
+    onDone({ dataUrl: trimmed.toDataURL('image/png'), aspect: trimmed.width / trimmed.height }, remember, tab)
   }
 
   const label = kind === 'signature' ? 'signature' : 'initials'
 
   return (
-    <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
+    <div className={className ? `modal-backdrop ${className}` : 'modal-backdrop'} onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="sig-title">
         <header className="modal-head">
-          <h2 id="sig-title">Create your {label}</h2>
+          <h2 id="sig-title">{title ?? `Create your ${label}`}</h2>
           <button className="icon-btn" onClick={onCancel} aria-label="Close">
             ✕
           </button>
@@ -86,22 +102,35 @@ export function SignatureModal({ kind, onCancel, onDone }: Props) {
 
         <div className="modal-body">
           {tab === 'draw' && <DrawPad ink={ink} kind={kind} register={register} onInput={() => setError(null)} />}
-          {tab === 'type' && <TypePad ink={ink} kind={kind} register={register} onInput={() => setError(null)} />}
+          {tab === 'type' && (
+            <TypePad
+              ink={ink}
+              kind={kind}
+              register={register}
+              onInput={() => setError(null)}
+              initialName={initialName}
+              persist={showRemember}
+            />
+          )}
           {tab === 'upload' && <UploadPad ink={ink} register={register} onInput={() => setError(null)} onError={setError} />}
         </div>
 
+        {statement && <div className="modal-statement">{statement}</div>}
+
         <footer className="modal-foot">
-          <label className="check">
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-            Remember on this device
-          </label>
+          {showRemember && (
+            <label className="check">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              Remember on this device
+            </label>
+          )}
           {error && <span className="error-text">{error}</span>}
           <div className="spacer" />
           <button className="btn ghost" onClick={onCancel}>
             Cancel
           </button>
           <button className="btn primary" onClick={finish}>
-            Use this {label}
+            {confirmLabel ?? `Use this ${label}`}
           </button>
         </footer>
       </div>
@@ -255,15 +284,17 @@ function drawStroke(ctx: CanvasRenderingContext2D, pts: Pt[], ink: string) {
 
 const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, t: b.t })
 
-function TypePad({ ink, kind, register, onInput }: PadProps & { kind: MarkKind }) {
-  const [name, setName] = useState(() => localStorage.getItem('quillsign.name') ?? '')
+function TypePad({
+  ink, kind, register, onInput, initialName, persist = true,
+}: PadProps & { kind: MarkKind; initialName?: string; persist?: boolean }) {
+  const [name, setName] = useState(() => initialName ?? (persist ? localStorage.getItem('quillsign.name') : null) ?? '')
   const [font, setFont] = useState(SCRIPT_FONTS[0])
   const value = kind === 'initials' ? initialsOf(name) : name
 
   useEffect(() => {
     register(() => {
       if (!value.trim()) return null
-      localStorage.setItem('quillsign.name', name)
+      if (persist) localStorage.setItem('quillsign.name', name)
       const size = 120
       const c = document.createElement('canvas')
       const ctx = c.getContext('2d')!
@@ -277,7 +308,7 @@ function TypePad({ ink, kind, register, onInput }: PadProps & { kind: MarkKind }
       ctx.fillText(value, size / 2, c.height / 2)
       return c
     })
-  }, [register, value, font, ink, name])
+  }, [register, value, font, ink, name, persist])
 
   return (
     <div className="type-pad">

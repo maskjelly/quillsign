@@ -1,5 +1,5 @@
 import { newId, sha256Hex } from '@quillsign/core'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import type { Deps } from '../../platform/context'
 import type { Db, Tx } from '../../platform/db'
 import { AppError } from '../../platform/errors'
@@ -34,4 +34,20 @@ export async function readFileById(deps: Pick<Deps, 'storage'>, db: Db | Tx, fil
   const [row] = await db.select().from(files).where(eq(files.id, fileId)).limit(1)
   if (!row) throw new AppError('not_found', 'File not found.')
   return { file: row, bytes: await deps.storage.get(row.storageKey) }
+}
+
+/** Delete file rows and their blobs (draft cleanup). Rows go first; a leftover blob is harmless, a dangling row is not. */
+export async function deleteFiles(deps: Pick<Deps, 'storage' | 'log'>, db: Db | Tx, fileIds: string[]): Promise<void> {
+  if (fileIds.length === 0) return
+  const rows = await db.select({ id: files.id, storageKey: files.storageKey }).from(files).where(inArray(files.id, fileIds))
+  await db.delete(files).where(inArray(files.id, fileIds))
+  for (const r of rows) {
+    await deps.storage.delete(r.storageKey).catch((err) => deps.log.warn('blob delete failed', { fileId: r.id, err }))
+  }
+}
+
+/** Remove a file row (and blob) by its storage key, if present: lets idempotent jobs re-store fixed keys. */
+export async function deleteFileByKey(deps: Pick<Deps, 'storage' | 'log'>, db: Db | Tx, storageKey: string): Promise<void> {
+  const [row] = await db.select({ id: files.id }).from(files).where(eq(files.storageKey, storageKey)).limit(1)
+  if (row) await deleteFiles(deps, db, [row.id])
 }

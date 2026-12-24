@@ -1,9 +1,17 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2023"],
+    "lib": [
+      "ES2023"
+    ],
     "types": []
   },
-  "include": ["src"],
-  "exclude": ["src/fonts-node.ts", "src/**/*.test.ts"]
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/fonts-node.ts",
+    "src/**/*.test.ts",
+    "src/testing/*.ts"
+  ]
 }

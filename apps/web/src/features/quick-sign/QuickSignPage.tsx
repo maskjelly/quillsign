@@ -1,11 +1,22 @@
+import { Lock } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { openPdf, type PDFDocumentProxy } from '../../lib/pdf'
-import { exportSigned } from './export'
-import { LINE_FACTOR, textFieldWidth } from '../../lib/text'
+import { useNavigate } from 'react-router'
 import { PageView } from '../../components/pdf/PageView'
 import { SignatureModal } from '../../components/pdf/SignatureModal'
 import type { Field, FieldKind, MarkKind, PageSize, SavedMark } from '../../components/pdf/types'
+import type { PDFDocumentProxy } from '../../lib/pdf'
+import { useSession } from '../../lib/session'
+import { LINE_FACTOR, textFieldWidth } from '../../lib/text'
+import { BusyOverlay, Button, ConfirmDialog, Notice } from '../../ui'
+import { offerDocument } from '../composer/handoff'
 import { LandingSections } from '../marketing/LandingSections'
+import { LandingHero } from './LandingHero'
+import { QuickSignTopbar } from './QuickSignTopbar'
+import { ToolIcon } from './ToolIcon'
+import './quick-sign.css'
+
+// Quick Sign (DESIGN.md §5.7, decision product:quick-sign): sign a PDF in the browser. Client-only:
+// this folder never imports lib/api and no request ever carries the document or its name.
 
 interface Doc {
   name: string
@@ -13,6 +24,11 @@ interface Doc {
   pdf: PDFDocumentProxy
   pages: PageSize[]
 }
+
+type QuickNoticeState =
+  | { tone: 'error'; text: string }
+  /** After a download: offers to send the signed copy for others to sign (never before, never a modal). */
+  | { tone: 'downloaded'; flattened: boolean; signed: { filename: string; bytes: Uint8Array } }
 
 const STORE_KEY = 'quillsign.marks.v1'
 type Marks = Partial<Record<MarkKind, SavedMark>>
@@ -24,6 +40,11 @@ function loadMarks(): Marks {
     return {}
   }
 }
+
+// pdf.js and the PDF writer are only needed once a document is open: load them on demand so the
+// landing page stays light, and warm the viewer up while the visitor reads.
+const loadPdfJs = () => import('../../lib/pdf')
+const loadExport = () => import('./export')
 
 const TOOLS: { kind: FieldKind; label: string; hint: string }[] = [
   { kind: 'signature', label: 'Signature', hint: 'Your full signature' },
@@ -45,8 +66,17 @@ export default function QuickSignPage() {
   const [marks, setMarks] = useState<Marks>(loadMarks)
   const [modal, setModal] = useState<{ kind: MarkKind; thenPlace: boolean } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [notice, setNotice] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
+  const [notice, setNotice] = useState<QuickNoticeState | null>(null)
+  const [confirmClose, setConfirmClose] = useState(false)
   const viewerRef = useRef<HTMLDivElement>(null)
+  const heroRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
+  const { session } = useSession()
+
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500))
+    idle(() => void loadPdfJs().catch(() => {}))
+  }, [])
 
   const openFile = useCallback(async (file: File) => {
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
@@ -56,6 +86,7 @@ export default function QuickSignPage() {
     setBusy('Opening document…')
     setNotice(null)
     try {
+      const { openPdf } = await loadPdfJs()
       const bytes = new Uint8Array(await file.arrayBuffer())
       const pdf = await openPdf(bytes)
       const pages: PageSize[] = []
@@ -66,10 +97,12 @@ export default function QuickSignPage() {
       setDoc({ name: file.name, bytes, pdf, pages })
       setFields([])
       setSelectedId(null)
-      // Fit the widest page to the available width.
-      const avail = (viewerRef.current?.clientWidth ?? window.innerWidth - 320) - 64
+      window.scrollTo(0, 0)
+      // Fit the widest page to the available width (sidebar is beside the viewer on desktop, below it on phones).
+      const phone = window.innerWidth <= 760
+      const avail = (viewerRef.current?.clientWidth ?? window.innerWidth - (phone ? 0 : 270)) - (phone ? 24 : 64)
       const widest = Math.max(...pages.map((p) => p.width))
-      setScale(Math.max(0.6, Math.min(1.6, avail / widest)))
+      setScale(Math.max(phone ? 0.3 : 0.6, Math.min(1.6, avail / widest)))
     } catch (err) {
       const msg = err instanceof Error && /password/i.test(err.message)
         ? 'This PDF is password-protected. Open it once in Preview/your PDF viewer, then save a copy without the password.'
@@ -103,7 +136,7 @@ export default function QuickSignPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (modal) return
+      if (modal || confirmClose) return
       const typing = (e.target as HTMLElement).closest('input, textarea')
       if (e.key === 'Escape') {
         setTool(null)
@@ -116,7 +149,7 @@ export default function QuickSignPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [modal, selectedId, deleteField])
+  }, [modal, confirmClose, selectedId, deleteField])
 
   const pickTool = (kind: FieldKind) => {
     if ((kind === 'signature' || kind === 'initials') && !marks[kind]) {
@@ -187,19 +220,17 @@ export default function QuickSignPage() {
     setBusy('Preparing your signed PDF…')
     setNotice(null)
     try {
+      const { exportSigned } = await loadExport()
       const { bytes, flattened } = await exportSigned(doc.bytes, doc.pdf, fields)
+      const filename = doc.name.replace(/\.pdf$/i, '') + ' - signed.pdf'
       const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = doc.name.replace(/\.pdf$/i, '') + ' - signed.pdf'
+      a.download = filename
       a.click()
       setTimeout(() => URL.revokeObjectURL(url), 30_000)
-      setNotice(
-        flattened
-          ? { tone: 'info', text: 'This PDF was locked against editing, so the signed copy was rebuilt from page images. It looks the same, but text in it isn’t selectable.' }
-          : { tone: 'info', text: 'Signed PDF downloaded.' },
-      )
+      setNotice({ tone: 'downloaded', flattened, signed: { filename, bytes } })
     } catch (err) {
       console.error(err)
       setNotice({ tone: 'error', text: 'Something went wrong while saving. ' + (err instanceof Error ? err.message : '') })
@@ -208,69 +239,68 @@ export default function QuickSignPage() {
     }
   }
 
+  // "Send for signature" after a download: the signed copy goes to the composer in memory. Nothing is
+  // uploaded here; the composer asks before uploading, after sign-in if needed.
+  const sendForSignature = (signed: { filename: string; bytes: Uint8Array }) => {
+    offerDocument(signed)
+    navigate(session ? '/envelopes/new' : '/login?next=%2Fenvelopes%2Fnew')
+  }
+
+  const closeDocument = () => {
+    setDoc(null)
+    setFields([])
+    setSelectedId(null)
+    setTool(null)
+    setNotice(null)
+    setConfirmClose(false)
+  }
+
+  const chooseFile = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    heroRef.current?.querySelector<HTMLButtonElement>('button.qs-dropzone')?.click()
+  }
+
   const signatureCount = fields.filter((f) => f.kind === 'signature').length
 
   return (
-    <div className={doc ? 'app has-doc' : 'app'}>
-      <header className="topbar">
-        <div className="brand">
-          <Logo />
-          <span>Quillsign</span>
-        </div>
-        {doc && (
-          <>
-            <div className="doc-name" title={doc.name}>
-              {doc.name}
-            </div>
-            <div className="zoom">
-              <button className="icon-btn" aria-label="Zoom out" onClick={() => setScale((s) => Math.max(0.5, +(s - 0.2).toFixed(2)))}>
-                −
-              </button>
-              <span>{Math.round(scale * 100)}%</span>
-              <button className="icon-btn" aria-label="Zoom in" onClick={() => setScale((s) => Math.min(3, +(s + 0.2).toFixed(2)))}>
-                +
-              </button>
-            </div>
-            <button
-              className="btn ghost"
-              onClick={() => {
-                if (fields.length && !confirm('Close this document? Your placed fields will be lost.')) return
-                setDoc(null)
-                setFields([])
-                setNotice(null)
-              }}
-            >
-              Close
-            </button>
-            <button className="btn primary" disabled={!fields.length || !!busy} onClick={download}>
-              Download signed PDF
-            </button>
-          </>
-        )}
-      </header>
+    <div className={doc ? 'app has-doc qs-quick' : 'app qs-quick'}>
+      <QuickSignTopbar
+        doc={
+          doc && {
+            name: doc.name,
+            scale,
+            canDownload: fields.length > 0 && !busy,
+            downloading: busy !== null && busy.startsWith('Preparing'),
+            onZoom: (d) => setScale((s) => Math.min(3, Math.max(0.3, +(s + d).toFixed(2)))),
+            onClose: () => (fields.length ? setConfirmClose(true) : closeDocument()),
+            onDownload: download,
+          }
+        }
+      />
 
-      {notice && (
-        <div className={`notice ${notice.tone}`} role="status">
-          <span>{notice.text}</span>
-          <button className="icon-btn" aria-label="Dismiss" onClick={() => setNotice(null)}>
-            ✕
-          </button>
-        </div>
-      )}
+      {notice && <QuickNotice notice={notice} onDismiss={() => setNotice(null)} onSend={sendForSignature} />}
 
       {!doc ? (
         <>
-          <Landing onFile={openFile} busy={!!busy} />
-          <LandingSections />
+          <LandingHero ref={heroRef} onFile={openFile} busy={!!busy} />
+          <LandingSections onChooseFile={chooseFile} />
         </>
       ) : (
         <div className="workspace">
-          <aside className="sidebar">
+          <aside className="sidebar" aria-label="Add to document">
             <h3>Add to document</h3>
-            <p className="sidebar-hint">{tool ? 'Now click on the page where it should go.' : 'Pick something, then click on the page.'}</p>
+            <p className="sidebar-hint" aria-live="polite">
+              {tool ? 'Now click on the page where it should go.' : 'Pick something, then click on the page.'}
+            </p>
             <div className="tools">
               {TOOLS.map((t) => (
-                <button key={t.kind} className={tool === t.kind ? 'tool on' : 'tool'} onClick={() => pickTool(t.kind)}>
+                <button
+                  key={t.kind}
+                  type="button"
+                  aria-pressed={tool === t.kind}
+                  className={tool === t.kind ? 'tool on' : 'tool'}
+                  onClick={() => pickTool(t.kind)}
+                >
                   <ToolIcon kind={t.kind} mark={t.kind === 'signature' || t.kind === 'initials' ? marks[t.kind] : undefined} />
                   <span className="tool-text">
                     <strong>{t.label}</strong>
@@ -280,18 +310,20 @@ export default function QuickSignPage() {
               ))}
             </div>
 
-            <h3>Your marks</h3>
-            {(['signature', 'initials'] as MarkKind[]).map((k) => (
-              <div className="mark-row" key={k}>
-                <div className="mark-preview">{marks[k] ? <img src={marks[k]!.dataUrl} alt={k} /> : <em>None yet</em>}</div>
-                <button className="link-btn" onClick={() => setModal({ kind: k, thenPlace: false })}>
-                  {marks[k] ? 'Redo' : 'Create'} {k}
-                </button>
-              </div>
-            ))}
+            <h3 className="qs-quick-marks-title">Your marks</h3>
+            <div className="qs-quick-marks">
+              {(['signature', 'initials'] as MarkKind[]).map((k) => (
+                <div className="mark-row" key={k}>
+                  <div className="mark-preview">{marks[k] ? <img src={marks[k]!.dataUrl} alt={`Your ${k}`} /> : <em>None yet</em>}</div>
+                  <Button variant="link" size="sm" onClick={() => setModal({ kind: k, thenPlace: false })}>
+                    {marks[k] ? 'Redo' : 'Create'} {k}
+                  </Button>
+                </div>
+              ))}
+            </div>
 
             <div className="privacy">
-              <LockIcon /> Your document never leaves this browser. Nothing is uploaded.
+              <Lock size={14} aria-hidden /> Your document never leaves this browser. Nothing is uploaded.
             </div>
           </aside>
 
@@ -316,7 +348,7 @@ export default function QuickSignPage() {
           </main>
 
           {fields.length > 0 && (
-            <div className="status-pill">
+            <div className="status-pill" role="status">
               {fields.length} field{fields.length === 1 ? '' : 's'} placed
               {signatureCount === 0 && ' · no signature yet'}
             </div>
@@ -324,7 +356,16 @@ export default function QuickSignPage() {
         </div>
       )}
 
-      {busy && doc && <div className="busy">{busy}</div>}
+      {busy && doc && <BusyOverlay message={busy} />}
+
+      <ConfirmDialog
+        open={confirmClose}
+        title="Close this document?"
+        body={`The ${fields.length === 1 ? 'field' : `${fields.length} fields`} you placed will be lost. This can’t be undone.`}
+        confirmLabel="Close document"
+        onConfirm={closeDocument}
+        onCancel={() => setConfirmClose(false)}
+      />
 
       {modal && (
         <SignatureModal
@@ -341,86 +382,32 @@ export default function QuickSignPage() {
   )
 }
 
-function Landing({ onFile, busy }: { onFile: (f: File) => void; busy: boolean }) {
-  const [over, setOver] = useState(false)
+function QuickNotice({
+  notice,
+  onDismiss,
+  onSend,
+}: {
+  notice: QuickNoticeState
+  onDismiss: () => void
+  onSend: (signed: { filename: string; bytes: Uint8Array }) => void
+}) {
+  if (notice.tone === 'error')
+    return (
+      <Notice tone="error" className="qs-quick-notice" onDismiss={onDismiss}>
+        {notice.text}
+      </Notice>
+    )
   return (
-    <main className="landing">
-      <h1>
-        Sign any PDF. <em>Properly.</em>
-      </h1>
-      <p className="lede">
-        No printing, no scanning, no pasting screenshots into Word. Drop in a document, add your signature, download it signed.
-      </p>
-      <label
-        className={over ? 'dropzone over' : 'dropzone'}
-        onDragEnter={() => setOver(true)}
-        onDragLeave={() => setOver(false)}
-        onDrop={() => setOver(false)}
-      >
-        <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
-        <DocIcon />
-        <strong>{busy ? 'Opening…' : 'Drop a PDF here'}</strong>
-        <span>or click to choose a file</span>
-      </label>
-      <ol className="steps">
-        <li>
-          <b>1</b> Open the PDF you were sent
-        </li>
-        <li>
-          <b>2</b> Draw, type, or photograph your signature
-        </li>
-        <li>
-          <b>3</b> Click where it goes, then download
-        </li>
-      </ol>
-      <p className="privacy center">
-        <LockIcon /> Everything happens in your browser. Your document is never uploaded.
-      </p>
-    </main>
+    <Notice tone={notice.flattened ? 'warning' : 'success'} className="qs-quick-notice" onDismiss={onDismiss} title="Signed PDF downloaded.">
+      {notice.flattened && (
+        <p className="qs-quick-notice-text">
+          This PDF was locked against editing, so the signed copy was rebuilt from page images. It looks the same, but its
+          text isn’t selectable.
+        </p>
+      )}
+      <Button variant="link" size="sm" onClick={() => onSend(notice.signed)}>
+        Need someone else to sign too? Send it for signature
+      </Button>
+    </Notice>
   )
 }
-
-function ToolIcon({ kind, mark }: { kind: FieldKind; mark?: SavedMark }) {
-  if (mark) return <span className="tool-icon has-mark"><img src={mark.dataUrl} alt="" /></span>
-  const paths: Record<FieldKind, React.ReactNode> = {
-    signature: <path d="M3 17c3-1 4-9 7-9s0 9 3 9 3-5 5-5 1 4 3 4" />,
-    initials: <path d="M5 18V6l5 12 5-12v12" />,
-    text: <path d="M5 6h14M12 6v13" />,
-    date: (
-      <>
-        <rect x="4" y="5" width="16" height="15" rx="2" />
-        <path d="M4 10h16M9 3v4M15 3v4" />
-      </>
-    ),
-    check: <path d="M5 12.5l4.5 4.5L19 7" />,
-  }
-  return (
-    <span className="tool-icon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        {paths[kind]}
-      </svg>
-    </span>
-  )
-}
-
-const Logo = () => (
-  <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden>
-    <rect width="32" height="32" rx="8" fill="var(--ink)" />
-    <path d="M7 21c3-1 4-9 7-9s0 9 3 9 3-5 5-5 1 4 3 4" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-
-const LockIcon = () => (
-  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-    <rect x="5" y="11" width="14" height="10" rx="2" />
-    <path d="M8 11V7a4 4 0 018 0v4" />
-  </svg>
-)
-
-const DocIcon = () => (
-  <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M12 4h16l10 10v28a2 2 0 01-2 2H12a2 2 0 01-2-2V6a2 2 0 012-2z" />
-    <path d="M28 4v10h10" />
-    <path d="M16 34c2-1 3-6 5-6s0 6 2 6 2-3 3.5-3 .5 2.5 2 2.5" />
-  </svg>
-)

@@ -77,3 +77,17 @@ export function displayToPdf(g: PageGeometry, x: number, y: number): { x: number
     y: (-x * b + y * a + e * b - f * a) / det,
   }
 }
+
+export type Matrix = [a: number, b: number, c: number, d: number, e: number, f: number]
+
+/**
+ * Affine matrix for drawing upright content at display point (x, y): the local frame has x pointing
+ * right and y pointing up *as seen on screen*, one unit = one point. Works for every /Rotate and
+ * CropBox offset because it is derived from displayToPdf itself (no rotation special cases).
+ */
+export function uprightMatrix(g: PageGeometry, x: number, y: number): Matrix {
+  const o = displayToPdf(g, x, y)
+  const right = displayToPdf(g, x + 1, y)
+  const up = displayToPdf(g, x, y - 1)
+  return [right.x - o.x, right.y - o.y, up.x - o.x, up.y - o.y, o.x, o.y]
+}

@@ -35,6 +35,7 @@
     "@quillsign/ee-server": "workspace:*"
   },
   "exports": {
-    "./plugin-api": "./src/platform/plugin-api.ts"
+    "./plugin-api": "./src/platform/plugin-api.ts",
+    "./testing": "./src/testing/index.ts"
   }
 }

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import type { Deps } from '../../platform/context'
-import type { EntitlementProvider } from '../../platform/hooks'
+import type { EntitlementProvider, ResolvedPlan } from '../../platform/hooks'
 import { subscriptions } from './schema'
 
 /**
@@ -11,13 +11,18 @@ export function communityEntitlementProvider(deps: Pick<Deps, 'config' | 'db'>):
   return {
     async resolve(workspaceId) {
       if (deps.config.mode === 'selfhost') return { plan: 'community', source: 'community' }
-      const [sub] = await deps.db
-        .select({ plan: subscriptions.plan, status: subscriptions.status })
-        .from(subscriptions)
-        .where(eq(subscriptions.workspaceId, workspaceId))
-        .limit(1)
-      if (sub && sub.status !== 'canceled') return { plan: sub.plan, source: 'subscription' }
-      return { plan: 'free', source: 'subscription' }
+      return subscriptionPlan(deps, workspaceId)
     },
   }
+}
+
+/** Cloud: the workspace's active subscription plan, or free. Canceled subscriptions fall back to free. */
+export async function subscriptionPlan(deps: Pick<Deps, 'db'>, workspaceId: string): Promise<ResolvedPlan> {
+  const [sub] = await deps.db
+    .select({ plan: subscriptions.plan, status: subscriptions.status, seats: subscriptions.seats })
+    .from(subscriptions)
+    .where(eq(subscriptions.workspaceId, workspaceId))
+    .limit(1)
+  if (sub && sub.status !== 'canceled') return { plan: sub.plan, source: 'subscription', seats: sub.seats }
+  return { plan: 'free', source: 'subscription' }
 }

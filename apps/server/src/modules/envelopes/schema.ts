@@ -29,6 +29,7 @@ export const envelopes = sqliteTable(
     completedFileId: text('completed_file_id').references(() => files.id),
     certificateFileId: text('certificate_file_id').references(() => files.id),
     completedSha256: text('completed_sha256'),
+    certificateSha256: text('certificate_sha256'), // standalone certificate hash, for POST /api/verify
     completionAttempts: integer('completion_attempts').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -36,6 +37,9 @@ export const envelopes = sqliteTable(
   (t) => [
     index('envelopes_workspace_status_updated_idx').on(t.workspaceId, t.status, t.updatedAt),
     index('envelopes_created_by_idx').on(t.createdBy),
+    index('envelopes_completed_sha_idx').on(t.completedSha256),
+    index('envelopes_certificate_sha_idx').on(t.certificateSha256),
+    index('envelopes_status_expires_idx').on(t.status, t.expiresAt),
   ],
 )
 
@@ -52,7 +56,7 @@ export const documents = sqliteTable(
     pages: json<PageInfo[]>('pages').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index('documents_envelope_idx').on(t.envelopeId, t.position)],
+  (t) => [index('documents_envelope_idx').on(t.envelopeId, t.position), index('documents_sha_idx').on(t.sha256)],
 )
 
 export const recipients = sqliteTable(
@@ -64,6 +68,7 @@ export const recipients = sqliteTable(
     email: text('email').notNull(), // lowercased
     role: text('role').$type<RecipientRole>().notNull(),
     routingOrder: integer('routing_order').notNull().default(1),
+    position: integer('position').notNull().default(0), // order in the sender's list (PUT order)
     colorIndex: integer('color_index').notNull(), // 0..7, stable (decision design:recipient-colors)
     status: text('status').$type<RecipientStatus>().notNull(),
     accessCodeHash: text('access_code_hash'),
@@ -73,6 +78,7 @@ export const recipients = sqliteTable(
     signedAt: ts('signed_at'),
     declinedAt: ts('declined_at'),
     declineReason: text('decline_reason'),
+    lastRemindedAt: ts('last_reminded_at'), // remind: max 1 per recipient per hour
     signIp: text('sign_ip'),
     signUserAgent: text('sign_user_agent'),
     createdAt: createdAt(),

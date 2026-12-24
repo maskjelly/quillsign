@@ -6,12 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Sign any PDF in your browser, or send documents for signature. Open source." />
     <script src="/theme-init.js"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Dancing+Script:wght@600&family=Great+Vibes&family=Caveat:wght@600&family=Mrs+Saint+Delafield&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Self-hosted fonts (public/fonts, OFL): no third-party requests. -->
+    <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
     <title>Quillsign</title>
   </head>
   <body>

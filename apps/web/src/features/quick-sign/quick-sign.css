@@ -1,0 +1,246 @@
+/* Quick Sign layout on the design system (DESIGN.md §5.1, §5.7). The MVP workspace styles in
+   styles/mvp.css (sidebar, tools, viewer, pages, fields) are shared and stay as they are; this file
+   only adds the landing header, notice placement and the phone layout. Owner: frontend-site. */
+
+/* ---------- topbar ---------- */
+.qs-quick-topbar {
+  min-height: var(--qs-topbar-height, 52px);
+  transition:
+    background var(--qs-duration-fast, 150ms) var(--qs-ease-out, ease-out),
+    border-color var(--qs-duration-fast, 150ms) var(--qs-ease-out, ease-out);
+}
+
+.qs-quick-topbar.is-landing {
+  position: sticky;
+  top: 0;
+  z-index: var(--qs-z-sticky);
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+.qs-quick-topbar.is-landing.is-solid {
+  background: var(--qs-topbar-bg);
+  border-bottom-color: var(--qs-border);
+}
+
+.qs-quick-home {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--qs-radius-sm);
+}
+
+.qs-quick-home:focus-visible,
+.qs-quick-navlink:focus-visible {
+  outline: var(--qs-focus-outline);
+  outline-offset: var(--qs-focus-offset);
+}
+
+.qs-quick-nav {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.qs-quick-navlink {
+  color: var(--qs-text);
+  font-size: var(--qs-text-ui);
+  text-decoration: none;
+  border-radius: var(--qs-radius-xs);
+}
+
+.qs-quick-navlink:hover {
+  color: var(--qs-accent);
+}
+
+.qs-quick-topbar.has-doc .zoom {
+  gap: 0;
+}
+
+/* ---------- notices ---------- */
+.qs-quick-notice {
+  max-width: 720px;
+  width: calc(100% - 32px);
+  margin: 12px auto 0;
+  position: relative;
+  z-index: 4;
+}
+
+.app.has-doc .qs-quick-notice {
+  position: absolute;
+  top: calc(var(--qs-topbar-height, 52px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  box-shadow: var(--qs-shadow-md);
+  z-index: var(--qs-z-dropdown);
+}
+
+/* ---------- landing hero ---------- */
+.qs-quick-hero {
+  padding-top: 7vh;
+}
+
+.qs-quick-hero .qs-dropzone-wrap {
+  width: min(560px, 100%);
+}
+
+.qs-quick-hero .privacy {
+  color: var(--qs-text-muted);
+  text-align: center;
+  justify-content: center;
+}
+
+/* ---------- workspace ---------- */
+.qs-quick .mark-preview em {
+  font-style: normal;
+  color: var(--qs-text-subtle);
+}
+
+.qs-quick .mark-preview img {
+  background: var(--qs-page);
+}
+
+.qs-quick .tool:focus-visible {
+  outline: var(--qs-focus-outline);
+  outline-offset: var(--qs-focus-offset);
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 760px) {
+  .qs-quick-nav {
+    gap: 14px;
+  }
+
+  .qs-quick-navlink.is-wide,
+  .qs-quick-send,
+  .qs-quick-wide {
+    display: none;
+  }
+
+  .qs-quick-topbar.has-doc {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .qs-quick-topbar.has-doc .brand > span {
+    display: none;
+  }
+
+  .qs-quick-topbar.has-doc > .qs-btn--secondary {
+    margin-left: auto;
+  }
+
+  .qs-quick-hero {
+    padding: 32px 16px 24px;
+  }
+
+  .qs-quick-hero .steps {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 24px 0 16px;
+    text-align: left;
+  }
+
+  .qs-quick-hero .qs-dropzone--hero {
+    padding: 28px 20px;
+  }
+
+  /* The sidebar becomes a bottom panel (MVP); its tool tiles become a row of 44px chips so the page
+     keeps most of the height. */
+  .qs-quick .sidebar {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    max-height: 40vh;
+  }
+
+  .qs-quick .sidebar > h3:first-child,
+  .qs-quick .qs-quick-marks-title {
+    display: none;
+  }
+
+  .qs-quick .sidebar-hint {
+    min-height: 0;
+    margin: 0 0 8px;
+  }
+
+  .qs-quick .tools {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 8px;
+    margin: 0 -12px;
+    padding: 2px 12px 4px;
+    scroll-snap-type: x proximity;
+  }
+
+  .qs-quick .tools::-webkit-scrollbar {
+    display: none;
+  }
+
+  .qs-quick .tool {
+    flex: none;
+    min-height: 44px;
+    padding: 6px 12px 6px 6px;
+    gap: 8px;
+    border-radius: var(--qs-radius-pill);
+    scroll-snap-align: start;
+  }
+
+  .qs-quick .tool-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--qs-radius-pill);
+  }
+
+  .qs-quick .tool-text small {
+    display: none;
+  }
+
+  .qs-quick-marks {
+    display: flex;
+    gap: 12px;
+    margin-top: 6px;
+  }
+
+  .qs-quick-marks .mark-row {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+  }
+
+  .qs-quick-marks .mark-preview img {
+    max-width: 80px;
+  }
+
+  .qs-quick .sidebar .privacy {
+    padding-top: 8px;
+  }
+
+  .qs-quick .viewer {
+    padding: 16px 12px 72px;
+  }
+}
+
+/* Placed fields are focusable: arrow keys nudge, Delete removes (components/pdf/FieldBox). */
+.qs-quick .field:focus-visible {
+  outline: 2px solid var(--qs-accent);
+  outline-offset: 2px;
+}
+
+.qs-quick-notice-text {
+  margin: 0 0 4px;
+}
+
+@media (max-width: 760px) {
+  /* The tool panel sits at the bottom on phones: keep the field count clear of it. */
+  .qs-quick .status-pill {
+    top: 12px;
+    bottom: auto;
+  }
+}
+
+.qs-quick-notice .qs-btn--link {
+  white-space: normal;
+  text-align: left;
+}

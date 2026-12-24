@@ -1,6 +1,7 @@
 import type { HealthResponse } from '@quillsign/core'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { apiKeyMiddleware } from './modules/apikeys/middleware'
 import { apikeysRoutes } from './modules/apikeys/routes'
 import { auditRoutes } from './modules/audit/routes'
 import { sessionMiddleware } from './modules/auth/middleware'
@@ -56,6 +57,7 @@ export async function createApp(deps: Deps, opts: CreateAppOptions = {}): Promis
     }),
   )
   app.use('/api/*', sessionMiddleware)
+  app.use('/api/*', apiKeyMiddleware) // Authorization: Bearer qs_… (modules/apikeys)
 
   app.get('/api/health', (c) => c.json<HealthResponse>({ ok: true, version: deps.config.version, mode: deps.config.mode }))
 

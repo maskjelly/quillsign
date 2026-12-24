@@ -1,53 +1,57 @@
-import { and, eq, gt } from 'drizzle-orm'
+import type { WorkspaceRole } from '@quillsign/core'
+import { eq } from 'drizzle-orm'
 import type { Context, MiddlewareHandler } from 'hono'
 import { getCookie } from 'hono/cookie'
 import type { AppEnv, AuthContext } from '../../platform/context'
-import { sha256HexSync, timingSafeEqual } from '../../platform/crypto'
+import { timingSafeEqual } from '../../platform/crypto'
 import { AppError } from '../../platform/errors'
-import { memberships } from '../workspaces/schema'
-import { sessions, users } from './schema'
+import { envelopes } from '../envelopes/schema'
+import { getMembershipRole, roleSatisfies, type WorkspaceNeed } from '../workspaces/service'
+import { SESSION_COOKIE, setSessionCookie } from './cookies'
+import { resolveSession } from './service'
 
-// Session + CSRF middleware skeleton (docs/ARCHITECTURE.md §8). Owner: auth (task #4) completes it:
-// sliding refresh of last_seen_at/expires_at, API-key Bearer auth (#41), loadEnvelopeFor().
+// Authn/authz for every server module (docs/ARCHITECTURE.md §8, board decision backend:auth-middleware).
+//
+//   const auth = requireAuth(c)                          // 401 if anonymous; CSRF on mutations
+//   r.use(requireUser())                                 // same, for a whole router
+//   const env = await loadEnvelopeFor(c, id, 'write')    // envelope row or 404 (foreign ids never leak)
+//   const { role } = await requireWorkspaceRole(c, wsId, 'admin')
+//   assertSameOrigin(c)                                  // token-authorized POSTs (signer endpoints)
 
-export const SESSION_COOKIE = 'qs_session'
+export { SESSION_COOKIE }
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 /**
  * Runs on every /api request: resolves the qs_session cookie to c.var.auth (or leaves it null).
- * Never rejects by itself; use requireUser() on protected routes.
+ * Slides the session expiry (at most hourly) and re-sends the cookie when it does.
+ * Never rejects by itself; use requireAuth()/requireUser() on protected routes.
  */
 export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   const token = getCookie(c, SESSION_COOKIE)
-  if (token && token.length <= 128) {
-    const { db, clock } = c.get('deps')
-    const now = clock()
-    const rows = await db
-      .select({ session: sessions, user: users, role: memberships.role })
-      .from(sessions)
-      .innerJoin(users, eq(users.id, sessions.userId))
-      .innerJoin(memberships, and(eq(memberships.userId, sessions.userId), eq(memberships.workspaceId, sessions.activeWorkspaceId)))
-      .where(and(eq(sessions.id, sha256HexSync(token)), gt(sessions.expiresAt, now)))
-      .limit(1)
-    const row = rows[0]
-    if (row) {
+  // Real tokens are 43 chars of base64url; anything else cannot match and is not worth a query.
+  if (token && token.length >= 32 && token.length <= 128 && /^[A-Za-z0-9_-]+$/.test(token)) {
+    const resolved = await resolveSession(c.get('deps'), token)
+    if (resolved) {
+      const { session, user, role } = resolved
       c.set('auth', {
-        userId: row.user.id,
-        email: row.user.email,
-        name: row.user.name,
-        isInstanceAdmin: row.user.isInstanceAdmin,
-        sessionId: row.session.id,
-        csrfToken: row.session.csrfToken,
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+        isInstanceAdmin: user.isInstanceAdmin,
+        sessionId: session.id,
+        csrfToken: session.csrfToken,
         apiKeyId: null,
-        workspaceId: row.session.activeWorkspaceId,
-        role: row.role,
+        workspaceId: session.activeWorkspaceId,
+        role,
       })
+      if (resolved.refreshed) setSessionCookie(c, token)
     }
   }
   await next()
 }
 
-/** Origin must equal APP_URL's origin; if absent, Sec-Fetch-Site must be same-origin. */
+/** Origin must equal APP_URL's origin; if absent, Sec-Fetch-Site must be same-origin. Else 403 csrf_failed. */
 export function assertSameOrigin(c: Context<AppEnv>): void {
   const origin = c.req.header('origin')
   const ok = origin ? origin === c.get('deps').config.appOrigin : c.req.header('sec-fetch-site') === 'same-origin'
@@ -72,10 +76,51 @@ export function requireAuth(c: Context<AppEnv>): AuthContext {
   return auth
 }
 
-/** Middleware form of requireAuth, for whole routers: `router.use(requireUser())`. */
+/** Middleware form of requireAuth, for whole routers: `router.use(requireUser())`, then `c.get('auth')!`. */
 export function requireUser(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     requireAuth(c)
     await next()
   }
+}
+
+/**
+ * Require the caller's membership in `workspaceId` with at least `need`:
+ * read = any member, write = owner|admin|member, admin = owner|admin.
+ * Not a member (or an API key bound to another workspace) => 404 not_found; member without the role => 403 forbidden.
+ */
+export async function requireWorkspaceRole(
+  c: Context<AppEnv>,
+  workspaceId: string,
+  need: WorkspaceNeed,
+): Promise<{ auth: AuthContext; role: WorkspaceRole }> {
+  const auth = requireAuth(c)
+  const notFound = new AppError('not_found', 'Not found.')
+  if (auth.apiKeyId && workspaceId !== auth.workspaceId) throw notFound
+  const role = workspaceId === auth.workspaceId ? auth.role : await getMembershipRole(c.get('deps').db, auth.userId, workspaceId)
+  if (!role) throw notFound
+  if (!roleSatisfies(role, need)) throw new AppError('forbidden', 'Your role in this workspace does not allow this.')
+  return { auth, role }
+}
+
+export type EnvelopeRow = typeof envelopes.$inferSelect
+
+/**
+ * Load an envelope the caller may access (any workspace they belong to), or throw 404 not_found.
+ * 'write' requires owner|admin|member in the envelope's workspace (a viewer gets 403 forbidden).
+ * State checks (draft-only edits, etc.) stay with the caller.
+ */
+export async function loadEnvelopeFor(c: Context<AppEnv>, envelopeId: string, need: 'read' | 'write'): Promise<EnvelopeRow> {
+  requireAuth(c)
+  const notFound = new AppError('not_found', 'Envelope not found.')
+  if (!envelopeId || envelopeId.length > 64) throw notFound
+  const [env] = await c.get('deps').db.select().from(envelopes).where(eq(envelopes.id, envelopeId)).limit(1)
+  if (!env) throw notFound
+  try {
+    await requireWorkspaceRole(c, env.workspaceId, need)
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'not_found') throw notFound
+    throw err
+  }
+  return env
 }

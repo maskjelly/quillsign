@@ -1,0 +1,115 @@
+/* Public verify page (DESIGN.md §5.11). Owner: frontend-site. Shares marketing.css for section type. */
+
+.qs-verify-head {
+  text-align: center;
+  padding: 64px 0 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.qs-verify-head h1 {
+  font-family: var(--qs-font-display);
+  font-weight: 400;
+  font-size: var(--qs-text-display-l);
+  line-height: var(--qs-leading-display-l);
+  margin: 0 0 14px;
+}
+
+.qs-verify-head h1 em {
+  color: var(--qs-accent);
+}
+
+.qs-verify-head .qs-lede {
+  margin-bottom: 0;
+}
+
+.qs-verify-panel {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.qs-verify-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--qs-border);
+  border-radius: var(--qs-radius-2xl);
+  background: var(--qs-surface);
+}
+
+.qs-verify-facts {
+  margin: 0;
+  display: grid;
+  gap: 0;
+}
+
+.qs-verify-facts > div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--qs-divider, var(--qs-border));
+  align-items: baseline;
+}
+
+.qs-verify-facts dt {
+  color: var(--qs-text-muted);
+  font-size: var(--qs-text-small);
+}
+
+.qs-verify-facts dd {
+  margin: 0;
+  font-size: var(--qs-text-ui);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.qs-verify-file,
+.qs-verify-title {
+  overflow-wrap: anywhere;
+}
+
+.qs-verify-title {
+  font-weight: 500;
+}
+
+.qs-verify-utc {
+  font-family: var(--qs-font-mono);
+  font-size: var(--qs-text-caption);
+  color: var(--qs-text-muted);
+}
+
+.qs-verify-again {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.qs-verify-how {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+}
+
+@media (max-width: 760px) {
+  .qs-verify-head {
+    padding-top: 40px;
+  }
+
+  .qs-verify-outcome {
+    padding: 16px;
+  }
+
+  .qs-verify-facts > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .qs-verify-how {
+    grid-template-columns: 1fr;
+  }
+}

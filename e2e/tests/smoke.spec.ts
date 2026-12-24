@@ -9,5 +9,6 @@ test('health endpoint responds', async ({ request }) => {
 test('Quick Sign home loads without calling the API with document data', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /Sign any PDF/ })).toBeVisible()
-  await expect(page.getByText('Drop a PDF here')).toBeVisible()
+  // Phones get "Choose a PDF" instead of "Drop a PDF here" (DESIGN.md §5.1).
+  await expect(page.getByRole('button', { name: /Drop a PDF here|Choose a PDF/ })).toBeVisible()
 })

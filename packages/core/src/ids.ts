@@ -3,6 +3,8 @@
 export type IdPrefix =
   | 'usr' | 'ses' | 'ws' | 'mem' | 'env' | 'doc' | 'rcp' | 'fld' | 'sig' | 'tok' | 'ssn' | 'cns' | 'evt'
   | 'key' | 'fil' | 'sub'
+  | 'tpl' | 'tdc' | 'trl' | 'tfl' // templates, template documents/roles/fields (task #23)
+  | 'rms' // automatic reminder sends (task #24)
 
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz'
 

@@ -16,4 +16,5 @@ export const storageKeys = {
   certificate: (envelopeId: string) => `certificates/${envelopeId}.pdf`,
   signature: (envelopeId: string, signatureId: string) => `signatures/${envelopeId}/${signatureId}.png`,
   brandingLogo: (workspaceId: string, ext: 'png' | 'jpg') => `branding/${workspaceId}/logo.${ext}`,
+  templateDocument: (templateId: string, documentId: string) => `templates/${templateId}/${documentId}.pdf`,
 }

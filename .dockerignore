@@ -1,0 +1,28 @@
+# Keep the build context small and free of local state and secrets.
+**/node_modules
+**/dist
+**/dist-ssr
+**/*.tsbuildinfo
+**/*.log
+
+.git
+.github
+.swarm
+.data
+.env
+.env.*
+!.env.example
+.vscode
+.idea
+**/.DS_Store
+
+# Test output and tooling that the image never needs
+test-results
+playwright-report
+e2e/.cache
+**/coverage
+
+# Docker files themselves (changing them should not bust the source layer)
+Dockerfile
+.dockerignore
+docker-compose*.yml

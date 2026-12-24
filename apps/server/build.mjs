@@ -1,6 +1,6 @@
 // Production bundle: src/main.ts -> dist/main.js (docs/ARCHITECTURE.md §1.1). Run with `pnpm build`.
 import { existsSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { cp, readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -22,4 +22,13 @@ await build({
   banner: { js: "import { createRequire as __qsCreateRequire } from 'node:module'; const require = __qsCreateRequire(import.meta.url);" },
   logLevel: 'info',
 })
+
+// Embedded PDF fonts (+ their OFL licences). In the bundle import.meta.url is dist/main.js, so
+// @quillsign/core/fonts-node fontsDir() finds them at dist/assets/fonts.
+const fontsSrc = path.join(here, '../../packages/core/assets/fonts')
+const fontsOut = path.join(here, 'dist/assets/fonts')
+const fontFiles = (await readdir(fontsSrc)).filter((f) => /\.(ttf|otf|txt)$/i.test(f))
+if (!fontFiles.some((f) => /\.ttf$/i.test(f))) throw new Error(`no fonts found in ${fontsSrc}`)
+await Promise.all(fontFiles.map((f) => cp(path.join(fontsSrc, f), path.join(fontsOut, f))))
+console.log(`copied ${fontFiles.length} font/licence files to dist/assets/fonts`)
 console.log(`server bundle built (ee ${eePresent ? 'included' : 'not present'})`)

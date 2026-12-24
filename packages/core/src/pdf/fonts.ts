@@ -23,11 +23,49 @@ export function canEncode(font: PDFFont, text: string): boolean {
   }
 }
 
+export interface ParsedFont { hasGlyphForCodePoint(cp: number): boolean }
+
+type Fontkit = Parameters<PDFDocument['registerFontkit']>[0] & { create(bytes: Uint8Array): ParsedFont }
+
+let fontkitPromise: Promise<Fontkit> | null = null
+
+/** Lazily import @pdf-lib/fontkit (only needed for embedded TrueType fonts). */
+export function loadFontkit(): Promise<Fontkit> {
+  fontkitPromise ??= import('@pdf-lib/fontkit').then((m) => m.default as unknown as Fontkit)
+  return fontkitPromise
+}
+
+const parsedCache = new WeakMap<Uint8Array, ParsedFont>()
+
+/** Parse font bytes once per byte array (coverage checks only; embedding is done by pdf-lib). */
+export async function parseFont(bytes: Uint8Array): Promise<ParsedFont> {
+  let font = parsedCache.get(bytes)
+  if (!font) {
+    font = (await loadFontkit()).create(bytes)
+    parsedCache.set(bytes, font)
+  }
+  return font
+}
+
+/**
+ * OpenType features for embedded text. pdf-lib places glyphs by advance only (no GPOS mark offsets) and
+ * builds ToUnicode from each glyph's code points, so decomposing (ccmp) or ligating features would put
+ * marks in the wrong place and break copy/paste of names. Callers NFC-normalize text first so
+ * precomposed glyphs (e.g. Vietnamese ị) are used.
+ */
+export const TEXT_FEATURES = { ccmp: false, liga: false, clig: false, calt: false, rlig: false } as const
+
+/** True when every code point of `text` has a glyph in `font`. */
+export function covers(font: ParsedFont, text: string): boolean {
+  for (const ch of text) if (!font.hasGlyphForCodePoint(ch.codePointAt(0) ?? 0)) return false
+  return true
+}
+
 /** Picks and embeds fonts lazily per document: Helvetica first, then the best-covering unicode font. */
 export class TextFontPicker {
   private helvetica: PDFFont | null = null
   private readonly embedded = new Map<number, PDFFont>()
-  private parsed: { hasGlyphForCodePoint(cp: number): boolean }[] | null = null
+  private parsed: ParsedFont[] | null = null
   private readonly doc: PDFDocument
   private readonly fonts: FontSet
   private readonly warn: (msg: string) => void
@@ -42,9 +80,8 @@ export class TextFontPicker {
   private async unicodeFonts() {
     if (this.parsed) return this.parsed
     if (this.fonts.unicode.length === 0) return (this.parsed = [])
-    const fontkit = (await import('@pdf-lib/fontkit')).default
-    this.doc.registerFontkit(fontkit)
-    this.parsed = this.fonts.unicode.map((bytes) => fontkit.create(bytes))
+    this.doc.registerFontkit(await loadFontkit())
+    this.parsed = await Promise.all(this.fonts.unicode.map(parseFont))
     return this.parsed
   }
 
@@ -70,7 +107,7 @@ export class TextFontPicker {
     if (bestCoverage < codePoints.length) this.warn('stampPdf: some characters are not covered by any supplied font')
     let font = this.embedded.get(best)
     if (!font) {
-      font = await this.doc.embedFont(this.fonts.unicode[best]!, { subset: true })
+      font = await this.doc.embedFont(this.fonts.unicode[best]!, { subset: true, features: TEXT_FEATURES })
       this.embedded.set(best, font)
     }
     return font

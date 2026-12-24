@@ -28,12 +28,17 @@ export function createRouter(eeRoutes: RouteObject[] = []) {
           children: [
             { path: ROUTES.pricing, lazy: page(() => import('../features/marketing/PricingPage')) },
             { path: ROUTES.verify, lazy: page(() => import('../features/verify/VerifyPage')) },
-            { path: ROUTES.login, lazy: page(() => import('../features/auth/LoginPage')) },
-            { path: ROUTES.signup, lazy: page(() => import('../features/auth/SignupPage')) },
-            { path: ROUTES.reset, lazy: page(() => import('../features/auth/ResetPasswordPage')) },
-            { path: ROUTES.verifyEmail, lazy: page(() => import('../features/auth/VerifyEmailPage')) },
           ],
         },
+
+        // Account screens: centred card with the logo above (DESIGN.md §5.3), no topbar.
+        { path: ROUTES.login, lazy: page(() => import('../features/auth/LoginPage')) },
+        { path: ROUTES.signup, lazy: page(() => import('../features/auth/SignupPage')) },
+        { path: ROUTES.reset, lazy: page(() => import('../features/auth/ResetPasswordPage')) },
+        { path: ROUTES.verifyEmail, lazy: page(() => import('../features/auth/VerifyEmailPage')) },
+
+        // Dev-only UI kit gallery (task #25); not part of production builds.
+        ...(import.meta.env.DEV ? [{ path: '/dev/ui', lazy: page(() => import('./dev/UiGallery')) }] : []),
 
         // Signed-in app.
         {

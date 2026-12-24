@@ -9,6 +9,7 @@ import { buildDeps } from '../platform/deps'
 import { silentLogger } from '../platform/logger'
 import { readOutbox, type OutboxRecord } from '../platform/mail/index'
 import type { MailKind } from '../platform/mail/index'
+import type { QuillsignPlugin } from '../platform/plugin-api'
 
 // Server integration test harness (docs/ARCHITECTURE.md §13). Drive the app with app.request(); no ports.
 
@@ -39,15 +40,18 @@ export interface TestApp {
 }
 
 /** A fresh app on a temp DATA_DIR with a file: libsql DB (schema pushed), outbox mailer, fake clock, no rate limits. */
-export async function createTestApp(overrides: Partial<Config> = {}): Promise<TestApp> {
+export async function createTestApp(
+  overrides: Partial<Config> = {},
+  opts: { plugins?: QuillsignPlugin[]; clockStart?: Date | string } = {},
+): Promise<TestApp> {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'quillsign-test-'))
   const config = loadConfig(
     { NODE_ENV: 'test', RATE_LIMIT: 'off', MAIL_DRIVER: 'outbox', APP_URL: 'http://localhost:5173', DATA_DIR: dataDir },
     { dbAutoPush: true, ...overrides },
   )
-  const clock = fakeClock()
-  const { deps, dbHandle } = await buildDeps(config, silentLogger, { clock })
-  const app = await createApp(deps)
+  const clock = fakeClock(opts.clockStart)
+  const { deps, dbHandle } = await buildDeps(config, silentLogger, { clock, plugins: opts.plugins })
+  const app = await createApp(deps, { plugins: opts.plugins })
   return {
     app,
     deps,
@@ -95,3 +99,4 @@ export class CookieJar {
 
 export { readOutbox }
 export type { OutboxRecord }
+export { seedUser, type SeededUser } from './seed'

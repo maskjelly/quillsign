@@ -1,8 +1,18 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2023"],
-    "types": ["node"]
+    "lib": [
+      "ES2023"
+    ],
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src/fonts-node.ts", "src/**/*.test.ts", "vitest.config.ts"]
+  "include": [
+    "src/fonts-node.ts",
+    "src/**/*.test.ts",
+    "src/testing/*.ts",
+    "scripts/*.ts",
+    "vitest.config.ts"
+  ]
 }

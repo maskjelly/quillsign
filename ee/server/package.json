@@ -10,11 +10,15 @@
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "license:issue": "tsx scripts/license.ts issue",
+    "license:keygen": "tsx scripts/license.ts keygen"
   },
   "dependencies": {
     "@quillsign/core": "workspace:*",
+    "drizzle-orm": "^0.45.4",
     "hono": "^5.0.5",
+    "jose": "^6.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -1,0 +1,64 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { expect, test, type Request } from '@playwright/test'
+
+// Quick Sign end to end (decision product:quick-sign): open a PDF, place marks, download the signed
+// copy, and prove that no request ever carried the document or its file name.
+const fixture = fileURLToPath(new URL('../../packages/core/test-fixtures/simple.pdf', import.meta.url))
+const FILE_NAME = 'qs-e2e-private-lease.pdf'
+
+test('signs a PDF entirely in the browser', async ({ page }) => {
+  const requests: Request[] = []
+  page.on('request', (r) => requests.push(r))
+
+  await page.goto('/')
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: FILE_NAME,
+    mimeType: 'application/pdf',
+    buffer: readFileSync(fixture),
+  })
+
+  const pageEl = page.locator('.page').first()
+  await expect(pageEl).toBeVisible()
+  await expect(page.getByText('Your document never leaves this browser')).toBeVisible()
+
+  // Text field: pick the tool, click on the page, type.
+  await page.getByRole('button', { name: /^Text/ }).click()
+  await pageEl.click({ position: { x: 120, y: 120 } })
+  await page.keyboard.type('Ada Lovelace')
+
+  // Checkmark, then nudge it with the keyboard.
+  await page.getByRole('button', { name: /^Checkmark/ }).click()
+  await pageEl.click({ position: { x: 140, y: 200 } })
+  const check = page.getByRole('group', { name: /Checkmark on page 1/ })
+  await check.focus()
+  await page.keyboard.press('ArrowRight')
+
+  await expect(page.getByText('2 fields placed')).toBeVisible()
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: /^Download/ }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('qs-e2e-private-lease - signed.pdf')
+  const bytes = readFileSync((await download.path())!)
+  expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-')
+  expect(bytes.length).toBeGreaterThan(readFileSync(fixture).length)
+
+  await expect(page.getByText('Signed PDF downloaded.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Send it for signature/ })).toBeVisible()
+
+  // Privacy: nothing sent anywhere carries the document bytes or its name, and nothing left this origin.
+  const origin = new URL(page.url()).origin
+  for (const r of requests) {
+    const url = r.url()
+    if (url.startsWith('blob:') || url.startsWith('data:')) continue
+    expect(new URL(url).origin, `request to another origin: ${url}`).toBe(origin)
+    expect(url).not.toContain('qs-e2e-private-lease')
+    const body = r.postDataBuffer()
+    if (body) {
+      expect(body.includes('%PDF')).toBe(false)
+      expect(body.toString('latin1')).not.toContain('qs-e2e-private-lease')
+    }
+  }
+  expect(requests.filter((r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api'))).toHaveLength(0)
+})

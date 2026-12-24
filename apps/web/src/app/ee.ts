@@ -15,14 +15,18 @@ export interface EeRouteModule {
 
 const modules = import.meta.glob<EeRouteModule>('../../../../ee/web/src/routes/*.tsx')
 
+export type EeNavEntry = NonNullable<EeRouteModule['nav']> & { path: string }
+let eeNav: EeNavEntry[] = []
+/** Nav entries contributed by ee route modules (read by AppShell and SettingsPage). */
+export const getEeNav = (section?: EeNavEntry['section']): EeNavEntry[] =>
+  section ? eeNav.filter((n) => n.section === section) : eeNav
+
 /** Resolve the ee routes once at startup (before the router is created). Never throws. */
 export async function loadEeRoutes(): Promise<{ routes: RouteObject[]; nav: NonNullable<EeRouteModule['nav'] & { path: string }>[] }> {
   try {
     const loaded = await Promise.all(Object.values(modules).map((load) => load()))
-    return {
-      routes: loaded.map((m) => ({ path: m.path, Component: m.default })),
-      nav: loaded.flatMap((m) => (m.nav ? [{ ...m.nav, path: m.path }] : [])),
-    }
+    eeNav = loaded.flatMap((m) => (m.nav ? [{ ...m.nav, path: m.path }] : []))
+    return { routes: loaded.map((m) => ({ path: m.path, Component: m.default })), nav: eeNav }
   } catch (err) {
     console.error('Commercial modules failed to load; continuing without them.', err)
     return { routes: [], nav: [] }

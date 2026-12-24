@@ -14,6 +14,7 @@ interface Props {
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+const LABELS = { signature: 'Signature', initials: 'Initials', text: 'Text', date: 'Date', check: 'Checkmark' } as const
 
 export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect, onChange, onDelete }: Props) {
   const drag = useRef<{ mode: 'move' | 'resize'; sx: number; sy: number; f: Field } | null>(null)
@@ -52,6 +53,17 @@ export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect,
     drag.current = null
   }
 
+  // Keyboard (DESIGN.md §5.7): arrows nudge by 1pt (Shift: 10pt). Delete is handled by the page.
+  const nudge = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).tagName === 'INPUT') return
+    const step = e.shiftKey ? 10 : 1
+    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
+    const d = moves[e.key]
+    if (!d) return
+    e.preventDefault()
+    onChange({ x: clamp(f.x + d[0], 0, page.width - f.w), y: clamp(f.y + d[1], 0, page.height - f.h) })
+  }
+
   const style: React.CSSProperties = {
     left: f.x * scale,
     top: f.y * scale,
@@ -63,6 +75,11 @@ export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect,
     <div
       className={`field field-${f.kind}${selected ? ' selected' : ''}`}
       style={style}
+      tabIndex={isText ? undefined : 0}
+      role={isText ? undefined : 'group'}
+      aria-label={isText ? undefined : `${LABELS[f.kind]} on page ${f.page + 1}. Arrow keys move it, Delete removes it.`}
+      onFocus={isText ? undefined : onSelect}
+      onKeyDown={nudge}
       onPointerDown={isText ? (e) => (e.stopPropagation(), onSelect()) : start('move')}
       onPointerMove={move}
       onPointerUp={end}
@@ -74,6 +91,7 @@ export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect,
           value={f.text ?? ''}
           autoFocus={autoFocus}
           placeholder="Type here"
+          aria-label={f.kind === 'date' ? 'Date' : 'Text'}
           spellCheck={false}
           style={{
             fontSize: (f.fontSize ?? 12) * scale,

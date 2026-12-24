@@ -2,6 +2,7 @@ import type { AuthSession, Entitlements, FeatureKey } from '@quillsign/core'
 import { lowestPlanWith, PLANS } from '@quillsign/core/plans'
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import { ToastProvider } from '../ui/Toast'
 import { getEntitlements, getMe, isApiClientError, logout as apiLogout, setCsrfToken } from './api'
 
 // Session + entitlements state for the signed-in app (docs/ARCHITECTURE.md §12). Owner: frontend-shell (#38).
@@ -75,7 +76,9 @@ function SessionProvider({ children }: { children: ReactNode }) {
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <SessionProvider>{children}</SessionProvider>
+      <SessionProvider>
+        <ToastProvider>{children}</ToastProvider>
+      </SessionProvider>
     </QueryClientProvider>
   )
 }
