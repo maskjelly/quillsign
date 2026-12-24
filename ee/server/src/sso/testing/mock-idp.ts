@@ -8,7 +8,8 @@ import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'j
 export interface MockUser {
   sub: string
   email?: string
-  email_verified?: boolean
+  /** Defaults to true; null leaves the claim out (an IdP that does not say). */
+  email_verified?: boolean | null
   name?: string
 }
 
@@ -94,7 +95,7 @@ export async function createMockIdp(opts: {
     const claims: Record<string, unknown> = { nonce: p.nonce, sub: p.user.sub, name: p.user.name }
     if (!idp.tamper.emailOnlyInUserinfo) {
       claims.email = p.user.email
-      claims.email_verified = p.user.email_verified
+      if (p.user.email_verified !== null) claims.email_verified = p.user.email_verified ?? true
     }
     Object.assign(claims, idp.tamper.claims)
     const key: CryptoKey = idp.tamper.foreignKey ? foreign.privateKey : keys.privateKey
@@ -144,7 +145,7 @@ export async function createMockIdp(opts: {
     if (method === 'GET' && path === '/userinfo') {
       const user = accessTokens.get(headers.get('authorization')?.replace(/^Bearer /, '') ?? '')
       if (!user) return json({ error: 'invalid_token' }, 401)
-      return json({ sub: user.sub, email: user.email, email_verified: user.email_verified, name: user.name })
+      return json({ sub: user.sub, email: user.email, email_verified: user.email_verified === null ? undefined : (user.email_verified ?? true), name: user.name })
     }
     return json({ error: 'not_found' }, 404)
   }

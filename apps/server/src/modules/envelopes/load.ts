@@ -16,7 +16,8 @@ export type SignatureRow = typeof signatures.$inferSelect
 
 export interface EnvelopeAggregate {
   envelope: EnvelopeRow
-  sender: { id: string; name: string; email: string; emailVerified: boolean }
+  /** closed: the account was deleted (users.deleted_at, task #113); never mail it (task #202). */
+  sender: { id: string; name: string; email: string; emailVerified: boolean; closed: boolean }
   documents: DocumentRow[]
   recipients: RecipientRow[]
   fields: FieldRow[]
@@ -51,7 +52,7 @@ export async function loadAggregate(db: Db | Tx, envelopeOrId: string | Envelope
   const envelope = typeof envelopeOrId === 'string' ? await getEnvelopeRow(db, envelopeOrId) : envelopeOrId
   const [senderRows, docs, recips, fieldRows, sigs] = await Promise.all([
     db
-      .select({ id: users.id, name: users.name, email: users.email, emailVerifiedAt: users.emailVerifiedAt })
+      .select({ id: users.id, name: users.name, email: users.email, emailVerifiedAt: users.emailVerifiedAt, deletedAt: users.deletedAt })
       .from(users)
       .where(eq(users.id, envelope.createdBy))
       .limit(1),
@@ -62,8 +63,8 @@ export async function loadAggregate(db: Db | Tx, envelopeOrId: string | Envelope
   ])
   const s = senderRows[0]
   const sender = s
-    ? { id: s.id, name: s.name, email: s.email, emailVerified: s.emailVerifiedAt !== null }
-    : { id: envelope.createdBy, name: 'Unknown sender', email: '', emailVerified: false }
+    ? { id: s.id, name: s.name, email: s.email, emailVerified: s.emailVerifiedAt !== null, closed: s.deletedAt !== null }
+    : { id: envelope.createdBy, name: 'Unknown sender', email: '', emailVerified: false, closed: false }
   return { envelope, sender, documents: docs, recipients: recips, fields: fieldRows, signatures: sigs }
 }
 

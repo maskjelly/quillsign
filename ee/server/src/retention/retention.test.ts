@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createEePlugin } from '../index'
 import { orgAuditEvents } from '../org-audit/schema'
-import { applyPolicy } from './service'
+import { applyPolicy, placeHold as placeHoldDirect } from './service'
 
 // ee retention policies + legal hold (task #100). The community job does the purging; the hook decides.
 
@@ -164,6 +164,24 @@ describe('legal hold', () => {
     expect(history.items).toHaveLength(1)
     await setSubscription(t.deps, owner.workspaceId, { plan: 'enterprise', provider: 'manual' })
     expect((await json<ApiError>(await placeHold(fresh, e.envelopeId), 409)).error.code).toBe('invalid_state')
+  })
+
+  it('purge winning the race between the route check and the hold transaction yields 409, not a hold (task #216)', async () => {
+    const owner = await setup()
+    await json(await putPolicy(owner, { mode: 'days', days: 30 }), 200)
+    const e = await seedFinishedEnvelope(t.deps, { workspaceId: owner.workspaceId, userId: owner.userId, finishedAt: daysAgo(60) })
+    // The route loaded the envelope (unpurged) and then the purge job committed before the hold transaction ran.
+    const env = { id: e.envelopeId, workspaceId: owner.workspaceId, title: 'Seeded agreement' }
+    expect((await runRetention(t.deps)).purged.map((p) => p.envelopeId)).toEqual([e.envelopeId])
+    const actor = { userId: owner.userId, label: 'Olive Owner', envelope: { type: 'user', id: owner.userId, label: 'Olive Owner' }, org: { type: 'user', id: owner.userId, label: 'Olive Owner' } }
+    const meta = { ip: null, userAgent: null }
+    const err = await placeHoldDirect(t.deps, env, actor as never, meta as never, 'Matter 2026-200').catch((x: unknown) => x)
+    expect(err).toMatchObject({ code: 'invalid_state' })
+    const history = await json<{ items: LegalHold[] }>(await t.request(`/api/ee/retention/envelopes/${e.envelopeId}/holds`, { headers: owner.headers() }), 200)
+    expect(history.items).toEqual([])
+    expect((await orgEvents(owner.workspaceId)).map((ev) => ev.type)).not.toContain('legal_hold.applied')
+    // Same through the API.
+    expect((await json<ApiError>(await placeHold(owner, e.envelopeId), 409)).error.code).toBe('invalid_state')
   })
 
   it('blocks deleting a draft; only owners/admins of the envelope workspace; foreign envelopes are 404', async () => {

@@ -66,3 +66,23 @@ export const teamAuditEvents = sqliteTable(
   },
   (t) => [uniqueIndex('team_audit_events_ws_seq_uq').on(t.workspaceId, t.seq)],
 )
+
+/**
+ * Members an admin explicitly removed (task #209). SSO just-in-time provisioning consults it and refuses to
+ * re-admit them; the row is cleared only when they accept a new invitation (authorized re-admission).
+ * Leaving voluntarily does not create a row.
+ */
+export const teamMemberRemovals = sqliteTable(
+  'team_member_removals',
+  {
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    removedBy: text('removed_by').references(() => users.id, { onDelete: 'set null' }),
+    removedAt: ts('removed_at').notNull(),
+  },
+  (t) => [uniqueIndex('team_member_removals_ws_user_uq').on(t.workspaceId, t.userId)],
+)

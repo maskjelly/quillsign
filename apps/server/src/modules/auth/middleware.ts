@@ -135,15 +135,22 @@ export async function loadEnvelopeFor(c: Context<AppEnv>, envelopeId: string, ne
 }
 
 const FULL_ACCESS: EnvelopeAccess = { seeAll: true, editAll: true }
+/** Without the policy provider the stored team sharing setting can't be read: members fall back to own-only. */
+const MEMBER_FAIL_CLOSED: EnvelopeAccess = { seeAll: false, editAll: false }
+/** Viewers read all envelopes under every team setting, so that much is safe without the provider. */
+const VIEWER_READ_ONLY: EnvelopeAccess = { seeAll: true, editAll: false }
 
 /**
  * What the caller may do with envelopes of `workspaceId` that others created (hooks.envelopeAccess, ee teams).
- * Owners/admins and Community instances always get full access. Use it for lists: `if (!a.seeAll) filter createdBy`.
+ * Owners/admins always get full access. Use it for lists: `if (!a.seeAll) filter createdBy`.
+ * With no hook (ee disabled on a database that has team members) this fails closed: members see only their own
+ * envelopes and viewers stay read-only, so a persisted own-only/read-only sharing setting is never widened.
  */
 export async function envelopeAccessFor(
   deps: Pick<Deps, 'hooks'>,
   input: { workspaceId: string; userId: string; role: WorkspaceRole },
 ): Promise<EnvelopeAccess> {
-  if (input.role === 'owner' || input.role === 'admin' || !deps.hooks.envelopeAccess) return FULL_ACCESS
+  if (input.role === 'owner' || input.role === 'admin') return FULL_ACCESS
+  if (!deps.hooks.envelopeAccess) return input.role === 'viewer' ? VIEWER_READ_ONLY : MEMBER_FAIL_CLOSED
   return deps.hooks.envelopeAccess(input)
 }

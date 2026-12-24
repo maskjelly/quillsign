@@ -113,6 +113,22 @@ describe('buildCertificate', () => {
     expect(text).toContain('Page 1 of')
   })
 
+  it('white-label header shows the workspace name instead of the Quillsign wordmark (task #198)', async () => {
+    const input = await sampleCertificateInput()
+    input.branding = { logoUrl: null, accentColor: null, whiteLabel: true, name: '  Okafor Legal  ' }
+    const text = (await pageTexts((await buildCertificate(input, { fonts, whiteLabel: true })).bytes)).join('\n')
+    // header = everything before the title; the event log's system actor ("Quillsign") is out of scope here
+    const head = (t: string) => t.slice(0, t.indexOf('Certificate of completion'))
+    expect(head(text)).toContain('Okafor Legal')
+    expect(head(text)).not.toMatch(/Quillsign/)
+    input.branding = { logoUrl: null, accentColor: null, whiteLabel: true, name: '  ' }
+    const bare = (await pageTexts((await buildCertificate(input, { fonts, whiteLabel: true })).bytes)).join('\n')
+    expect(bare).toContain('Certificate of completion')
+    expect(head(bare)).not.toMatch(/Quillsign/)
+    const plain = (await pageTexts((await buildCertificate(await sampleCertificateInput(), { fonts })).bytes)).join('\n')
+    expect(head(plain)).toContain('Quillsign')
+  })
+
   it('falls back to standard fonts without crashing on text they cannot encode', async () => {
     const cert = await buildCertificate(await sampleCertificateInput(), { fonts: EMPTY_FONT_SET })
     const text = (await pageTexts(cert.bytes)).join('\n')

@@ -27,6 +27,8 @@ export interface TemplateInstantiateOptions {
   prefill?: Record<string, string>
   /** Extra envelope.created audit data, e.g. { bulkSendId, row }. */
   auditData?: Record<string, JsonValue>
+  /** Role id -> access-code verifier (hashPassword format) used instead of a plaintext `accessCode`. */
+  accessCodeHashes?: Record<string, string | null>
 }
 
 export async function createEnvelopeFromTemplate(
@@ -73,6 +75,7 @@ export async function createEnvelopeFromTemplate(
       docIds.set(d.id, doc.id)
     }
 
+    const hashes = opts.accessCodeHashes
     await putRecipients(deps, await getEnvelopeRow(deps.db, envelopeId), {
       recipients: agg.roles.map((role) => {
         const person = byRole.get(role.id)!
@@ -85,7 +88,7 @@ export async function createEnvelopeFromTemplate(
           ...(person.accessCode !== undefined ? { accessCode: person.accessCode } : {}),
         }
       }),
-    })
+    }, hashes ? { accessCodeHashes: agg.roles.map((role) => hashes[role.id]) } : {})
     // Recipients keep the PUT order, which is the role order.
     const recipients = await loadRecipients(deps.db, envelopeId)
     const recipientByRole = new Map(agg.roles.map((role, i) => [role.id, recipients[i]!.id]))

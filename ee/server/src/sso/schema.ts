@@ -53,7 +53,12 @@ export const ssoDomains = sqliteTable(
   (t) => [uniqueIndex('sso_domains_connection_domain_uq').on(t.connectionId, t.domain)],
 )
 
-/** Link between an IdP subject and a Quillsign user, per connection. */
+/**
+ * Link between an IdP identity and a Quillsign user, per connection. The identity is the immutable pair
+ * (issuer, subject) (task #205): changing the connection's issuer starts a new trust relationship, so links made
+ * under the old issuer stop matching and the person relinks through a verified email. Rows from before the column
+ * existed carry issuer '' and never match.
+ */
 export const ssoIdentities = sqliteTable(
   'sso_identities',
   {
@@ -64,12 +69,13 @@ export const ssoIdentities = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    issuer: text('issuer').notNull().default(''),
     subject: text('subject').notNull(),
     email: text('email').notNull(), // as last asserted
     createdAt: ts('created_at').notNull(),
     lastLoginAt: ts('last_login_at').notNull(),
   },
-  (t) => [uniqueIndex('sso_identities_connection_subject_uq').on(t.connectionId, t.subject), index('sso_identities_user_idx').on(t.userId)],
+  (t) => [uniqueIndex('sso_identities_connection_issuer_subject_uq').on(t.connectionId, t.issuer, t.subject), index('sso_identities_user_idx').on(t.userId)],
 )
 
 /**

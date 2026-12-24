@@ -43,10 +43,19 @@ export const bulkSends = sqliteTable(
   ],
 )
 
-/** One CSV row = one envelope. `data` holds the parsed row (recipients, prefills, title). */
-export interface BulkSendRowData {
+/** A CSV row as parsed: may carry plaintext access codes. Never stored (see BulkSendRowData). */
+export interface ParsedRowData {
   title: string
   recipients: { roleId: string; roleName: string; name: string; email: string; accessCode: string | null }[]
+  /** template field id -> initial value */
+  prefill: Record<string, string>
+}
+
+/** One CSV row = one envelope, as stored in `data`. Access codes are kept only as verifiers (hashPassword format,
+ * the same as recipients.access_code_hash); `accessCode` is legacy plaintext that migrateBulkSendAccessCodes removes. */
+export interface BulkSendRowData {
+  title: string
+  recipients: { roleId: string; roleName: string; name: string; email: string; accessCodeHash?: string | null; accessCode?: string | null }[]
   /** template field id -> initial value */
   prefill: Record<string, string>
 }

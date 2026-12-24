@@ -1,11 +1,11 @@
 import { newId } from '@quillsign/core'
-import { memberships, setSubscription, users, workspaces, type OrgEvent } from '@quillsign/server/plugin-api'
+import { apiKeys, memberships, setSubscription, users, workspaces, type OrgEvent } from '@quillsign/server/plugin-api'
 import { CookieJar, createTestApp, seedUser, type SeededUser, type TestApp } from '@quillsign/server/testing'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createEePlugin } from '../index'
 import { normalizeDomain } from './domains'
-import { ssoConnections } from './schema'
+import { ssoConnections, ssoIdentities } from './schema'
 import { loadSecretBox } from './secrets'
 import { safeReturnTo } from './service'
 import { createMockIdp, type MockIdp, type MockUser } from './testing/mock-idp'
@@ -373,6 +373,8 @@ describe('enforce SSO', () => {
     expect(signup.status).toBe(201)
     await t.request('/api/auth/signup', { method: 'POST', headers: json, body: JSON.stringify({ name: 'Out', email: 'out@else.test', password: 'correct-horse-battery' }) })
     const conn = (await configured(owner, { enforce: true })).connection!
+    // bob verified his address earlier (an unverified account would be taken over by SSO with its password revoked, #204)
+    await t.deps.db.update(users).set({ emailVerifiedAt: t.clock() }).where(eq(users.email, 'bob@acme.test'))
     // bob is a member of the workspace (not required for enforcement, but typical)
     await t.deps.db.insert(memberships).values({ id: newId('mem'), workspaceId: ws, userId: (await t.deps.db.select().from(users).where(eq(users.email, 'bob@acme.test')))[0]!.id, role: 'member', createdAt: t.clock() })
 
@@ -430,5 +432,186 @@ describe('units', () => {
     for (const bad of ['localhost', '10.0.0.1', 'a@b.com', 'http://x.com', 'x.com/path', '-x.com', '']) expect(normalizeDomain(bad)).toBeNull()
     expect(safeReturnTo('/envelopes/1?x=1')).toBe('/envelopes/1?x=1')
     for (const bad of ['//evil.test', '/\\evil.test', 'https://evil.test', 'dashboard', undefined]) expect(safeReturnTo(bad)).toBe('/dashboard')
+  })
+})
+
+describe('SSO hardening (#209, #215)', () => {
+  it('does not JIT re-admit a member an admin removed until they accept a new invitation (#209)', async () => {
+    const { ws, owner } = await setup()
+    await configured(owner)
+    const dana = { sub: 'dana-sub', email: 'dana@acme.test', email_verified: true, name: 'Dana' }
+    const first = await ssoLogin(dana)
+    expect(first.callback.headers.get('location')).toBe(`${APP}/dashboard`)
+    const danaId = (await me(first.jar)).body.user.id
+
+    const removed = await t.request(`/api/ee/teams/${ws}/members/${danaId}`, { method: 'DELETE', headers: owner.headers() })
+    expect(removed.status).toBe(204)
+    const memberOf = async () => (await t.deps.db.select().from(memberships).where(eq(memberships.userId, danaId))).some((m) => m.workspaceId === ws)
+    expect(await memberOf()).toBe(false)
+
+    // Valid IdP identity, JIT on, seats free: still refused.
+    const back = await ssoLogin(dana)
+    expect(errorOf(back.callback)).toBe('not_provisioned')
+    expect(await memberOf()).toBe(false)
+    expect(events.filter((e) => e.type === 'sso.user_provisioned')).toHaveLength(1)
+
+    // Authorized re-admission: an invitation, accepted by Dana, lifts the block.
+    expect((await t.request(`/api/ee/teams/${ws}/invitations`, { method: 'POST', headers: owner.headers(json), body: JSON.stringify({ email: 'dana@acme.test', role: 'member' }) })).status).toBe(201)
+    const mail = (await t.outbox({ kind: 'team_invitation', to: 'dana@acme.test' })).at(-1)!
+    const token = new URL(mail.meta.links.accept!).searchParams.get('token')!
+    const session = (await (await t.request('/api/auth/me', { headers: { cookie: first.jar.header() } })).json()) as { csrfToken: string }
+    const accepted = await t.request('/api/ee/invitations/accept', {
+      method: 'POST',
+      headers: { ...json, cookie: first.jar.header(), 'x-csrf-token': session.csrfToken },
+      body: JSON.stringify({ token }),
+    })
+    expect(accepted.status).toBe(200)
+    expect(await memberOf()).toBe(true)
+    expect((await ssoLogin(dana)).callback.headers.get('location')).toBe(`${APP}/dashboard`)
+  })
+
+  it('requires a fresh client secret when the issuer, client ID or token endpoint changes (#215)', async () => {
+    const { ws, owner } = await setup()
+    await configured(owner)
+    const evil = await createMockIdp({ clientId: CLIENT_ID, clientSecret: 'evil', clock: t.clock, issuer: 'https://evil.test' })
+    const real = idp
+    idp = { ...real, fetch: (input, init) => (String(input instanceof Request ? input.url : input).startsWith('https://evil.test') ? evil.fetch(input, init) : real.fetch(input, init)) }
+    const rowNow = async () => (await t.deps.db.select().from(ssoConnections).where(eq(ssoConnections.workspaceId, ws)))[0]!
+    const before = await rowNow()
+
+    const expectRefused = async (body: Record<string, unknown>) => {
+      const res = await putConnection(owner, body)
+      expect(res.status).toBe(422)
+      expect(await res.json()).toMatchObject({ error: { code: 'validation_failed', details: [{ path: 'clientSecret' }] } })
+    }
+    await expectRefused({ issuer: 'https://evil.test', clientId: CLIENT_ID })
+    await expectRefused({ issuer: baseConnection.issuer, clientId: 'other-client' })
+    // Token endpoint moved at the IdP (rediscovery yields a different one than stored).
+    await t.deps.db.update(ssoConnections).set({ config: { ...before.config, tokenEndpoint: 'https://idp.acme.test/old-token' } }).where(eq(ssoConnections.id, before.id))
+    await expectRefused({ issuer: baseConnection.issuer, clientId: CLIENT_ID })
+    await t.deps.db.update(ssoConnections).set({ config: before.config }).where(eq(ssoConnections.id, before.id))
+
+    const unchanged = await rowNow()
+    expect(unchanged.config).toEqual(before.config)
+    expect(unchanged.secretSealed).toBe(before.secretSealed)
+    expect(evil.requests.some((r) => r.path === '/token')).toBe(false)
+
+    // Same destination without a secret is still fine; a new destination with a new secret is accepted.
+    expect((await putConnection(owner, { issuer: baseConnection.issuer, clientId: CLIENT_ID, displayName: 'Renamed' })).status).toBe(200)
+    expect((await putConnection(owner, { issuer: 'https://evil.test', clientId: CLIENT_ID, clientSecret: 'evil' })).status).toBe(200)
+    expect((await rowNow()).secretSealed).not.toBe(before.secretSealed)
+  })
+})
+
+describe('SSO account linking hardening (#203, #204, #205)', () => {
+  const userByEmail = async (email: string) => (await t.deps.db.select().from(users).where(eq(users.email, email)))[0]
+
+  it('#203: refuses email-based linking and provisioning unless the IdP positively verified the mailbox', async () => {
+    const { owner } = await setup()
+    await configured(owner)
+    const victim = await seedUser(t.deps, { email: 'cfo@acme.test' })
+    await t.deps.db.update(users).set({ emailVerifiedAt: t.clock() }).where(eq(users.id, victim.userId))
+
+    // An IdP that omits email_verified (e.g. lets users type any address) cannot claim an existing account...
+    const takeover = await ssoLogin({ sub: 'attacker-sub', email: 'cfo@acme.test', email_verified: null })
+    expect(errorOf(takeover.callback)).toBe('email_unverified')
+    expect((await me(takeover.jar)).status).toBe(401)
+    // ...nor provision a new one, even with the address only in userinfo.
+    expect(errorOf((await ssoLogin({ sub: 'n1', email: 'new@acme.test', email_verified: null })).callback)).toBe('email_unverified')
+    idp.tamper = { emailOnlyInUserinfo: true }
+    expect(errorOf((await ssoLogin({ sub: 'n2', email: 'new@acme.test', email_verified: null })).callback)).toBe('email_unverified')
+    idp.tamper = {}
+    expect(await userByEmail('new@acme.test')).toBeUndefined()
+    expect(await t.deps.db.select().from(ssoIdentities)).toHaveLength(0)
+    expect(events.filter((e) => e.type === 'auth.sso_login_failed').map((e) => e.data?.reason)).toEqual(['email_unverified', 'email_unverified', 'email_unverified'])
+
+    // Positive proof links; afterwards the (issuer, subject) link alone identifies the person.
+    const linked = await ssoLogin({ sub: 'cfo-sub', email: 'cfo@acme.test' })
+    expect((await me(linked.jar)).body.user.id).toBe(victim.userId)
+    const again = await ssoLogin({ sub: 'cfo-sub', email: 'cfo@acme.test', email_verified: null })
+    expect((await me(again.jar)).body.user.id).toBe(victim.userId)
+  })
+
+  it('#204: a pre-registered unverified account is taken over with its sessions, API keys and password revoked', async () => {
+    const { owner } = await setup()
+    await configured(owner)
+    // The attacker registers the employee's address before SSO enrollment (never verified) and mints credentials.
+    const squat = await t.request('/api/auth/signup', {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({ name: 'Squatter', email: 'emp@acme.test', password: 'attacker-password-1' }),
+    })
+    expect(squat.status).toBe(201)
+    const squatJar = new CookieJar()
+    squatJar.store(squat)
+    expect((await me(squatJar)).status).toBe(200)
+    const before = (await userByEmail('emp@acme.test'))!
+    expect(before.emailVerifiedAt).toBeNull()
+    const personal = (await me(squatJar)).body.workspaces[0]!.id
+    await t.deps.db.insert(apiKeys).values({ id: newId('key'), workspaceId: personal, createdBy: before.id, name: 'backdoor', prefix: 'abcdefgh', keyHash: 'h'.repeat(64), createdAt: t.clock() })
+
+    // The genuine employee's first SSO login.
+    const { callback, jar } = await ssoLogin({ sub: 'emp-sub', email: 'emp@acme.test', name: 'Employee' })
+    expect(callback.headers.get('location')).toBe(`${APP}/dashboard`)
+    expect((await me(jar)).body.user).toMatchObject({ id: before.id, emailVerified: true })
+
+    const after = (await userByEmail('emp@acme.test'))!
+    expect(after.passwordHash).not.toBe(before.passwordHash)
+    expect(after.emailVerifiedAt).not.toBeNull()
+    expect((await me(squatJar)).status).toBe(401) // the squatter's session is gone
+    const [key] = await t.deps.db.select().from(apiKeys).where(eq(apiKeys.createdBy, before.id))
+    expect(key!.revokedAt).not.toBeNull()
+    const login = await t.request('/api/auth/login', { method: 'POST', headers: json, body: JSON.stringify({ email: 'emp@acme.test', password: 'attacker-password-1' }) })
+    expect(login.status).toBe(401)
+    expect(events.find((e) => e.type === 'auth.email_verified')).toMatchObject({ data: { method: 'sso', credentialsRevoked: true }, target: { id: before.id } })
+  })
+
+  it('#204: a verified account is linked without touching its credentials', async () => {
+    const { owner } = await setup()
+    await configured(owner)
+    const amy = await seedUser(t.deps, { email: 'amy@acme.test' })
+    await t.deps.db.update(users).set({ emailVerifiedAt: t.clock() }).where(eq(users.id, amy.userId))
+    const { jar } = await ssoLogin({ sub: 'amy-sub', email: 'amy@acme.test' })
+    expect((await me(jar)).body.user.id).toBe(amy.userId)
+    expect((await t.request('/api/auth/me', { headers: amy.headers() })).status).toBe(200)
+    expect(events.some((e) => e.type === 'auth.email_verified')).toBe(false)
+  })
+
+  it('#205: links are bound to the issuer; after an issuer change a reused subject does not resolve to the old user', async () => {
+    const { owner } = await setup()
+    await configured(owner)
+    const fox = await ssoLogin({ sub: 'sub-1', email: 'fox@acme.test' })
+    const foxId = (await me(fox.jar)).body.user.id
+    expect((await t.deps.db.select().from(ssoIdentities))[0]).toMatchObject({ issuer: 'https://idp.acme.test', subject: 'sub-1', userId: foxId })
+
+    // The admin moves the connection to a different IdP, which happens to reuse subject "sub-1" for someone else.
+    idp = await createMockIdp({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, clock: t.clock, issuer: 'https://idp2.acme.test' })
+    expect((await putConnection(owner, { ...baseConnection, issuer: 'https://idp2.acme.test' })).status).toBe(200)
+
+    // Without a verified email the reused subject gets nothing (no silent mapping to Fox).
+    expect(errorOf((await ssoLogin({ sub: 'sub-1', email: 'walter@acme.test', email_verified: null })).callback)).toBe('email_unverified')
+    // With one it is a fresh, verified relink to the asserted person, never Fox's account.
+    const walter = await ssoLogin({ sub: 'sub-1', email: 'walter@acme.test' })
+    const walterId = (await me(walter.jar)).body.user.id
+    expect(walterId).not.toBe(foxId)
+    expect((await me(walter.jar)).body.user.email).toBe('walter@acme.test')
+    // Fox relinks under the new issuer through his verified email.
+    const foxAgain = await ssoLogin({ sub: 'fox-new', email: 'fox@acme.test' })
+    expect((await me(foxAgain.jar)).body.user.id).toBe(foxId)
+    const links = await t.deps.db.select().from(ssoIdentities)
+    expect(links.map((l) => [l.issuer, l.subject, l.userId]).sort()).toEqual(
+      [
+        ['https://idp.acme.test', 'sub-1', foxId],
+        ['https://idp2.acme.test', 'fox-new', foxId],
+        ['https://idp2.acme.test', 'sub-1', walterId],
+      ].sort(),
+    )
+  })
+
+  it('#205: rejects over-long subjects instead of truncating them into a shared prefix', async () => {
+    const { owner } = await setup()
+    await configured(owner)
+    expect(errorOf((await ssoLogin({ sub: 'a'.repeat(256), email: 'long@acme.test' })).callback)).toBe('token_invalid')
+    expect(await userByEmail('long@acme.test')).toBeUndefined()
   })
 })

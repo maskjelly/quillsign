@@ -3,6 +3,7 @@ import { LIMITS } from '@quillsign/core/api/schemas'
 import {
   AppError,
   createRouter,
+  envelopeAccessFor,
   notFound,
   parseWith,
   requestMeta,
@@ -95,18 +96,28 @@ async function readUpload(c: Context<AppEnv>): Promise<CreateInput> {
   }
 }
 
-/** A batch of a workspace the caller belongs to (404 otherwise, never 403 for foreign ids). */
+/**
+ * A batch of a workspace the caller belongs to and may see under the workspace's envelope sharing policy
+ * (envelopeAccessFor, the rule of the envelope list): a member limited to their own envelopes sees only batches
+ * they started. 404 otherwise, never 403 for ids the caller may not see.
+ */
 async function loadBatchFor(c: Context<AppEnv>, deps: Deps, need: 'read' | 'write'): Promise<{ batch: BulkSendRecord; auth: AuthContext }> {
   const batch = await getBulkSend(deps, c.req.param('id') ?? '')
   if (!batch) throw notFound('Bulk send not found.')
+  let found: { batch: BulkSendRecord; auth: AuthContext }
   try {
     const { auth, role } = await requireWorkspaceRole(c, batch.workspaceId, need)
     // The caller's role in the batch's workspace (which need not be the active one).
-    return { batch, auth: { ...auth, workspaceId: batch.workspaceId, role } }
+    found = { batch, auth: { ...auth, workspaceId: batch.workspaceId, role } }
   } catch (err) {
     if (err instanceof AppError && err.code === 'not_found') throw notFound('Bulk send not found.')
     throw err
   }
+  if (batch.createdBy !== found.auth.userId) {
+    const access = await envelopeAccessFor(deps, { workspaceId: batch.workspaceId, userId: found.auth.userId, role: found.auth.role })
+    if (!access.seeAll) throw notFound('Bulk send not found.')
+  }
+  return found
 }
 
 /** Opaque cursors: "<createdAtMs>.<id>" for batches, the row number for rows. */
@@ -139,12 +150,15 @@ export function bulkSendRoutes(deps: Deps) {
     const q = parseWith(listQuery, c.req.query())
     const limit = q.limit ?? 20
     const cur = decodeBatchCursor(q.cursor)
+    // Team envelope sharing (ee): members may be limited to the batches they started, like envelopes.
+    const access = await envelopeAccessFor(deps, { workspaceId: auth.workspaceId, userId: auth.userId, role: auth.role })
     const rows = await deps.db
       .select()
       .from(bulkSends)
       .where(
         and(
           eq(bulkSends.workspaceId, auth.workspaceId),
+          access.seeAll ? undefined : eq(bulkSends.createdBy, auth.userId),
           cur ? or(lt(bulkSends.createdAt, cur.at), and(eq(bulkSends.createdAt, cur.at), lt(bulkSends.id, cur.id))) : undefined,
         ),
       )

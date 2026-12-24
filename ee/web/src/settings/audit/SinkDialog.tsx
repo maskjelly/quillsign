@@ -48,6 +48,9 @@ export function SinkDialog({ sink, onClose, onCreate, onUpdate }: SinkDialogProp
   const errors = fieldErrors(error)
   const editing = !!sink
   const https = d.kind === 'https'
+  // The server drops a stored header value when the URL changes (task #214); prompt for it again.
+  const urlChanged = !!sink?.hasAuthHeaderValue && d.url.trim() !== (sink.url ?? '')
+  const storedValueKept = !!sink?.hasAuthHeaderValue && !urlChanged
 
   const body = (): CreateOrgAuditSinkRequest => {
     const port = Number.parseInt(d.port, 10)
@@ -165,12 +168,18 @@ export function SinkDialog({ sink, onClose, onCreate, onUpdate }: SinkDialogProp
                 label="Header value"
                 type="password"
                 revealable
-                placeholder={sink?.hasAuthHeaderValue ? '••••••••  stored' : 'Splunk 1a2b…'}
+                placeholder={storedValueKept ? '••••••••  stored' : 'Splunk 1a2b…'}
                 value={d.authHeaderValue}
                 onChange={(e) => set('authHeaderValue', e.target.value)}
                 error={errors.authHeaderValue}
                 disabled={!d.authHeaderName.trim()}
-                hint={sink?.hasAuthHeaderValue ? 'Leave blank to keep the stored value.' : 'Write-only: never shown again.'}
+                hint={
+                  storedValueKept
+                    ? 'Leave blank to keep the stored value.'
+                    : urlChanged
+                      ? 'The URL changed, so the stored value will be cleared. Enter it again to keep sending it.'
+                      : 'Write-only: never shown again.'
+                }
                 autoComplete="off"
               />
             </div>

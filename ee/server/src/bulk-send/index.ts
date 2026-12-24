@@ -16,3 +16,4 @@ export function registerBulkSend(app: Hono<AppEnv>, deps: Deps): void {
 }
 
 export { processBulkSends } from './job'
+export { migrateBulkSendAccessCodes } from './service'

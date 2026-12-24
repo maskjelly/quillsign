@@ -25,7 +25,13 @@ import { envelopes, fields, recipients } from './schema'
 
 type PutInput = z.output<typeof putRecipientsRequestSchema>
 
-export async function putRecipients(deps: Deps, env: EnvelopeRow, input: PutInput): Promise<void> {
+export interface PutRecipientsOptions {
+  /** Per recipient (same index): an access-code verifier already made with hashPassword, used instead of hashing
+   * `accessCode` (ee bulk send stores only verifiers, never plaintext codes). null clears the code. */
+  accessCodeHashes?: (string | null | undefined)[]
+}
+
+export async function putRecipients(deps: Deps, env: EnvelopeRow, input: PutInput, opts: PutRecipientsOptions = {}): Promise<void> {
   assertDraft(env)
   const seen = new Map<string, number>()
   for (const [i, r] of input.recipients.entries()) {
@@ -36,7 +42,14 @@ export async function putRecipients(deps: Deps, env: EnvelopeRow, input: PutInpu
     seen.set(r.email, i)
   }
   // Hash new access codes before the transaction (scrypt is slow).
-  const codeHashes = await Promise.all(input.recipients.map((r) => (typeof r.accessCode === 'string' ? hashPassword(r.accessCode) : null)))
+  const preHashed = opts.accessCodeHashes
+  const codeHashes = await Promise.all(
+    input.recipients.map((r, i) => {
+      const given = preHashed?.[i]
+      if (given !== undefined) return given
+      return typeof r.accessCode === 'string' ? hashPassword(r.accessCode) : null
+    }),
+  )
 
   await runInTx(deps.db, async (tx) => {
     await claimDraft(deps, tx, env.id)
@@ -54,7 +67,7 @@ export async function putRecipients(deps: Deps, env: EnvelopeRow, input: PutInpu
     const used = existing.filter((r) => keep.has(r.id)).map((r) => r.colorIndex)
     const now = deps.clock()
     for (const [i, r] of input.recipients.entries()) {
-      const accessCodeHash = r.accessCode === undefined ? undefined : codeHashes[i]
+      const accessCodeHash = r.accessCode === undefined && preHashed?.[i] === undefined ? undefined : codeHashes[i]
       if (r.id) {
         const prev = byId.get(r.id)!
         await tx

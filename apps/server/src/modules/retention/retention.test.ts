@@ -250,6 +250,18 @@ describe('retention job rules', () => {
     expect(mails[0]!.text).toContain('"Lease"')
   })
 
+  it('a closed account (deleted_at set) gets no retention mail, but the warning is recorded so the purge proceeds (task #202)', async () => {
+    await cloudApp()
+    const u = await seedUser(t.deps, { email: 'gone@example.com' })
+    const e = await seedFinishedEnvelope(t.deps, { workspaceId: u.workspaceId, userId: u.userId, title: 'NDA' })
+    await t.deps.db.update(users).set({ email: `deleted-${u.userId}@deleted.invalid`, deletedAt: t.clock() }).where(eq(users.id, u.userId))
+    t.clock.advance(335 * DAY_MS)
+    const r = await runRetention(t.deps)
+    expect(r.warned.map((w) => w.envelopeId)).toEqual([e.envelopeId])
+    expect(await t.outbox({ kind: 'retention_warning' })).toEqual([])
+    expect(await t.deps.db.select().from(retentionWarnings)).toHaveLength(1)
+  })
+
   it('retries blob deletes that failed during a purge', async () => {
     t = await createTestApp({ mode: 'cloud', retentionWarningDays: 0 })
     const u = await seedUser(t.deps)

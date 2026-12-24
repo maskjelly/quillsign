@@ -396,6 +396,8 @@ describe('#80 sign now', () => {
 describe('#95 send authority', () => {
   it('cloud: an unverified member cannot send a verified colleague\'s draft', async () => {
     const cloud = await createTestApp({ mode: 'cloud' })
+    // A team set to 'edit_all' (ee hook); without the hook members are own-only (#208).
+    cloud.deps.hooks.envelopeAccess = async () => ({ seeAll: true, editAll: true })
     try {
       const owner = await signupAndLogin(cloud, { email: 'olga@example.com', name: 'Olga' })
       await verifyEmail(cloud, owner.user.id)

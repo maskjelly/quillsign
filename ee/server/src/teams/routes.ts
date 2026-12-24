@@ -41,7 +41,7 @@ import type { WorkspaceRole } from '@quillsign/core'
 import { appendTeamEvent, readTeamAudit, type TeamEventInput } from './audit'
 import { teamInvitationMail } from './mail'
 import { canChangeRole, canInvite, canLeave, canManageInvitation, canRemove, isTeamAdmin, ROLE_RANK, type Verdict } from './policy'
-import { teamInvitations } from './schema'
+import { teamInvitations, teamMemberRemovals } from './schema'
 import {
   countOwners,
   findPendingInvitation,
@@ -400,6 +400,13 @@ export function teamsRoutes(deps: Deps) {
       const res = await removeMembership(tx, { workspaceId, userId: target.userId, now })
       if (!res) throw notFound('Member not found.')
       await assertHasOwner(tx, workspaceId)
+      if (type === 'team.member_removed') {
+        // Explicit removal sticks: SSO JIT provisioning will not re-admit them until they accept an invitation (#209).
+        await tx
+          .insert(teamMemberRemovals)
+          .values({ workspaceId, userId: target.userId, removedBy: auth.userId, removedAt: now })
+          .onConflictDoUpdate({ target: [teamMemberRemovals.workspaceId, teamMemberRemovals.userId], set: { removedBy: auth.userId, removedAt: now } })
+      }
       await appendTeamEvent(tx, {
         workspaceId,
         type,
@@ -504,6 +511,10 @@ export function invitationRoutes(deps: Deps) {
           if (seats.limit !== null && seats.members + 1 > seats.limit) throw seatsExceeded(seats.limit, seats.used)
           await addMembership(tx, { workspaceId: inv.workspaceId, userId: auth.userId, role: inv.role, now })
         }
+        // An accepted invitation is the authorized re-admission that lifts an explicit removal (#209).
+        await tx
+          .delete(teamMemberRemovals)
+          .where(and(eq(teamMemberRemovals.workspaceId, inv.workspaceId), eq(teamMemberRemovals.userId, auth.userId)))
         await appendTeamEvent(tx, {
           workspaceId: inv.workspaceId,
           type: 'team.invitation_accepted',

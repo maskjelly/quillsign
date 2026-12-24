@@ -103,7 +103,7 @@ You are responsible for your content and for having the rights you need to use i
 - **Signer access.** A signer can download the completed document from their signing link, without an account, for [[SIGNER_DOWNLOAD_PERIOD]] after completion, or until the envelope is deleted under the sender's retention period if that is sooner.
 - **Audit trail.** The audit trail of a sent envelope cannot be edited or partly deleted by anyone, including the sender and us. It is removed only when the whole envelope is deleted.
 - **Drafts.** You can delete a draft at any time. A sent envelope cannot be deleted from the dashboard, because other people rely on it as a record. To ask for a sent envelope to be deleted, contact [[CONTACT_EMAIL_PRIVACY]].
-- **Closing your account.** When your account is closed we delete or anonymize your content within [[ACCOUNT_DELETION_DAYS]] days, except for copies in backups, which expire on their normal schedule, and information we must keep by law. Recipients keep the copies that were already sent to them.
+- **Closing your account.** You can export your data and delete your account yourself in Settings > Profile. When your account is closed we delete or anonymize your content within [[ACCOUNT_DELETION_DAYS]] days, except for copies in backups, which expire on their normal schedule, and information we must keep by law. Recipients keep the copies that were already sent to them.
 
 ## 11. Acceptable use
 

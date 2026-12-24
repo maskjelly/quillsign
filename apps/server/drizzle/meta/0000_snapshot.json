@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8e004376-24a1-48e2-ab3c-840eeb487297",
+  "id": "8d1f72cb-c5dd-4b1a-a956-d910cdf91445",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "api_keys": {
@@ -5814,6 +5814,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "issuer": {
+          "name": "issuer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
         "subject": {
           "name": "subject",
           "type": "text",
@@ -5844,10 +5852,11 @@
         }
       },
       "indexes": {
-        "sso_identities_connection_subject_uq": {
-          "name": "sso_identities_connection_subject_uq",
+        "sso_identities_connection_issuer_subject_uq": {
+          "name": "sso_identities_connection_issuer_subject_uq",
           "columns": [
             "connection_id",
+            "issuer",
             "subject"
           ],
           "isUnique": true
@@ -6235,6 +6244,93 @@
           "tableTo": "users",
           "columnsFrom": [
             "accepted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "team_member_removals": {
+      "name": "team_member_removals",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "removed_by": {
+          "name": "removed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "team_member_removals_ws_user_uq": {
+          "name": "team_member_removals_ws_user_uq",
+          "columns": [
+            "workspace_id",
+            "user_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "team_member_removals_workspace_id_workspaces_id_fk": {
+          "name": "team_member_removals_workspace_id_workspaces_id_fk",
+          "tableFrom": "team_member_removals",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "team_member_removals_user_id_users_id_fk": {
+          "name": "team_member_removals_user_id_users_id_fk",
+          "tableFrom": "team_member_removals",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "team_member_removals_removed_by_users_id_fk": {
+          "name": "team_member_removals_removed_by_users_id_fk",
+          "tableFrom": "team_member_removals",
+          "tableTo": "users",
+          "columnsFrom": [
+            "removed_by"
           ],
           "columnsTo": [
             "id"

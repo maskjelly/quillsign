@@ -11,6 +11,7 @@ import { envelopeUrl } from '../envelopes/service'
 import { readVerifiedForServing } from '../files/integrity'
 import { FileIntegrityError } from '../files/service'
 import { notifyCompleted } from '../notifications/notify'
+import { persistedVerificationMethod } from '../signing/persisted-verification'
 import { signingTokens } from '../signing/schema'
 import { hashToken, issueSigningToken, signLink } from '../signing/tokens'
 import { completionDeliveries } from './schema'
@@ -49,7 +50,15 @@ async function recipientIsProtected(
 ): Promise<boolean> {
   if (input.hasAccessCode) return true
   const hook = deps.hooks.recipientVerificationRequired
-  if (!hook) return false
+  if (!hook) {
+    // No plugin loaded: a requirement it stored earlier still protects the recipient (task #207).
+    try {
+      return (await persistedVerificationMethod(deps.db, input.recipientId)) !== null
+    } catch (err) {
+      deps.log.error('stored verification lookup failed; mailing the link only', { envelopeId: input.envelopeId, recipientId: input.recipientId, err })
+      return true
+    }
+  }
   try {
     return await hook({ envelopeId: input.envelopeId, workspaceId: input.workspaceId, recipientId: input.recipientId })
   } catch (err) {
@@ -69,14 +78,14 @@ export async function enqueueCompletionMail(
   tx: Tx,
   input: {
     envelopeId: string
-    sender: { id: string; name: string; email: string }
+    sender: { id: string; name: string; email: string; closed?: boolean }
     recipients: { id: string; name: string; email: string }[]
   },
 ): Promise<void> {
   const now = deps.clock()
   const base = { envelopeId: input.envelopeId, status: 'pending' as const, attempts: 0, nextAttemptAt: now, createdAt: now, updatedAt: now }
   const rows: (typeof completionDeliveries.$inferInsert)[] = []
-  if (input.sender.email) rows.push({ ...base, party: 'sender', userId: input.sender.id, name: input.sender.name, email: input.sender.email })
+  if (input.sender.email && !input.sender.closed) rows.push({ ...base, party: 'sender', userId: input.sender.id, name: input.sender.name, email: input.sender.email })
   for (const r of input.recipients) {
     if (r.email === input.sender.email) continue // the sender downloads from the dashboard
     rows.push({ ...base, party: r.id, recipientId: r.id, name: r.name, email: r.email })

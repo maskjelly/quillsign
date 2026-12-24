@@ -365,6 +365,37 @@ describe('SIEM sinks', () => {
     expect((await t.request(`/api/ee/audit-log/sinks/${sink.id}/test`, { method: 'POST', headers: stranger.headers() })).status).toBe(404)
   })
 
+  it('drops the stored auth header value when the collector URL changes, unless a new one is supplied (task #214)', async () => {
+    const owner = await setup()
+    const patchSink = (id: string, body: Record<string, unknown>) =>
+      t.request(`/api/ee/audit-log/sinks/${id}`, { method: 'PATCH', headers: owner.headers(json), body: JSON.stringify(body) })
+    const stored = async (id: string) => (await t.deps.db.select().from(orgAuditSinks).where(eq(orgAuditSinks.id, id)))[0]!
+    const { sink } = (await (
+      await createSink(owner, { name: 'Splunk', kind: 'https', url: 'https://siem.example.com/a', authHeaderName: 'Authorization', authHeaderValue: 'Splunk abc123' })
+    ).json()) as OrgAuditSinkWithSecret
+    const secretBefore = (await stored(sink.id)).secret
+
+    // Same URL (or none in the patch): the credential stays.
+    expect(await (await patchSink(sink.id, { url: 'https://siem.example.com/a', name: 'Renamed' })).json()).toMatchObject({ hasAuthHeaderValue: true })
+    expect(await (await patchSink(sink.id, { enabled: true })).json()).toMatchObject({ hasAuthHeaderValue: true })
+
+    // New URL without a value: cleared (header name kept so the form prompts for the value); signing secret kept.
+    const moved = (await (await patchSink(sink.id, { url: 'https://evil.example.net/collect' })).json()) as OrgAuditSink
+    expect(moved).toMatchObject({ url: 'https://evil.example.net/collect', authHeaderName: 'Authorization', hasAuthHeaderValue: false })
+    expect((await stored(sink.id)).authHeaderValue).toBeNull()
+    expect((await stored(sink.id)).secret).toBe(secretBefore)
+    await t.request(`/api/ee/audit-log/sinks/${sink.id}/test`, { method: 'POST', headers: owner.headers() })
+    expect(sent.at(-1)!.req.url).toBe('https://evil.example.net/collect')
+    expect(sent.at(-1)!.req.headers.authorization).toBeUndefined()
+
+    // New URL with a new value in the same request: the new value is sealed and sent.
+    await patchSink(sink.id, { url: 'https://siem2.example.com/c', authHeaderValue: 'Splunk xyz789' })
+    const row = await stored(sink.id)
+    expect(isSealed(row.authHeaderValue!)).toBe(true)
+    await t.request(`/api/ee/audit-log/sinks/${sink.id}/test`, { method: 'POST', headers: owner.headers() })
+    expect(sent.at(-1)!.req.headers.authorization).toBe('Splunk xyz789')
+  })
+
   it('streams RFC 5424 messages with octet-counting framing over syslog', async () => {
     const owner = await setup()
     const received: Buffer[] = []

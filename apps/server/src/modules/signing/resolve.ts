@@ -9,6 +9,7 @@ import { AppError } from '../../platform/errors'
 import { getEnvelopeRow, loadRecipients, type EnvelopeRow, type RecipientRow } from '../envelopes/load'
 import { expireIfDue } from '../envelopes/service'
 import { signerSessions, signingTokens } from './schema'
+import { persistedVerificationMethod, unavailableVerificationView } from './persisted-verification'
 import { EMBEDDED_SESSION_MS, hashToken, TOKEN_RE } from './tokens'
 
 // Token scope resolution (docs/ARCHITECTURE.md §5): path token -> (envelope, recipient, scope), plus the
@@ -34,6 +35,8 @@ export interface SignerContext {
   accessCodePassed: boolean
   /** Extra verification required by a plugin (ee SMS code), null when none. */
   verification: SignerVerificationView | null
+  /** A stored verification requirement whose verifier is not loaded: never unlocks (task #207). */
+  verificationUnavailable?: boolean
   /** accessCodePassed and (no verification or verification.verified): may see documents and act. */
   unlocked: boolean
   /** Opened from an ee embedded signing session: the sender's app authenticated the signer (docs/EMBEDDING.md). */
@@ -90,16 +93,23 @@ export async function resolveSignerToken(c: Context<AppEnv>, token: string): Pro
   // An embedded session is authenticated by the sender's app that opened it. Third-party iframes cannot carry
   // the qs_signer / SMS cookies, so access-code and SMS checks are not asked again (docs/EMBEDDING.md).
   const accessCodePassed = embedded || (await hasSignerSession(c, recipient))
-  const verification =
-    scope !== 'closed' && !embedded && deps.hooks.signerVerification
-      ? await deps.hooks.signerVerification(c, { envelopeId: envelope.id, workspaceId: envelope.workspaceId, recipientId: recipient.id })
-      : null
-  return withAccessCode({ tokenId: row.id, scope, envelope, recipient, recipients, accessCodePassed, verification, unlocked: false, embedded, viaAccount: row.purpose === 'account' }, accessCodePassed)
+  let verification: SignerVerificationView | null = null
+  let verificationUnavailable = false
+  if (scope !== 'closed' && !embedded) {
+    if (deps.hooks.signerVerification) {
+      verification = await deps.hooks.signerVerification(c, { envelopeId: envelope.id, workspaceId: envelope.workspaceId, recipientId: recipient.id })
+    } else if (await persistedVerificationMethod(deps.db, recipient.id)) {
+      // A stored SMS requirement with no verifier loaded (e.g. an ee database opened in Community): fail closed (#207).
+      verification = unavailableVerificationView()
+      verificationUnavailable = true
+    }
+  }
+  return withAccessCode({ tokenId: row.id, scope, envelope, recipient, recipients, accessCodePassed, verification, verificationUnavailable, unlocked: false, embedded, viaAccount: row.purpose === 'account' }, accessCodePassed)
 }
 
 /** Recompute `unlocked` after the access code state changed (e.g. the code was just entered). */
 export function withAccessCode(ctx: SignerContext, accessCodePassed: boolean): SignerContext {
-  return { ...ctx, accessCodePassed, unlocked: accessCodePassed && (!ctx.verification || ctx.verification.verified) }
+  return { ...ctx, accessCodePassed, unlocked: accessCodePassed && !ctx.verificationUnavailable && (!ctx.verification || ctx.verification.verified) }
 }
 
 async function hasSignerSession(c: Context<AppEnv>, recipient: RecipientRow): Promise<boolean> {
@@ -152,6 +162,9 @@ export function assertUnlocked(ctx: SignerContext): void {
     throw new AppError('access_code_required', 'Enter the access code from the sender to continue.', {
       attemptsLeft: Math.max(0, 5 - ctx.recipient.accessCodeFailures),
     })
+  }
+  if (ctx.verificationUnavailable) {
+    throw new AppError('verification_unavailable', 'This document needs a verification step that is not available right now. Ask the sender for help.', { method: ctx.verification?.method ?? 'sms' })
   }
   const v = ctx.verification
   if (v?.locked) throw new AppError('verification_locked', 'Too many wrong codes. Ask the sender to send the document again.', { method: v.method })

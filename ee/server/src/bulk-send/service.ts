@@ -12,6 +12,7 @@ import {
   AppError,
   entitlementsFor,
   getTemplateRow,
+  hashPassword,
   loadTemplateAggregate,
   notFound,
   orgActorFor,
@@ -27,9 +28,9 @@ import {
   type Tx,
   type WorkspaceEntitlements,
 } from '@quillsign/server/plugin-api'
-import { and, count, desc, eq, inArray } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, like } from 'drizzle-orm'
 import { analyzeCsv, BULK_SEND_MAX_ERRORS, type BulkTemplate, type CsvAnalysis } from './analyze'
-import { bulkSendEvents, bulkSendRows, bulkSends, type BulkSendRecord } from './schema'
+import { bulkSendEvents, bulkSendRows, bulkSends, type BulkSendRecord, type BulkSendRowData, type ParsedRowData } from './schema'
 
 // Bulk send service (task #60): validate an upload, create a batch, cancel, resume. Rows are turned into
 // envelopes by the background job in job.ts.
@@ -219,6 +220,17 @@ export interface CreateInput extends UploadInput {
 
 const INSERT_CHUNK = 100
 
+/** Stored form of a parsed row: plaintext access codes become verifiers (task #218). */
+export async function sealRowData(data: ParsedRowData): Promise<BulkSendRowData> {
+  return {
+    title: data.title,
+    prefill: data.prefill,
+    recipients: await Promise.all(
+      data.recipients.map(async ({ accessCode, ...r }) => ({ ...r, accessCodeHash: accessCode ? await hashPassword(accessCode) : null })),
+    ),
+  }
+}
+
 export async function createBulkSend(deps: Deps, auth: AuthContext, meta: RequestMeta, input: CreateInput): Promise<string> {
   if (auth.role === 'viewer') throw new AppError('forbidden', 'Viewers cannot send envelopes.')
   const { tpl, template, analysis, ent, validation, senderProblems } = await analyzeUpload(deps, auth, input)
@@ -237,6 +249,11 @@ export async function createBulkSend(deps: Deps, auth: AuthContext, meta: Reques
   const now = deps.clock()
   const id = newId('bks')
   const title = input.title?.trim() || `${tpl.title} (${analysis.rows.length} recipient${analysis.rows.length === 1 ? '' : 's'})`
+  // Hash access codes before the transaction (scrypt is slow); plaintext codes are never stored.
+  const sealed: { row: number; data: BulkSendRowData }[] = []
+  for (let i = 0; i < analysis.rows.length; i += INSERT_CHUNK) {
+    sealed.push(...(await Promise.all(analysis.rows.slice(i, i + INSERT_CHUNK).map(async (r) => ({ row: r.row, data: await sealRowData(r.data) })))))
+  }
   await runInTx(deps.db, async (tx) => {
     await tx.insert(bulkSends).values({
       id,
@@ -256,7 +273,7 @@ export async function createBulkSend(deps: Deps, auth: AuthContext, meta: Reques
     })
     for (let i = 0; i < analysis.rows.length; i += INSERT_CHUNK) {
       await tx.insert(bulkSendRows).values(
-        analysis.rows.slice(i, i + INSERT_CHUNK).map((r) => ({ id: newId('bkr'), bulkSendId: id, rowNumber: r.row, status: 'pending' as const, data: r.data })),
+        sealed.slice(i, i + INSERT_CHUNK).map((r) => ({ id: newId('bkr'), bulkSendId: id, rowNumber: r.row, status: 'pending' as const, data: r.data })),
       )
     }
     await recordBulkEvent(deps, tx, {
@@ -360,4 +377,31 @@ export async function resumeBulkSend(deps: Deps, auth: AuthContext, meta: Reques
     if (updated.length === 0) throw new AppError('invalid_state', 'Only a paused bulk send can be resumed.')
     await recordBulkEvent(deps, tx, { bulkSendId: batch.id, type: 'bulk_send.resumed', actor: actorOf(auth), meta })
   })
+}
+
+// ---- one-time migration (task #218) ----
+
+/**
+ * Rows stored before #218 hold plaintext access codes in `data`. Rows still waiting to be sent get the code
+ * hashed (the worker needs a verifier); finished rows lose it entirely. Idempotent: only rows whose JSON still
+ * has an `"accessCode":` key are touched. Returns the number of rows rewritten.
+ */
+export async function migrateBulkSendAccessCodes(deps: Pick<Deps, 'db'>): Promise<number> {
+  const rows = await deps.db
+    .select({ id: bulkSendRows.id, status: bulkSendRows.status, data: bulkSendRows.data })
+    .from(bulkSendRows)
+    .where(like(bulkSendRows.data, '%"accessCode":%'))
+  let n = 0
+  for (const row of rows) {
+    const keep = row.status === 'pending' || row.status === 'processing'
+    const recipients = await Promise.all(
+      row.data.recipients.map(async ({ accessCode, accessCodeHash, ...r }) => ({
+        ...r,
+        accessCodeHash: keep ? (accessCodeHash ?? (accessCode ? await hashPassword(accessCode) : null)) : null,
+      })),
+    )
+    await deps.db.update(bulkSendRows).set({ data: { ...row.data, recipients } }).where(eq(bulkSendRows.id, row.id))
+    n += 1
+  }
+  return n
 }

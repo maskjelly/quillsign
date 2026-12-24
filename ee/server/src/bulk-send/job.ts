@@ -269,13 +269,18 @@ async function sendRow(deps: Deps, auth: AuthContext, tpl: TemplateRow, batch: B
       NO_REQUEST,
       tpl,
       {
-        recipients: d.recipients.map((r) => ({ roleId: r.roleId, name: r.name, email: r.email, accessCode: r.accessCode })),
+        // Legacy rows (pre-#218, not yet migrated) may still carry a plaintext code; new rows carry only a verifier.
+        recipients: d.recipients.map((r) => ({ roleId: r.roleId, name: r.name, email: r.email, ...(r.accessCode ? { accessCode: r.accessCode } : {}) })),
         title: d.title,
         ...(batch.subject !== null ? { subject: batch.subject } : {}),
         ...(batch.message !== null ? { message: batch.message } : {}),
         send: true,
       },
-      { prefill: d.prefill, auditData: { bulkSendId: batch.id, bulkSendRow: row.rowNumber } },
+      {
+        prefill: d.prefill,
+        auditData: { bulkSendId: batch.id, bulkSendRow: row.rowNumber },
+        accessCodeHashes: Object.fromEntries(d.recipients.filter((r) => !r.accessCode).map((r) => [r.roleId, r.accessCodeHash ?? null])),
+      },
     )
     await deps.db
       .update(bulkSendRows)

@@ -5,7 +5,6 @@ import {
   assertFeature,
   createRouter,
   entitlementsForRequest,
-  filesPurgedAt,
   loadEnvelopeFor,
   orgActorFor,
   parseJson,
@@ -102,8 +101,7 @@ export function retentionRoutes(deps: Deps) {
     const env = await adminEnvelope(c)
     assertFeature(await entitlementsForRequest(c, env.workspaceId), 'legal_hold')
     const { reason } = await parseJson(c, placeLegalHoldRequestSchema)
-    const purged = (await filesPurgedAt(deps.db, env.id)) !== null
-    const hold = await placeHold(deps, env, actorFor(requireAuth(c)), requestMeta(c), reason, purged)
+    const hold = await placeHold(deps, env, actorFor(requireAuth(c)), requestMeta(c), reason)
     return c.json<LegalHold>(toLegalHold(hold), 201)
   })
 

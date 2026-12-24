@@ -118,7 +118,7 @@
 .qs-set-kv dt { color: var(--qs-text-muted); }
 .qs-set-kv dd { margin: 0; min-width: 0; }
 .qs-set-empty { display: flex; flex-direction: column; align-items: center; gap: var(--qs-space-2); padding: var(--qs-space-10) var(--qs-space-6); text-align: center; }
-.qs-set-empty svg { width: 22px; height: 22px; color: var(--qs-text-subtle); }
+.qs-set-empty > svg { width: 22px; height: 22px; color: var(--qs-text-subtle); }
 .qs-set-empty strong { font-size: var(--qs-text-heading-s); font-weight: var(--qs-weight-semibold); }
 .qs-set-empty p { margin: 0 0 var(--qs-space-2); font-size: var(--qs-text-small); color: var(--qs-text-muted); max-width: 44ch; }
 

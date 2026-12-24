@@ -7,6 +7,7 @@ import {
   getMembershipRole,
   notFound,
   recordOrgEvent,
+  recoverUnverifiedAccountByProof,
   sha256HexSync,
   timingSafeEqual,
   users,
@@ -30,6 +31,7 @@ import {
 import { DEFAULT_OIDC_SCOPES, discoverOidc, type UrlPolicy } from './oidc-config'
 import { SsoError, type SsoDefaultRole, type SsoProtocol, type SsoProtocolHandler } from './provider'
 import { seatUsage } from '../teams/service'
+import { teamMemberRemovals } from '../teams/schema'
 import { ssoConnections, ssoDomains, ssoIdentities, ssoLoginAttempts } from './schema'
 import { SSO_KEY_MISSING_MESSAGE, type SecretBox } from './secrets'
 import type { SsoConnectionInput, SsoConnectionResponse, SsoConnectionView, SsoDiscoverResponse } from './types'
@@ -172,6 +174,18 @@ export async function saveConnection(rt: SsoRuntime, a: AdminActor, input: SsoCo
   } catch (err) {
     if (err instanceof SsoError) throw validationFailed([{ path: 'issuer', message: err.message }], err.message)
     throw err
+  }
+  // The stored client secret is bound to where it is sent: a new issuer, client ID or token endpoint must come with
+  // a fresh secret, so an admin cannot redirect the existing credential to another token service (#215).
+  if (existing && !input.clientSecret) {
+    const prev = existing.config
+    const moved = prev.issuer !== discovered.issuer || prev.clientId !== input.clientId || prev.tokenEndpoint !== discovered.tokenEndpoint
+    if (moved) {
+      throw validationFailed(
+        [{ path: 'clientSecret', message: 'Enter the client secret again: the issuer, client ID or token endpoint changed.' }],
+        'Changing the issuer, client ID or token endpoint requires the client secret again.',
+      )
+    }
   }
   const scopes = [...new Set(['openid', ...(input.scopes ?? DEFAULT_OIDC_SCOPES)])]
   const id = existing?.id ?? newId('ssc')
@@ -410,7 +424,16 @@ export async function completeLogin(
       throw new SsoError('domain_not_allowed', `Email domain ${domain ?? '(invalid)'} is not a verified domain of this connection.`)
     }
     const name = (identity.name ?? email.slice(0, email.indexOf('@'))).slice(0, 100)
-    const resolved = await resolveUser(rt, conn, { subject: identity.subject.slice(0, 255), email, name, now })
+    // The identity is (issuer, full subject) (#205): never truncate, two subjects must not collapse into one link.
+    if (!identity.subject || identity.subject.length > 255) throw new SsoError('token_invalid', 'The subject is empty or longer than 255 characters.')
+    const resolved = await resolveUser(rt, conn, {
+      issuer: conn.config.issuer,
+      subject: identity.subject,
+      email,
+      emailVerified: identity.emailVerified === true,
+      name,
+      now,
+    })
 
     await recordOrgEvent(rt.deps, {
       workspaceId: conn.workspaceId,
@@ -422,6 +445,18 @@ export async function completeLogin(
       userAgent: input.meta.userAgent,
       subjectUserId: resolved.userId,
     })
+    if (resolved.recovered) {
+      await recordOrgEvent(rt.deps, {
+        workspaceId: conn.workspaceId,
+        type: 'auth.email_verified',
+        actor: { type: 'system', label: `SSO (${conn.displayName})` },
+        target: { type: 'user', id: resolved.userId, label: `${name} <${email}>` },
+        data: { method: 'sso', credentialsRevoked: true },
+        ip: input.meta.ip,
+        userAgent: input.meta.userAgent,
+        subjectUserId: resolved.userId,
+      })
+    }
     if (resolved.provisioned !== 'none') {
       await recordOrgEvent(rt.deps, {
         workspaceId: conn.workspaceId,
@@ -451,32 +486,50 @@ export async function completeLogin(
 }
 
 /**
- * Find the user for an asserted identity: an existing link (connection + subject), else the account with that
- * email (linked now: the domain is verified, so the organization controls that mailbox), else a new account
- * (JIT). Ensures membership of the connection's workspace with the default role. One retry covers two
+ * Find the user for an asserted identity: an existing link (connection + issuer + subject), else, only when the IdP
+ * positively verified the exact email, the account with that email (linked now: the domain is verified, so the
+ * organization controls that mailbox; an unverified account is taken over with its credentials revoked), else a
+ * new account (JIT). Ensures membership of the connection's workspace with the default role. One retry covers two
  * concurrent first logins of the same person.
  */
 async function resolveUser(
   rt: SsoRuntime,
   conn: ConnectionRow,
-  id: { subject: string; email: string; name: string; now: Date },
-): Promise<{ userId: string; provisioned: 'none' | 'membership' | 'account' }> {
+  id: { issuer: string; subject: string; email: string; emailVerified: boolean; name: string; now: Date },
+): Promise<{ userId: string; provisioned: 'none' | 'membership' | 'account'; recovered: boolean }> {
   // Same seat rule as invitations (teams): members + pending invitations against the plan's seats, if any.
   const ent = await entitlementsFor(rt.deps, conn.workspaceId)
   for (let attempt = 0; ; attempt++) {
     try {
       return await rt.deps.db.transaction(async (tx) => {
         let provisioned: 'none' | 'membership' | 'account' = 'none'
+        let recovered = false
+        // Links are bound to the issuer they were made under (#205): after an issuer change nothing matches and
+        // the person relinks below, which needs a verified email.
         const [link] = await tx
           .select()
           .from(ssoIdentities)
-          .where(and(eq(ssoIdentities.connectionId, conn.id), eq(ssoIdentities.subject, id.subject)))
+          .where(and(eq(ssoIdentities.connectionId, conn.id), eq(ssoIdentities.issuer, id.issuer), eq(ssoIdentities.subject, id.subject)))
           .limit(1)
         let userId = link?.userId
         if (!userId) {
-          const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.email, id.email)).limit(1)
+          // Linking or provisioning by email needs the IdP's positive proof of this exact mailbox (#203): a
+          // missing email_verified may mean the IdP lets users type any address.
+          if (!id.emailVerified) {
+            throw new SsoError('email_unverified', 'The identity provider did not assert that this email address is verified, so it cannot be linked or provisioned.')
+          }
+          const [user] = await tx.select({ id: users.id, emailVerifiedAt: users.emailVerifiedAt }).from(users).where(eq(users.email, id.email)).limit(1)
           if (user) {
             userId = user.id
+            // Never adopt an account whose owner never proved the mailbox (#204): it may have been registered by
+            // someone else before SSO. The IdP just proved it, so the mailbox owner takes the account over and
+            // every credential the registrant could hold (sessions, API keys, password, links) is revoked.
+            if (!user.emailVerifiedAt) {
+              if (!(await recoverUnverifiedAccountByProof(tx, { userId: user.id, provenEmail: id.email, now: id.now }))) {
+                throw new SsoError('internal', 'The account changed while signing in; try again.')
+              }
+              recovered = true
+            }
           } else {
             if (!conn.jitProvisioning) throw new SsoError('not_provisioned', 'No account exists and automatic provisioning is off.')
             userId = (await createExternalUser(tx, { email: id.email, name: id.name, now: id.now })).id
@@ -486,6 +539,7 @@ async function resolveUser(
             id: newId('ssi'),
             connectionId: conn.id,
             userId,
+            issuer: id.issuer,
             subject: id.subject,
             email: id.email,
             createdAt: id.now,
@@ -496,6 +550,13 @@ async function resolveUser(
         }
         if (!(await getMembershipRole(tx, userId, conn.workspaceId))) {
           if (!conn.jitProvisioning) throw new SsoError('not_provisioned', 'The user is not a member and automatic provisioning is off.')
+          // An admin removed this person explicitly: only an accepted invitation re-admits them (#209).
+          const [removal] = await tx
+            .select({ removedAt: teamMemberRemovals.removedAt })
+            .from(teamMemberRemovals)
+            .where(and(eq(teamMemberRemovals.workspaceId, conn.workspaceId), eq(teamMemberRemovals.userId, userId)))
+            .limit(1)
+          if (removal) throw new SsoError('not_provisioned', 'You were removed from this workspace. Ask a workspace admin to invite you again.')
           const seats = await seatUsage(tx, ent, id.now)
           if (seats.limit !== null && seats.used + 1 > seats.limit) {
             throw new SsoError('seat_limit', `All ${seats.limit} seats of the workspace are in use.`)
@@ -503,7 +564,7 @@ async function resolveUser(
           await addMembership(tx, { workspaceId: conn.workspaceId, userId, role: conn.defaultRole, now: id.now })
           if (provisioned === 'none') provisioned = 'membership'
         }
-        return { userId, provisioned }
+        return { userId, provisioned, recovered }
       })
     } catch (err) {
       const raced = isUniqueViolation(err) || (err instanceof AppError && (err.code === 'email_taken' || err.code === 'conflict'))

@@ -1,12 +1,14 @@
 import type { AuditTrail, BulkSend, BulkSendList, BulkSendRowsPage, BulkSendValidation, DocumentInfo, Envelope, Template } from '@quillsign/core'
 import { readFixture } from '@quillsign/core/fonts-node'
-import { setOverride, setSubscription, users } from '@quillsign/server/plugin-api'
+import { recipients, setOverride, setSubscription, users, verifyPassword } from '@quillsign/server/plugin-api'
 import { createTestApp, seedUser, type SeededUser, type TestApp } from '@quillsign/server/testing'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createEePlugin } from '../index'
+import { setMemberEnvelopeAccess } from '../teams/service'
 import { processBulkSends } from './job'
-import { bulkSendRows } from './schema'
+import { bulkSendRows, type BulkSendRowData } from './schema'
+import { migrateBulkSendAccessCodes } from './service'
 
 // Bulk send end to end (task #60): CSV validation, batch creation, background processing into sent envelopes,
 // progress/status, cancel, quota (upfront and mid-batch), plan gating, audit.
@@ -393,5 +395,88 @@ describe('bulk send: sender who may not send (cloud, task #170)', () => {
     expect((await body<BulkSend>(await api(admin, `/api/ee/bulk-sends/${id}/resume`, { json: {} }), 200)).status).toBe('processing')
     expect(await processBulkSends(t.deps)).toMatchObject({ sent: 1 })
     expect((await getBatch(u, id)).status).toBe('completed')
+  })
+})
+
+describe('bulk send: envelope sharing policy (task #211)', () => {
+  it("hides colleagues' batches, rows and recipients from a member limited to their own envelopes", async () => {
+    const u = await setup()
+    const tpl = await leaseTemplate(u)
+    const { id } = await body<BulkSend>(await createBatch(u, tpl.id, csvFor(2)), 201)
+    const member = await seedUser(t.deps, { workspaceId: u.workspaceId, role: 'member' })
+    await verify(member)
+
+    // Default (view_all): the member sees the owner's batch.
+    expect((await body<BulkSendList>(await api(member, '/api/ee/bulk-sends'), 200)).items.map((b) => b.id)).toEqual([id])
+    expect((await api(member, `/api/ee/bulk-sends/${id}/rows`)).status).toBe(200)
+
+    await setMemberEnvelopeAccess(t.deps.db, u.workspaceId, 'own', t.deps.clock())
+    expect(await body<BulkSendList>(await api(member, '/api/ee/bulk-sends'), 200)).toEqual({ items: [], nextCursor: null })
+    for (const path of [`/api/ee/bulk-sends/${id}`, `/api/ee/bulk-sends/${id}/rows`]) {
+      const res = await api(member, path)
+      expect(res.status).toBe(404)
+      expect(await res.text()).not.toContain('tenant1@example.com')
+    }
+    expect((await api(member, `/api/ee/bulk-sends/${id}/cancel`, { json: {} })).status).toBe(404)
+
+    // Their own batch stays visible; the owner still sees everything.
+    const mine = await body<BulkSend>(await createBatch(member, (await leaseTemplate(member)).id, csvFor(1)), 201)
+    expect((await body<BulkSendList>(await api(member, '/api/ee/bulk-sends'), 200)).items.map((b) => b.id)).toEqual([mine.id])
+    expect((await getRows(member, mine.id)).rows).toHaveLength(1)
+    expect((await body<BulkSendList>(await api(u, '/api/ee/bulk-sends'), 200)).items.map((b) => b.id).sort()).toEqual([id, mine.id].sort())
+    expect((await getRows(u, id)).rows).toHaveLength(2)
+  })
+})
+
+describe('bulk send: signer access codes are never stored in plaintext (task #218)', () => {
+  const CODE_HEADER = 'Landlord name,Landlord email,Tenant name,Tenant email,Tenant access code'
+
+  it('stores only a verifier at import, and the sent envelope checks the original code', async () => {
+    const u = await setup()
+    const tpl = await leaseTemplate(u)
+    const csv = `${CODE_HEADER}\nLena Park,lena@example.com,Tomas,tomas@example.com,SECRET-4821\n`
+    const { id } = await body<BulkSend>(await createBatch(u, tpl.id, csv), 201)
+    const [row] = await t.deps.db.select().from(bulkSendRows).where(eq(bulkSendRows.bulkSendId, id))
+    expect(JSON.stringify(row!.data)).not.toContain('SECRET-4821')
+    const tenant = row!.data.recipients.find((r) => r.email === 'tomas@example.com')!
+    expect(tenant.accessCode).toBeUndefined()
+    expect(tenant.accessCodeHash).toMatch(/^scrypt\$/)
+    expect(await verifyPassword('SECRET-4821', tenant.accessCodeHash!)).toBe(true)
+    expect(row!.data.recipients.find((r) => r.email === 'lena@example.com')!.accessCodeHash).toBeNull()
+
+    expect(await processBulkSends(t.deps)).toMatchObject({ sent: 1, failed: 0 })
+    const [sent] = await t.deps.db.select().from(bulkSendRows).where(eq(bulkSendRows.bulkSendId, id))
+    const envRecipients = await t.deps.db.select().from(recipients).where(eq(recipients.envelopeId, sent!.envelopeId!))
+    const envTenant = envRecipients.find((r) => r.email === 'tomas@example.com')!
+    expect(await verifyPassword('SECRET-4821', envTenant.accessCodeHash!)).toBe(true)
+    expect(envRecipients.find((r) => r.email === 'lena@example.com')!.accessCodeHash).toBeNull()
+  })
+
+  it('migrates legacy rows: pending codes are hashed (and still work), finished rows lose them; idempotent', async () => {
+    const u = await setup()
+    const tpl = await leaseTemplate(u)
+    const { id } = await body<BulkSend>(await createBatch(u, tpl.id, csvFor(2)), 201)
+    const rows = await t.deps.db.select().from(bulkSendRows).where(eq(bulkSendRows.bulkSendId, id))
+    // Simulate pre-#218 storage: plaintext codes in data; row 2 already finished.
+    const legacy = (d: BulkSendRowData, code: string): BulkSendRowData => ({
+      ...d,
+      recipients: d.recipients.map(({ accessCodeHash: _h, ...r }) => ({ ...r, accessCode: r.roleName === 'Tenant' ? code : null })),
+    })
+    await t.deps.db.update(bulkSendRows).set({ data: legacy(rows[0]!.data, 'OLD-1111') }).where(eq(bulkSendRows.id, rows[0]!.id))
+    await t.deps.db.update(bulkSendRows).set({ data: legacy(rows[1]!.data, 'OLD-2222'), status: 'failed' }).where(eq(bulkSendRows.id, rows[1]!.id))
+
+    expect(await migrateBulkSendAccessCodes(t.deps)).toBe(2)
+    expect(await migrateBulkSendAccessCodes(t.deps)).toBe(0)
+    const after = new Map((await t.deps.db.select().from(bulkSendRows).where(eq(bulkSendRows.bulkSendId, id))).map((r) => [r.id, r]))
+    const pending = after.get(rows[0]!.id)!
+    const done = after.get(rows[1]!.id)!
+    expect(JSON.stringify(pending.data) + JSON.stringify(done.data)).not.toMatch(/OLD-|"accessCode":/)
+    expect(await verifyPassword('OLD-1111', pending.data.recipients.find((r) => r.roleName === 'Tenant')!.accessCodeHash!)).toBe(true)
+    expect(done.data.recipients.every((r) => r.accessCodeHash === null)).toBe(true)
+
+    expect(await processBulkSends(t.deps)).toMatchObject({ sent: 1 })
+    const sent = (await t.deps.db.select().from(bulkSendRows).where(eq(bulkSendRows.id, rows[0]!.id)))[0]!
+    const tenantRow = (await t.deps.db.select().from(recipients).where(eq(recipients.envelopeId, sent.envelopeId!))).find((r) => r.email.startsWith('tenant'))!
+    expect(await verifyPassword('OLD-1111', tenantRow.accessCodeHash!)).toBe(true)
   })
 })

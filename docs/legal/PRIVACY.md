@@ -166,7 +166,7 @@ To use these rights, write to [[CONTACT_EMAIL_PRIVACY]]. We answer within [[RIGH
 
 **If you are a signer**, the sender controls the documents you signed. We will pass your request to the sender and help them respond. Evidence of a completed signing, such as your name on the certificate, may need to be kept for as long as the other parties are entitled to rely on the signed document, even if you ask for it to be deleted.
 
-**If you are an account holder**, you can correct your name in your account settings and delete drafts yourself. To delete your account or a sent envelope, or to get an export of your data, write to [[CONTACT_EMAIL_PRIVACY]].
+**If you are an account holder**, you can do most of this yourself in **Settings > Profile**: correct your name, download an export of your data ("Export my data"), and delete your account ("Delete account"). Deleting your account takes effect immediately: we revoke your sessions and API keys, remove your memberships, delete drafts and templates in workspaces only you use, void envelopes you sent that are still out for signature, and anonymize your account record. Envelopes that were already sent stay available to the other parties, with a note in their audit trail that your account was deleted. Deletion is blocked while you are the only owner of a workspace that has other members, or while an envelope you sent is under legal hold. To delete a sent envelope, or for anything you cannot do yourself, write to [[CONTACT_EMAIL_PRIVACY]].
 
 [[US_STATE_PRIVACY_STATEMENT]]
 

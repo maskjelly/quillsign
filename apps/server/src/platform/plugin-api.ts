@@ -25,7 +25,7 @@ export interface QuillsignPlugin {
 export { AppError, notFound, validationFailed } from './errors'
 export { createRouter } from './router'
 export { parseJson, parseWith } from './validate'
-export { sha256HexSync, timingSafeEqual } from './crypto'
+export { hashPassword, sha256HexSync, timingSafeEqual, verifyPassword } from './crypto'
 export { storageKeys } from './storage/index'
 export {
   ORG_EVENT_TYPES,
@@ -77,6 +77,8 @@ export {
 export { activateWorkspace, authSessionFor } from '../modules/auth/service'
 /** Invitation acceptance proves control of the invited address (task #192). */
 export { markEmailVerifiedByProof } from '../modules/auth/email-proof'
+/** ee SSO (task #204): an IdP-proven mailbox takes over an unverified local account, revoking its credentials. */
+export { recoverUnverifiedAccountByProof } from '../modules/auth/email-proof'
 export { normalizeEmail } from '../modules/auth/validation'
 export { escapeHtml, renderEmail, type EmailContent } from '../modules/notifications/layout'
 export { rateLimit } from './ratelimit'

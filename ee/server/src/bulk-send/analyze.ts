@@ -1,7 +1,7 @@
 import type { BulkSendColumnMap, BulkSendRowError, BulkSendRowPreview, FieldKind, RecipientRole } from '@quillsign/core'
 import { createEnvelopeFromTemplateRequestSchema, LIMITS } from '@quillsign/core/api/schemas'
 import { parseCsv } from './csv'
-import type { BulkSendRowData } from './schema'
+import type { ParsedRowData } from './schema'
 
 // Turns an uploaded CSV into validated rows for one template (pure: no I/O). Header rules are documented
 // with the API types in packages/core/src/api/bulk-send.ts.
@@ -24,7 +24,7 @@ export interface BulkTemplate {
 
 export interface CsvAnalysis {
   rowCount: number
-  rows: { row: number; data: BulkSendRowData }[] // valid rows only
+  rows: { row: number; data: ParsedRowData }[] // valid rows only (plaintext codes: hash before storing)
   columns: BulkSendColumnMap | null
   errors: BulkSendRowError[] // every problem (callers cap what they return)
   warnings: string[]

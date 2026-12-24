@@ -1,6 +1,7 @@
 import type { AccountDeletionBlocker, AccountDeletionPreview } from '@quillsign/core'
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import type { Deps } from '../../platform/context'
+import type { Db, Tx } from '../../platform/db'
 import { users } from '../auth/schema'
 import { envelopes } from '../envelopes/schema'
 import type { EnvelopeRow } from '../envelopes/load'
@@ -25,8 +26,8 @@ export interface DeletionPlan {
   keptIds: string[]
 }
 
-export async function planAccountDeletion(deps: Pick<Deps, 'db' | 'hooks'>, userId: string): Promise<DeletionPlan> {
-  const db = deps.db
+/** `db` may be a write transaction: deleteAccount re-plans inside its final transaction (task #217). */
+export async function planAccountDeletion(deps: Pick<Deps, 'db' | 'hooks'>, userId: string, db: Db | Tx = deps.db): Promise<DeletionPlan> {
   const mine = await db
     .select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, role: memberships.role })
     .from(memberships)

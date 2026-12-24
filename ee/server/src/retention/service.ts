@@ -3,6 +3,7 @@ import {
   AppError,
   entitlementsFor,
   envelopes,
+  filesPurgedAt,
   recordEvent,
   recordOrgEvent,
   runInTx,
@@ -157,10 +158,15 @@ export async function placeHold(
   actor: Actor,
   meta: RequestMeta,
   reason: string,
-  filesPurged: boolean,
 ): Promise<HoldRow> {
-  if (filesPurged) throw new AppError('invalid_state', "This envelope's files were already deleted under the retention policy, so there is nothing left to hold.")
+  // Envelope and purge state are re-read inside the same write transaction as the insert (task #216): the purge job
+  // checks holds and records the purge under the write lock too, so exactly one of them wins.
   const row = await runInTx(deps.db, async (tx) => {
+    const [current] = await tx.select({ id: envelopes.id }).from(envelopes).where(eq(envelopes.id, env.id)).limit(1)
+    if (!current) throw new AppError('not_found', 'Envelope not found.')
+    if ((await filesPurgedAt(tx, env.id)) !== null) {
+      throw new AppError('invalid_state', "This envelope's files were already deleted under the retention policy, so there is nothing left to hold.")
+    }
     const [active] = await activeHolds(tx, [env.id])
     if (active) throw new AppError('conflict', 'This envelope is already on legal hold.', { holdId: active.id })
     const hold: HoldRow = {

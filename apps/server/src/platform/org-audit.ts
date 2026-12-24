@@ -25,7 +25,7 @@ export const ORG_EVENT_TYPES = [
   'auth.logout',
   'auth.password_changed',
   'auth.password_reset',
-  'auth.email_verified', // data.method says how it was proven: 'team_invitation' (task #192)
+  'auth.email_verified', // data.method says how it was proven: 'team_invitation' (task #192), 'sso' (task #204)
   'auth.sso_login',
   'auth.sso_login_failed',
   // workspace membership (teams)

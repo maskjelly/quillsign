@@ -1,3 +1,4 @@
+import { SsrfError } from '@quillsign/server/plugin-api'
 import { SsoError } from './provider'
 
 // OIDC connection settings + discovery (task #99). OpenID Connect Discovery 1.0 §4: the document must name the
@@ -69,16 +70,53 @@ export function checkIdpUrl(raw: string, policy: UrlPolicy, what: string): strin
 const MAX_JSON_BYTES = 512 * 1024
 const TIMEOUT_MS = 10_000
 
+/**
+ * Read at most `cap` decoded body bytes (task #213). Returns null, after cancelling the stream, as soon as the body
+ * (or its declared Content-Length) goes over the cap: nothing larger is ever buffered.
+ */
+export async function readCappedText(res: Response, cap: number): Promise<string | null> {
+  const declared = Number(res.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > cap) {
+    await res.body?.cancel().catch(() => {})
+    return null
+  }
+  if (!res.body) return ''
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > cap) {
+      await reader.cancel().catch(() => {})
+      return null
+    }
+    chunks.push(value)
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks))
+}
+
 /** GET/POST JSON from an IdP with a timeout and size cap. Response bodies never reach error messages. */
 export async function fetchIdpJson(fetchFn: typeof fetch, url: string, init: RequestInit, what: string): Promise<Record<string, unknown>> {
   let res: Response
+  // One timeout for the whole exchange: it also aborts a body that trickles in.
+  const signal = AbortSignal.timeout(TIMEOUT_MS)
   try {
-    res = await fetchFn(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) })
+    res = await fetchFn(url, { ...init, redirect: 'error', signal })
   } catch (err) {
+    if (err instanceof SsrfError && err.code === 'blocked_address') {
+      throw new SsoError('idp_error', `The identity provider's ${what} address is not allowed (private or reserved network).`, { cause: err })
+    }
     throw new SsoError('idp_error', `Could not reach the identity provider (${what}).`, { cause: err })
   }
-  const text = await res.text()
-  if (text.length > MAX_JSON_BYTES) throw new SsoError('idp_error', `The identity provider's ${what} response is too large.`)
+  let text: string | null
+  try {
+    text = await readCappedText(res, MAX_JSON_BYTES)
+  } catch (err) {
+    throw new SsoError('idp_error', `Could not read the identity provider's ${what} response.`, { cause: err })
+  }
+  if (text === null) throw new SsoError('idp_error', `The identity provider's ${what} response is too large.`)
   let body: unknown
   try {
     body = JSON.parse(text)

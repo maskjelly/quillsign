@@ -49,14 +49,14 @@ export function PendingList({ items, loading }: { items: AnalyticsPendingEnvelop
       key: 'age',
       header: 'Waiting for',
       align: 'end',
-      width: '128px',
+      width: '168px',
       mobile: 'secondary',
       cell: (e) => (
         <span className="qs-an-age">
           <time dateTime={e.sentAt} title={`Sent ${formatDateTime(e.sentAt)}`} className="qs-an-num">
             {formatDuration(e.ageMs)}
           </time>
-          <span className="qs-an-who__sub">{e.lastViewedAt ? `Viewed ${formatRelative(e.lastViewedAt)}` : 'Not opened yet'}</span>
+          <span className="qs-an-who__sub">{e.lastViewedAt ? `Viewed ${formatRelative(e.lastViewedAt).replace(/^Just now$/, 'just now')}` : 'Not opened yet'}</span>
         </span>
       ),
     },

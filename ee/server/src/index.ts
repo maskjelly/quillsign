@@ -7,7 +7,7 @@ import { createStripeProvider, loadStripeConfig } from './billing/stripe'
 import { brandingRoutes, publicLogoRoutes } from './branding/routes'
 import { branding } from './branding/schema'
 import { createBrandingHook } from './branding/service'
-import { bulkSendSchema, registerBulkSend } from './bulk-send/index'
+import { bulkSendSchema, migrateBulkSendAccessCodes, registerBulkSend } from './bulk-send/index'
 import { embeddedSchema, registerEmbedded } from './embedded/index'
 import { createEeEntitlementProvider } from './licensing/provider'
 import { orgAuditSchema, registerOrgAudit, type OrgAuditOptions } from './org-audit/index'
@@ -48,6 +48,8 @@ export function createEePlugin(
       // Teams: members, roles, invitations, seats; sets deps.hooks.envelopeAccess.
       registerTeams(app, deps)
       // Bulk send: CSV -> one envelope per row from a template, sent by a background job.
+      // Plaintext signer access codes stored before task #218 are hashed or cleared first (idempotent, never blocks startup).
+      await migrateBulkSendAccessCodes(deps).catch((err) => deps.log.error('bulk send access code migration failed', { err: String(err) }))
       registerBulkSend(app, deps)
       // Embedded signing: API-key sessions + per-workspace framing origins; sets deps.hooks.embeddedFrameOrigins.
       registerEmbedded(app, deps)
@@ -58,7 +60,7 @@ export function createEePlugin(
       // SMS one-time codes for signers; sets deps.hooks.signerVerification.
       registerSms(app, deps, { env: opts.env ?? process.env, fetch: opts.fetch, ...opts.sms })
       // SSO (OIDC): connections, verified domains, login flow; sets deps.hooks.passwordAuthPolicy (enforce SSO).
-      registerSso(app, deps, { env: opts.env ?? process.env, fetch: opts.fetch ?? fetch, ...opts.sso })
+      registerSso(app, deps, { env: opts.env ?? process.env, fetch: opts.fetch, ...opts.sso })
       // Document retention policies + legal hold; sets deps.hooks.retention (task #100).
       registerRetention(app, deps)
 

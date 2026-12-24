@@ -26,6 +26,7 @@ export const ERROR_STATUS = {
   access_code_locked: 423,
   verification_required: 403,
   verification_locked: 423,
+  verification_unavailable: 503,
   document_purged: 410,
   legal_hold: 409,
   rate_limited: 429,

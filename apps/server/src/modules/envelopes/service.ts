@@ -235,7 +235,7 @@ export async function expireIfDue(deps: Deps, env: EnvelopeRow): Promise<Envelop
   })
   if (!result) return getEnvelopeRow(deps.db, env.id)
   const agg = await loadAggregate(deps.db, result)
-  if (agg.sender.email) {
+  if (agg.sender.email && !agg.sender.closed) {
     await notifyExpired(deps, {
       envelope: result,
       to: { name: agg.sender.name, email: agg.sender.email, userId: agg.sender.id },

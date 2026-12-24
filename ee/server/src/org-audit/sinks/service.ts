@@ -193,6 +193,11 @@ export async function updateSink(deps: Pick<Deps, 'db' | 'clock' | 'secrets'>, r
     caCert: patch.caCert === undefined ? row.caCert : patch.caCert,
   }
   if (merged.authHeaderName === null) merged.authHeaderValue = null
+  // A stored credential belongs to the collector it was entered for (task #214): pointing the destination elsewhere
+  // drops it unless a new value comes with the same request, so it can never be forwarded to a new host unseen.
+  // (The signing secret is only ever sent as an HMAC, never itself, so it is kept.)
+  const destinationChanged = row.kind === 'https' && patch.url !== undefined && patch.url !== row.url
+  if (destinationChanged && patch.authHeaderValue === undefined) merged.authHeaderValue = null
   checkSinkFields(row.kind, merged)
   const set: Partial<SinkRow> = {
     name: patch.name ?? row.name,

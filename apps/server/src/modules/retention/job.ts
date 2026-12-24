@@ -180,10 +180,15 @@ async function deliverWarnings(
       report.warned.push(...toReport)
       continue
     }
-    const [user] = await deps.db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).limit(1)
+    const [user] = await deps.db
+      .select({ name: users.name, email: users.email, deletedAt: users.deletedAt })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
     if (!user) continue
-    // Not recorded when the mail fails: the next run tries again, and the purge keeps waiting.
-    if (!(await sendRetentionWarning(deps, { to: { userId, ...user }, items }))) continue
+    // A closed account (task #202) gets no mail, but the warning is still recorded so the purge is not held forever.
+    // Otherwise not recorded when the mail fails: the next run tries again, and the purge keeps waiting.
+    if (!user.deletedAt && !(await sendRetentionWarning(deps, { to: { userId, name: user.name, email: user.email }, items }))) continue
     const warnedAt = deps.clock()
     for (const it of items) {
       await deps.db

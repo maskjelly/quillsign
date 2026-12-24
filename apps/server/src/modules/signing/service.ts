@@ -384,7 +384,7 @@ export async function declineSigning(deps: Deps, ctx: SignerContext, meta: Reque
     const branding = await deps.hooks.branding(envelope.workspaceId).catch(() => null)
     const decliner = { name: r.name, email: r.email }
     const out: AfterCommit[] = []
-    if (agg.sender.email) {
+    if (agg.sender.email && !agg.sender.closed) {
       out.push(async () => {
         await notifyDeclined(deps, {
           envelope,
