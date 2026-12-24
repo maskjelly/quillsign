@@ -125,4 +125,15 @@ describe('describeAuditEvent', () => {
     expect(actorName('<dana@x.test>')).toBe('<dana@x.test>')
     expect(actorName('Quillsign')).toBe('Quillsign')
   })
+  it('never names Quillsign as the system actor under white label (#219)', () => {
+    expect(actorName('Quillsign', { whiteLabel: true, brandName: ' Acme Legal ' })).toBe('Acme Legal')
+    expect(actorName('Quillsign', { whiteLabel: true })).toBe('System')
+    expect(actorName('Quillsign', { whiteLabel: true, brandName: '  ' })).toBe('System')
+    expect(actorName('Quillsign', { whiteLabel: false, brandName: 'Acme Legal' })).toBe('Quillsign')
+    expect(actorName('Dana Okafor <dana@x.test>', { whiteLabel: true, brandName: 'Acme Legal' })).toBe('Dana Okafor')
+    const system = { type: 'envelope.voided' as const, actor: { type: 'system' as const, id: null, label: 'Quillsign' }, data: {} }
+    expect(describeAuditEvent(system, { whiteLabel: true, brandName: 'Acme Legal' })).toBe('Acme Legal voided the envelope.')
+    expect(describeAuditEvent(system, { whiteLabel: true })).toBe('System voided the envelope.')
+    expect(describeAuditEvent(system)).toBe('Quillsign voided the envelope.')
+  })
 })

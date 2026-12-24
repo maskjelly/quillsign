@@ -25,7 +25,7 @@ export interface QuillsignPlugin {
 export { AppError, notFound, validationFailed } from './errors'
 export { createRouter } from './router'
 export { parseJson, parseWith } from './validate'
-export { hashPassword, sha256HexSync, timingSafeEqual, verifyPassword } from './crypto'
+export { bulkHashLimiter, bulkImportAdmission, hashPassword, hashPasswordBulk, sha256HexSync, timingSafeEqual, verifyPassword } from './crypto'
 export { storageKeys } from './storage/index'
 export {
   ORG_EVENT_TYPES,

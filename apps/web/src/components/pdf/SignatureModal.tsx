@@ -1,6 +1,8 @@
-import { Check, CircleAlert, Eraser, ImageUp, PenLine, Type as TypeIcon, Undo2, X } from 'lucide-react'
+import { Check, CircleAlert, ImageUp, PenLine, Smartphone, Type as TypeIcon, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MarkKind, SavedMark } from './types'
+import { DrawPad } from './signature/DrawPad'
+import { PhoneHandoff } from './PhoneHandoff'
 import { loadImage, removeBackground, trimCanvas } from '../../lib/image'
 import { Button, buttonClass, Checkbox, IconButton, SegmentedControl, TextField } from '../../ui'
 
@@ -38,6 +40,8 @@ export function SignatureModal({
   kind, onCancel, onDone, title, confirmLabel, initialTab, initialName, statement, showRemember = true, className,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab ?? 'draw')
+  // Draw tab: "Draw on your phone" (QR handoff, task #236) in place of the pad.
+  const [phone, setPhone] = useState(false)
   const [ink, setInk] = useState(INKS[0]!.value)
   const [remember, setRemember] = useState(showRemember)
   const [error, setError] = useState<string | null>(null)
@@ -120,7 +124,26 @@ export function SignatureModal({
         </div>
 
         <div className="modal-body">
-          {tab === 'draw' && <DrawPad ink={ink} kind={kind} register={register} onInput={clearError} />}
+          {tab === 'draw' &&
+            (phone ? (
+              <PhoneHandoff ink={ink} register={register} onInput={clearError} onBack={() => setPhone(false)} />
+            ) : (
+              <>
+                <DrawPad ink={ink} kind={kind} register={register} onInput={clearError} />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="qs-sigmodal-phone"
+                  leadingIcon={<Smartphone size={14} aria-hidden />}
+                  onClick={() => {
+                    setError(null)
+                    setPhone(true)
+                  }}
+                >
+                  Draw on your phone
+                </Button>
+              </>
+            ))}
           {tab === 'type' && (
             <TypePad ink={ink} kind={kind} register={register} onInput={clearError} name={name} onName={setName} persist={showRemember} />
           )}
@@ -157,159 +180,6 @@ interface PadProps {
   register: (fn: () => HTMLCanvasElement | null) => void
   onInput: () => void
 }
-
-type Pt = { x: number; y: number; t: number }
-
-function DrawPad({ ink, kind, register, onInput }: PadProps & { kind: MarkKind }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const strokes = useRef<Pt[][]>([])
-  const [count, setCount] = useState(0)
-
-  const redraw = () => {
-    const c = canvasRef.current
-    if (!c) return
-    const ctx = c.getContext('2d')!
-    const dpr = window.devicePixelRatio || 1
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, c.width, c.height)
-    for (const s of strokes.current) drawStroke(ctx, s, ink)
-  }
-
-  useEffect(() => {
-    const c = canvasRef.current!
-    const resize = () => {
-      const dpr = window.devicePixelRatio || 1
-      const r = c.getBoundingClientRect()
-      c.width = Math.round(r.width * dpr)
-      c.height = Math.round(r.height * dpr)
-      redraw()
-    }
-    resize()
-    const ro = new ResizeObserver(resize)
-    ro.observe(c)
-    return () => ro.disconnect()
-  }, [])
-
-  // Re-ink existing strokes when the colour changes.
-  useEffect(redraw)
-
-  useEffect(() => {
-    register(() => {
-      const c = canvasRef.current
-      return c && strokes.current.length ? c : null
-    })
-  }, [register])
-
-  const point = (e: React.PointerEvent): Pt => {
-    const r = canvasRef.current!.getBoundingClientRect()
-    return { x: e.clientX - r.left, y: e.clientY - r.top, t: e.timeStamp }
-  }
-
-  return (
-    <div className="pad-wrap">
-      <div className="pad-paper qs-on-page">
-        <canvas
-          ref={canvasRef}
-          className={`draw-pad ${kind}`}
-          aria-label={`Drawing area for your ${kind === 'signature' ? 'signature' : 'initials'}`}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId)
-            strokes.current.push([point(e)])
-            setCount(strokes.current.length)
-            onInput()
-            redraw()
-          }}
-          onPointerMove={(e) => {
-            if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-            const s = strokes.current[strokes.current.length - 1]!
-            const events = e.nativeEvent.getCoalescedEvents?.() ?? []
-            if (events.length) {
-              const r = canvasRef.current!.getBoundingClientRect()
-              for (const ev of events) s.push({ x: ev.clientX - r.left, y: ev.clientY - r.top, t: ev.timeStamp })
-            } else s.push(point(e))
-            redraw()
-          }}
-          onPointerUp={() => setCount(strokes.current.length)}
-        />
-        {count === 0 && (
-          <p className="pad-hint" aria-hidden>
-            Sign with your mouse, trackpad, or finger
-          </p>
-        )}
-        <div className="pad-baseline" aria-hidden>
-          <X className="pad-baseline-x" size={14} strokeWidth={2} />
-          <span className="pad-baseline-caption">Sign above</span>
-        </div>
-      </div>
-      <div className="pad-actions">
-        <Button
-          variant="subtle"
-          size="sm"
-          leadingIcon={<Undo2 size={14} aria-hidden />}
-          disabled={!count}
-          onClick={() => {
-            strokes.current.pop()
-            setCount(strokes.current.length)
-            redraw()
-          }}
-        >
-          Undo stroke
-        </Button>
-        <Button
-          variant="subtle"
-          size="sm"
-          leadingIcon={<Eraser size={14} aria-hidden />}
-          disabled={!count}
-          onClick={() => {
-            strokes.current = []
-            setCount(0)
-            redraw()
-          }}
-        >
-          Clear
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-/** Smooth stroke through midpoints, a little thinner when moving fast like a real pen. */
-function drawStroke(ctx: CanvasRenderingContext2D, pts: Pt[], ink: string) {
-  ctx.strokeStyle = ink
-  ctx.fillStyle = ink
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  if (pts.length === 1) {
-    ctx.beginPath()
-    ctx.arc(pts[0]!.x, pts[0]!.y, 1.6, 0, Math.PI * 2)
-    ctx.fill()
-    return
-  }
-  let width = 2.8
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1]!
-    const b = pts[i]!
-    const dist = Math.hypot(b.x - a.x, b.y - a.y)
-    const dt = Math.max(1, b.t - a.t)
-    const target = Math.max(1.3, Math.min(3.4, 3.6 - (dist / dt) * 0.9))
-    width = width * 0.7 + target * 0.3
-    const m0 = i === 1 ? a : mid(pts[i - 2]!, a)
-    const m1 = mid(a, b)
-    ctx.lineWidth = width
-    ctx.beginPath()
-    ctx.moveTo(m0.x, m0.y)
-    ctx.quadraticCurveTo(a.x, a.y, m1.x, m1.y)
-    ctx.stroke()
-  }
-  const last = pts[pts.length - 1]!
-  const m = mid(pts[pts.length - 2]!, last)
-  ctx.beginPath()
-  ctx.moveTo(m.x, m.y)
-  ctx.lineTo(last.x, last.y)
-  ctx.stroke()
-}
-
-const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, t: b.t })
 
 function TypePad({
   ink, kind, register, onInput, name, onName, persist = true,

@@ -2,7 +2,7 @@ import type { ApiError, AuditTrail, Envelope, EnvelopeSummary, Paginated, Recipi
 import { readFixture } from '@quillsign/core/fonts-node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { signupAndLogin, type SignedInUser } from '../../testing/auth'
-import { sha256HexSync } from '../../platform/crypto'
+import { hashPassword, sha256HexSync } from '../../platform/crypto'
 import { createTestApp, type TestApp } from '../../testing/index'
 import type { Client, Transaction } from '@libsql/client'
 import { inArray } from 'drizzle-orm'
@@ -431,5 +431,23 @@ describe('list', () => {
     for (const qs of ['sentAfter=yesterday', 'sentAfter=2026-02-30T00:00:00Z', 'sender=everyone', 'sender=usr_%27%20or%201%3D1']) {
       expect((await dana.request(`/api/envelopes?${qs}`)).status, qs).toBe(422)
     }
+  })
+})
+
+describe('recipients: access-code verifiers cannot come from a request body (task #231)', () => {
+  it('ignores accessCodeHash / accessCodeHashes in a PUT body: only a plaintext accessCode sets a code', async () => {
+    const env = await createDraft(dana)
+    const forged = await hashPassword('PWNED-1')
+    const res = await dana.request(`/api/envelopes/${env.id}/recipients`, {
+      method: 'PUT',
+      json: {
+        accessCodeHashes: [forged],
+        recipients: [{ name: 'Ana', email: 'ana@example.com', role: 'signer', routingOrder: 1, accessCodeHash: forged, accessCodeHashes: [forged] }],
+      },
+    })
+    const out = await json<Envelope>(res, 200)
+    expect(out.recipients[0]!.hasAccessCode).toBe(false)
+    const rows = await t.deps.db.select({ hash: recipients.accessCodeHash }).from(recipients).where(inArray(recipients.envelopeId, [env.id]))
+    expect(rows).toEqual([{ hash: null }])
   })
 })

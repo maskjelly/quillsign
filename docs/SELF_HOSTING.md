@@ -142,6 +142,7 @@ With Docker Compose, a variable reaches the container only if `docker-compose.ym
 | Variable | Default in the image | Meaning |
 |---|---|---|
 | `APP_URL` | `http://localhost:8080` | Public origin (scheme, host, optional port; no path). Used for links in emails, the CSRF origin check, and the cookie `Secure` flag (set when it starts with `https://`). Must match exactly what users type. |
+| `QUILLSIGN_BRAND_WEBSITE` | `https://signqill.com` | Website written into the provenance metadata of PDFs the server produces (Info `Creator`, XMP `qs:website`). Must start with `http://` or `https://`. Ignored for white-labelled workspaces, which carry no Quillsign name or website. Quick Sign exports, made in the browser, always use the default. |
 | `PORT` | `8080` | Port the server listens on inside the container. |
 | `HOST` | `0.0.0.0` | Bind address inside the container. |
 | `TRUST_PROXY` | `0` | How to find the client IP for rate limits and audit trails. `0`: use the TCP peer, ignore `X-Forwarded-For`. `1` (or `N`): that many reverse proxies sit in front. Or a comma list of trusted proxy addresses, CIDR ranges and presets (`loopback`, `private`, `linklocal`). |
@@ -196,6 +197,32 @@ any secrets an older version stored in plain text; this runs every start and doe
   the SSO client secret.
 - **Moving from `QUILLSIGN_SSO_SECRET_KEY`:** nothing to do. To switch names, set `QUILLSIGN_SECRET_KEY` to a new key
   and keep the SSO variable for a while (it is accepted as an old key), or set both to the same value.
+
+### Document seal (PAdES)
+
+Every completed envelope PDF and certificate of completion gets an invisible PAdES-B digital signature
+(`ETSI.CAdES.detached`, SHA-256) as the last step before it is stored: signer name "Quillsign", reason
+"Sealed by Quillsign: document integrity", location and contact `APP_URL`. Any change to the file after sealing
+breaks it. Anyone can check a file at `POST /api/verify/seal` (PDF as the request body) and read the instance's seal
+certificate and its SHA-256 fingerprint at `GET /api/verify/seal`.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `QUILLSIGN_SEAL_P12` | none | Your own seal certificate and RSA private key as a PKCS#12 file: a path inside the container, or the `.p12` itself as base64. Intermediate certificates in the file are embedded in every signature. |
+| `QUILLSIGN_SEAL_P12_PASSWORD` | empty | Password of that PKCS#12. |
+
+Without `QUILLSIGN_SEAL_P12`, Quillsign generates a self-signed "Quillsign Document Seal" certificate (RSA-3072, valid
+10 years) the first time it seals a document and keeps it in the database, its private key encrypted with
+`QUILLSIGN_SECRET_KEY`. With neither variable set, documents complete unsealed and the server logs an error.
+
+- **Self-signed means "validity unknown".** Adobe Acrobat and other readers show the signature as present and the
+  document as unchanged, but the signer's identity as unknown, because nothing they trust issued the certificate.
+  For a green check, buy a document-signing certificate from a CA on the Adobe Approved Trust List (AATL) and supply
+  it with `QUILLSIGN_SEAL_P12`. The Quillsign verify page recognises its own seal either way.
+- **Switching certificates** affects new documents only: files sealed earlier still verify against the certificate
+  they embed, but `POST /api/verify/seal` reports them as "signed, but not by this instance". Keep the old
+  fingerprint on record if you switch.
+- **Do not post-process sealed files** (re-save, compress, add pages): that invalidates the seal by design.
 
 ### Limits
 

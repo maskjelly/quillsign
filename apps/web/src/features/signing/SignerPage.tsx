@@ -38,6 +38,7 @@ export default function SignerPage() {
   const [outcome, setOutcome] = useState<'signed' | 'declined' | null>(null)
   const [locked, setLocked] = useState(false)
   const [smsLocked, setSmsLocked] = useState(false)
+  const [smsUnavailable, setSmsUnavailable] = useState(false)
   const [dialog, setDialog] = useState<DialogKind>(null)
 
   useEffect(() => {
@@ -98,6 +99,7 @@ export default function SignerPage() {
     const kind: EdgeKind =
       isApiClientError(err, 'token_invalid') || isApiClientError(err, 'not_found') ? 'invalid'
       : isApiClientError(err, 'token_expired') || isApiClientError(err, 'envelope_closed') ? 'link_expired'
+      : isApiClientError(err, 'verification_unavailable') ? 'verification_unavailable'
       : 'load_error'
     return (
       <div className="qs-sg">
@@ -155,6 +157,8 @@ export default function SignerPage() {
         onLocked={() => setLocked(true)}
       />,
     )
+  else if (smsUnavailable || (view.state === 'verification_required' && view.verification?.unavailable))
+    content = card(<EdgeState kind="verification_unavailable" view={view} />)
   else if (view.state === 'verification_required' && view.verification && !smsLocked && !view.verification.locked)
     content = card(
       <SmsStep
@@ -163,6 +167,7 @@ export default function SignerPage() {
         api={api}
         onVerified={(next) => setView(next)}
         onLocked={() => setSmsLocked(true)}
+        onUnavailable={() => setSmsUnavailable(true)}
       />,
     )
   else if (view.state === 'verification_required') content = card(<EdgeState kind="sms_locked" view={view} />)

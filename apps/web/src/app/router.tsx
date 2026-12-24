@@ -21,6 +21,7 @@ export function createRouter(eeRoutes: RouteObject[] = []) {
         // No shell: these pages bring their own chrome.
         { path: ROUTES.home, lazy: page(() => import('../features/quick-sign/QuickSignPage')) },
         { path: ROUTES.sign, lazy: page(() => import('../features/signing/SignerPage')) },
+        { path: ROUTES.phoneDraw, lazy: page(() => import('../features/phone-draw/PhoneDrawPage')) },
 
         // Public pages.
         {

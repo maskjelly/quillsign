@@ -65,6 +65,8 @@ export interface SmsVerificationView {
   sendsLeft: number                 // codes this recipient may still request in the rolling 24 h window
   attemptsLeft: number              // wrong entries left before lockout
   locked: boolean                   // too many wrong codes; the sender must re-save the phone number
+  /** The stored requirement's verifier (ee) is not loaded: nothing can be sent; actions answer 503 verification_unavailable. */
+  unavailable?: boolean
 }
 export type SignerVerificationView = SmsVerificationView
 export interface SmsSendResponse { verification: SmsVerificationView }

@@ -6,11 +6,20 @@
 
 /* Toolbar: one row of filters above everything they scope. */
 .qs-an-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--qs-space-4) var(--qs-space-5); }
-.qs-an-control { display: flex; flex-direction: column; gap: 6px; }
-.qs-an-control__label { font-size: var(--qs-text-ui); font-weight: var(--qs-weight-medium); color: var(--qs-text); }
+/* #222: segmented-control labels use the kit field label's metrics (.qs-field__label) and gap, so every label in the row
+   shares one baseline; the time-zone select matches the segmented controls' 34px (28px items + 2px padding + 1px border). */
+.qs-an-control { display: flex; flex-direction: column; gap: var(--qs-space-1-5); }
+.qs-an-control__label {
+  font-size: var(--qs-text-ui);
+  font-weight: var(--qs-weight-medium);
+  line-height: var(--qs-leading-ui);
+  letter-spacing: var(--qs-tracking-ui);
+  color: var(--qs-text);
+}
 .qs-an-dates { display: flex; gap: var(--qs-space-3); }
 .qs-an-dates .qs-field { width: 160px; }
 .qs-an-tz { width: 240px; margin-left: auto; }
+.qs-an-tz .qs-select select { height: 34px; }
 .qs-an-scope { margin: calc(-1 * var(--qs-space-3)) 0 0; font-size: var(--qs-text-small); color: var(--qs-text-muted); font-variant-numeric: tabular-nums; }
 .qs-an-scope__busy { color: var(--qs-text-subtle); }
 

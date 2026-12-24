@@ -1,6 +1,6 @@
-import type { AuditTrail, BulkSend, BulkSendList, BulkSendRowsPage, BulkSendValidation, DocumentInfo, Envelope, Template } from '@quillsign/core'
+import type { ApiError, AuditTrail, BulkSend, BulkSendList, BulkSendRowsPage, BulkSendValidation, DocumentInfo, Envelope, Template } from '@quillsign/core'
 import { readFixture } from '@quillsign/core/fonts-node'
-import { recipients, setOverride, setSubscription, users, verifyPassword } from '@quillsign/server/plugin-api'
+import { bulkImportAdmission, recipients, setOverride, setSubscription, users, verifyPassword } from '@quillsign/server/plugin-api'
 import { createTestApp, seedUser, type SeededUser, type TestApp } from '@quillsign/server/testing'
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -8,7 +8,8 @@ import { createEePlugin } from '../index'
 import { setMemberEnvelopeAccess } from '../teams/service'
 import { processBulkSends } from './job'
 import { bulkSendRows, type BulkSendRowData } from './schema'
-import { migrateBulkSendAccessCodes } from './service'
+import { prepareBulkSend } from './index'
+import { isBulkSendHeld, migrateBulkSendAccessCodes } from './service'
 
 // Bulk send end to end (task #60): CSV validation, batch creation, background processing into sent envelopes,
 // progress/status, cancel, quota (upfront and mid-batch), plan gating, audit.
@@ -478,5 +479,64 @@ describe('bulk send: signer access codes are never stored in plaintext (task #21
     const sent = (await t.deps.db.select().from(bulkSendRows).where(eq(bulkSendRows.id, rows[0]!.id)))[0]!
     const tenantRow = (await t.deps.db.select().from(recipients).where(eq(recipients.envelopeId, sent.envelopeId!))).find((r) => r.email.startsWith('tenant'))!
     expect(await verifyPassword('OLD-1111', tenantRow.accessCodeHash!)).toBe(true)
+  })
+})
+
+describe('bulk send: access code migration fails closed (task #231)', () => {
+  it('retries once, then holds bulk send (routes 503, job sends nothing) until a later run succeeds', async () => {
+    const u = await setup()
+    const tpl = await leaseTemplate(u)
+    const { id } = await body<BulkSend>(await createBatch(u, tpl.id, csvFor(1)), 201)
+
+    let calls = 0
+    const broken = async () => {
+      calls += 1
+      throw new Error('database is locked')
+    }
+    expect(await prepareBulkSend(t.deps, broken)).toBe(false)
+    expect(calls).toBe(2)
+    expect(isBulkSendHeld(t.deps)).toBe(true)
+    const list = await body<ApiError>(await api(u, '/api/ee/bulk-sends'), 503)
+    expect(list.error.code).toBe('service_unavailable')
+    expect((await api(u, `/api/ee/bulk-sends/${id}`)).status).toBe(503)
+    expect((await createBatch(u, tpl.id, csvFor(1))).status).toBe(503)
+    expect(await processBulkSends(t.deps)).toEqual({ batches: 0, sent: 0, failed: 0 })
+    // Other features keep working.
+    expect((await api(u, `/api/templates/${tpl.id}`)).status).toBe(200)
+
+    // A run that succeeds (on retry) lifts the hold.
+    let flaky = 0
+    expect(await prepareBulkSend(t.deps, async (d) => (++flaky === 1 ? Promise.reject(new Error('busy')) : migrateBulkSendAccessCodes(d)))).toBe(true)
+    expect(flaky).toBe(2)
+    expect(isBulkSendHeld(t.deps)).toBe(false)
+    expect((await getBatch(u, id)).id).toBe(id)
+    expect(await processBulkSends(t.deps)).toMatchObject({ sent: 1 })
+  })
+})
+
+describe('bulk send: import admission (task #246)', () => {
+  it('refuses with 429 + Retry-After when the workspace or the process has too many imports in progress', async () => {
+    const u = await setup()
+    const tpl = await leaseTemplate(u)
+    const held: (() => void)[] = []
+    try {
+      // Per workspace: two imports already in progress for this workspace.
+      for (let i = 0; i < 2; i++) held.push(bulkImportAdmission.tryAcquire(u.workspaceId)!)
+      const busy = await createBatch(u, tpl.id, csvFor(1))
+      expect(busy.headers.get('retry-after')).toMatch(/^\d+$/)
+      expect(await body<ApiError>(busy, 429)).toMatchObject({ error: { code: 'rate_limited' } })
+      held.splice(0).forEach((r) => r())
+
+      // Globally: other workspaces fill the process-wide bound.
+      for (let i = 0; i < 8; i++) held.push(bulkImportAdmission.tryAcquire(`ws_other_${i % 4}`)!)
+      expect(held.every(Boolean)).toBe(true)
+      expect((await createBatch(u, tpl.id, csvFor(1))).status).toBe(429)
+      held.pop()!()
+      await body<BulkSend>(await createBatch(u, tpl.id, csvFor(1)), 201)
+    } finally {
+      held.forEach((r) => r())
+    }
+    // Every admission was released, including the ones the requests took.
+    expect(bulkImportAdmission.total).toBe(0)
   })
 })

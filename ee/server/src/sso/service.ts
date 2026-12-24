@@ -31,6 +31,7 @@ import {
 import { DEFAULT_OIDC_SCOPES, discoverOidc, type UrlPolicy } from './oidc-config'
 import { SsoError, type SsoDefaultRole, type SsoProtocol, type SsoProtocolHandler } from './provider'
 import { seatUsage } from '../teams/service'
+import { isSsoJitHeld } from '../teams/backfill'
 import { teamMemberRemovals } from '../teams/schema'
 import { ssoConnections, ssoDomains, ssoIdentities, ssoLoginAttempts } from './schema'
 import { SSO_KEY_MISSING_MESSAGE, type SecretBox } from './secrets'
@@ -407,7 +408,13 @@ export async function completeLogin(
     if (conn.secretSealed) {
       const opened = rt.box.open(conn.secretSealed, conn.id)
       secret = opened.plain
-      if (opened.stale) await rt.deps.db.update(ssoConnections).set({ secretSealed: rt.box.seal(secret, conn.id) }).where(eq(ssoConnections.id, conn.id))
+      // Compare-and-set (#229): only re-seal the exact row we read, so a concurrent provider edit is never overwritten with the old secret.
+      if (opened.stale) {
+        await rt.deps.db
+          .update(ssoConnections)
+          .set({ secretSealed: rt.box.seal(secret, conn.id) })
+          .where(and(eq(ssoConnections.id, conn.id), eq(ssoConnections.secretSealed, conn.secretSealed), eq(ssoConnections.updatedAt, conn.updatedAt)))
+      }
     }
     const identity = await rt.handlers[conn.protocol].complete({
       config: conn.config,
@@ -485,6 +492,13 @@ export async function completeLogin(
   }
 }
 
+/** Fail closed (#240): no JIT provisioning while the team member removal backfill has not succeeded. */
+function assertJitAvailable(rt: SsoRuntime): void {
+  if (isSsoJitHeld(rt.deps)) {
+    throw new SsoError('not_provisioned', 'Automatic provisioning is unavailable until a pending data migration completes. Ask a workspace admin to invite you.')
+  }
+}
+
 /**
  * Find the user for an asserted identity: an existing link (connection + issuer + subject), else, only when the IdP
  * positively verified the exact email, the account with that email (linked now: the domain is verified, so the
@@ -532,6 +546,7 @@ async function resolveUser(
             }
           } else {
             if (!conn.jitProvisioning) throw new SsoError('not_provisioned', 'No account exists and automatic provisioning is off.')
+            assertJitAvailable(rt)
             userId = (await createExternalUser(tx, { email: id.email, name: id.name, now: id.now })).id
             provisioned = 'account'
           }
@@ -550,6 +565,7 @@ async function resolveUser(
         }
         if (!(await getMembershipRole(tx, userId, conn.workspaceId))) {
           if (!conn.jitProvisioning) throw new SsoError('not_provisioned', 'The user is not a member and automatic provisioning is off.')
+          assertJitAvailable(rt)
           // An admin removed this person explicitly: only an accepted invitation re-admits them (#209).
           const [removal] = await tx
             .select({ removedAt: teamMemberRemovals.removedAt })

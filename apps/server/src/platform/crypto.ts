@@ -54,6 +54,89 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return nodeTimingSafeEqual(key, expected)
 }
 
+/**
+ * Bounds concurrent async work: at most `max` tasks run at once, the rest wait in FIFO order (task #232).
+ * Bulk imports use one shared instance so their scrypt work cannot fill the libuv pool that login shares.
+ */
+export function createLimiter(max: number): { run<T>(task: () => Promise<T>): Promise<T>; readonly active: number; readonly waiting: number } {
+  if (!Number.isInteger(max) || max < 1) throw new Error('limiter max must be a positive integer')
+  let active = 0
+  const queue: (() => void)[] = []
+  const release = () => {
+    active--
+    queue.shift()?.()
+  }
+  return {
+    async run<T>(task: () => Promise<T>): Promise<T> {
+      if (active >= max) await new Promise<void>((resolve) => queue.push(resolve))
+      active++
+      try {
+        return await task()
+      } finally {
+        release()
+      }
+    },
+    get active() {
+      return active
+    },
+    get waiting() {
+      return queue.length
+    },
+  }
+}
+
+/** Process-wide admission for import-time hashing: at most this many bulk scrypt runs at once, across all imports. */
+export const BULK_HASH_CONCURRENCY = 2
+export const bulkHashLimiter = createLimiter(BULK_HASH_CONCURRENCY)
+
+/** hashPassword for bulk work (CSV imports, migrations): queued behind bulkHashLimiter so interactive logins keep pool threads. */
+export function hashPasswordBulk(password: string): Promise<string> {
+  return bulkHashLimiter.run(() => hashPassword(password))
+}
+
+/**
+ * Non-blocking admission by count (task #246): at most `global` holders in all, and at most `perKey` per key.
+ * tryAcquire returns a release function, or null when a bound is full; the caller answers "busy" instead of queueing.
+ */
+export function createAdmission(limits: { global: number; perKey: number }): {
+  tryAcquire(key: string): (() => void) | null
+  readonly total: number
+  countFor(key: string): number
+} {
+  const { global, perKey } = limits
+  if (!Number.isInteger(global) || global < 1 || !Number.isInteger(perKey) || perKey < 1) throw new Error('admission limits must be positive integers')
+  let total = 0
+  const byKey = new Map<string, number>()
+  return {
+    tryAcquire(key) {
+      const held = byKey.get(key) ?? 0
+      if (total >= global || held >= perKey) return null
+      total++
+      byKey.set(key, held + 1)
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        total--
+        const left = (byKey.get(key) ?? 1) - 1
+        if (left > 0) byKey.set(key, left)
+        else byKey.delete(key)
+      }
+    },
+    get total() {
+      return total
+    },
+    countFor(key) {
+      return byKey.get(key) ?? 0
+    },
+  }
+}
+
+/** Bulk imports admitted at once (reading, parsing, hashing, storing): across the process and per workspace (task #246). */
+export const BULK_IMPORT_MAX_GLOBAL = 8
+export const BULK_IMPORT_MAX_PER_WORKSPACE = 2
+export const bulkImportAdmission = createAdmission({ global: BULK_IMPORT_MAX_GLOBAL, perKey: BULK_IMPORT_MAX_PER_WORKSPACE })
+
 let dummyHash: Promise<string> | null = null
 /** Run a full scrypt verification against a dummy hash so unknown emails take as long as known ones. */
 export async function burnPasswordCheck(password: string): Promise<false> {

@@ -35,6 +35,7 @@ export const REQUEST_SCHEMAS = {
   DeclineRequest: S.declineRequestSchema,
   // audit / verify
   VerifyRequest: S.verifyRequestSchema,
+  SealCheckRequest: S.sealCheckRequestSchema,
   // entitlements / keys / branding
   AssignPlanRequest: S.assignPlanRequestSchema,
   CreateApiKeyRequest: S.createApiKeyRequestSchema,

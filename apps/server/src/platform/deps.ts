@@ -9,6 +9,7 @@ import { noopOrgAudit } from './org-audit'
 import type { QuillsignPlugin } from './plugin-api'
 import { runMigrations } from './migrate'
 import { ensureSchema } from './schema-sync'
+import { migrateSealKeys } from '../modules/seal/keys'
 import { migrateWebhookSecrets } from '../modules/webhooks/secrets'
 import { loadSecretBox } from './secret-box'
 import { createFsStorage } from './storage/index'
@@ -65,5 +66,7 @@ export async function buildDeps(
   else if (!secrets.configured) log.warn('QUILLSIGN_SECRET_KEY is not set: webhooks, SIEM destinations and SSO cannot store new secrets until it is (openssl rand -base64 32)')
   // Encrypt webhook secrets stored before task #188 (idempotent). ee seals its own tables when it registers.
   await migrateWebhookSecrets(deps).catch((err) => log.error('webhook secret migration failed', { err: String(err) }))
+  // Re-seal the document seal key under the active instance key after rotation (task #241, idempotent).
+  await migrateSealKeys(deps).catch((err) => log.error('seal key migration failed', { err: String(err) }))
   return { deps, dbHandle }
 }

@@ -15,6 +15,8 @@ interface Props {
   onVerified: (next: SignerView) => void
   /** Too many wrong codes (423 verification_locked or verification.locked). */
   onLocked: () => void
+  /** The SMS verifier is not loaded on the server (503 verification_unavailable). */
+  onUnavailable: () => void
 }
 
 const CODE_LENGTH = 6
@@ -42,7 +44,7 @@ const expiryText = (s: number) => (s > 60 ? `${Math.ceil(s / 60)} minutes` : mms
  * Send a code to the masked number, enter 6 digits, resend after a cooldown; clear states for expiry, limits and
  * lockout. No upsell: this is the sender's paid feature, the signer just sees a security step.
  */
-export function SmsStep({ view, verification, api, onVerified, onLocked }: Props) {
+export function SmsStep({ view, verification, api, onVerified, onLocked, onUnavailable }: Props) {
   const [v, setV] = useState(verification)
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)
@@ -65,6 +67,7 @@ export function SmsStep({ view, verification, api, onVerified, onLocked }: Props
       setCode('')
     } catch (err) {
       if (isApiClientError(err, 'verification_locked')) return onLocked()
+      if (isApiClientError(err, 'verification_unavailable')) return onUnavailable()
       if (isApiClientError(err, 'rate_limited')) {
         const secs = (err.details as { retryAfterSeconds?: number } | undefined)?.retryAfterSeconds
         if (secs) setRetryAt(new Date(Date.now() + secs * 1000).toISOString())
@@ -85,6 +88,7 @@ export function SmsStep({ view, verification, api, onVerified, onLocked }: Props
     } catch (err) {
       setCode('')
       if (isApiClientError(err, 'verification_locked')) return onLocked()
+      if (isApiClientError(err, 'verification_unavailable')) return onUnavailable()
       if (isApiClientError(err, 'verification_required')) {
         const d = err.details as { attemptsLeft?: number; codeBurned?: boolean } | undefined
         if (d?.codeBurned) {

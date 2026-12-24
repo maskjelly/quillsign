@@ -19,6 +19,8 @@ import { PdfFlattenError } from '@quillsign/core/pdf/errors'
 import { envelopeCompletions, type CompletionFailure } from './schema'
 import { MAX_COMPLETION_ATTEMPTS } from './status'
 import { renderCompletionBounded } from './render-pool'
+import { sealIdentity, sealInfo } from '../seal/keys'
+import type { SealRequest } from '../seal/pades'
 
 // Completion (docs/ARCHITECTURE.md §6.5, decision product:certificate). Runs in-process after the last signature
 // and from the retry job; any number of workers may call it at once:
@@ -264,6 +266,16 @@ interface Rendered {
   certificateSha256: string
 }
 
+/** The PAdES seal for this completion, or null (logged) when the instance cannot seal (no P12, no secret key). */
+async function sealRequestFor(deps: Deps, signingTime: Date): Promise<SealRequest | null> {
+  const identity = await sealIdentity(deps)
+  if (!identity) {
+    deps.log.error('completed PDFs are not sealed: set QUILLSIGN_SECRET_KEY or QUILLSIGN_SEAL_P12 (docs/SELF_HOSTING.md)')
+    return null
+  }
+  return { credentials: identity.credentials, info: sealInfo(deps), signingTime }
+}
+
 async function render(deps: Deps, agg: EnvelopeAggregate): Promise<Rendered> {
   const env = agg.envelope
   const events = await certifiedEvents(deps.db, env.id) // refuses a broken or truncated chain (#87)
@@ -280,8 +292,10 @@ async function render(deps: Deps, agg: EnvelopeAggregate): Promise<Rendered> {
   const certificateOptions = { pageSize: certificatePageSizeFor(agg.documents[0]?.pages[0]), whiteLabel: certificate.branding?.whiteLabel === true }
   // Stamping, flattening, merging and both certificates run in a bounded worker (#154): heap cap + deadline,
   // off the event loop. PdfFlattenError is re-thrown here as itself; limits throw CompletionRenderLimitError.
+  // Both PDFs are PAdES-sealed in the worker as their last step (modules/seal, completion-render.worker.ts).
+  const seal = await sealRequestFor(deps, completedAt)
   const out = await renderCompletionBounded(
-    { envelopeId: env.id, title: env.title, documents, certificate, fonts, certificateOptions, completedAt },
+    { envelopeId: env.id, title: env.title, documents, certificate, fonts, certificateOptions, completedAt, seal },
     (message) => deps.log.warn('completion stamping warning', { envelopeId: env.id, message }),
   )
   return { completedAt, ...out }

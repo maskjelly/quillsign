@@ -105,19 +105,25 @@ export async function updateEnvelope(deps: Deps, env: EnvelopeRow, input: z.outp
 /** Hard delete of a draft and everything under it (blobs included). Audit events stay (append-only). */
 export async function deleteEnvelope(deps: Deps, env: EnvelopeRow): Promise<void> {
   assertDraft(env)
-  const fileIds = await runInTx(deps.db, async (tx) => {
-    await assertNotOnLegalHold(deps, env.id, tx) // 409 legal_hold (ee legal hold, task #100)
-    const docs = await tx.select({ fileId: documents.fileId }).from(documents).where(eq(documents.envelopeId, env.id))
-    const gone = await tx
-      .delete(envelopes)
-      .where(and(eq(envelopes.id, env.id), eq(envelopes.status, 'draft')))
-      .returning({ id: envelopes.id })
-    if (gone.length === 0) throw invalidState('Only draft envelopes can be deleted.')
-    return docs.map((d) => d.fileId)
-  })
+  const fileIds = await runInTx(deps.db, (tx) => deleteDraftInTx(deps, tx, env.id))
   // Documents, recipients and fields go with the envelope row by ON DELETE CASCADE (foreign_keys is on for every
   // connection, #102); their stored files (rows and blobs) go here, after commit.
   await deleteFiles(deps, deps.db, fileIds)
+}
+
+/**
+ * The draft deletion itself, inside the caller's transaction (account deletion runs it in its final transaction,
+ * task #217). Returns the stored files the caller must delete AFTER commit (deleteFiles).
+ */
+export async function deleteDraftInTx(deps: Deps, tx: Tx, envelopeId: string): Promise<string[]> {
+  await assertNotOnLegalHold(deps, envelopeId, tx) // 409 legal_hold (ee legal hold, task #100)
+  const docs = await tx.select({ fileId: documents.fileId }).from(documents).where(eq(documents.envelopeId, envelopeId))
+  const gone = await tx
+    .delete(envelopes)
+    .where(and(eq(envelopes.id, envelopeId), eq(envelopes.status, 'draft')))
+    .returning({ id: envelopes.id })
+  if (gone.length === 0) throw invalidState('Only draft envelopes can be deleted.')
+  return docs.map((d) => d.fileId)
 }
 
 export async function sendEnvelope(
@@ -185,28 +191,44 @@ export async function sendEnvelope(
 export async function voidEnvelope(deps: Deps, auth: AuthContext, meta: RequestMeta, env: EnvelopeRow, reason: string): Promise<void> {
   if (env.status !== 'sent') throw invalidState('Only envelopes that are out for signature can be voided.')
   const tasks = await runInTx(deps.db, async (tx) => {
-    const now = deps.clock()
-    const [envelope] = await tx
-      .update(envelopes)
-      .set({ status: 'voided', voidedAt: now, voidReason: reason, updatedAt: now })
-      // Fully signed envelopes are owed completion (#65) and cannot be voided, unless completion stopped for good
-      // because a document cannot be rendered (#117): then voiding and resending is the sender's way out.
-      .where(and(eq(envelopes.id, env.id), eq(envelopes.status, 'sent'), or(signerStillToSign(tx), completionUnrenderable(tx))))
-      .returning()
-    if (!envelope) {
-      const current = await getEnvelopeRow(tx, env.id)
-      if (current.status === 'sent') throw invalidState('Everyone has already signed; this envelope is being completed and can no longer be voided.')
-      throw invalidState('Only envelopes that are out for signature can be voided.')
-    }
-    await recordEvent(deps, tx, { envelopeId: env.id, type: 'envelope.voided', actor: userActor(auth), meta, data: { reason } })
-    const agg = await loadAggregate(tx, envelope)
-    const invited = agg.recipients.filter((r) => r.role === 'signer' && (r.status === 'sent' || r.status === 'viewed' || r.status === 'signed'))
-    const branding = await deps.hooks.branding(envelope.workspaceId).catch(() => null)
-    return invited.map<AfterCommit>((r) => async () => {
-      await notifyVoided(deps, { envelope, to: { name: r.name, email: r.email, recipientId: r.id }, sender: agg.sender, reason, branding })
-    })
+    const done = await voidEnvelopeInTx(deps, tx, auth, meta, env.id, reason)
+    if (done) return done
+    const current = await getEnvelopeRow(tx, env.id)
+    if (current.status === 'sent') throw invalidState('Everyone has already signed; this envelope is being completed and can no longer be voided.')
+    throw invalidState('Only envelopes that are out for signature can be voided.')
   })
   await runAfterCommit(tasks)
+}
+
+/**
+ * The void itself, inside the caller's transaction (account deletion runs it in its final transaction, task #217).
+ * Returns the signer notifications to run AFTER commit, or null (nothing written) when the envelope can no longer
+ * be voided: it is not out for signature, or every signer signed and it is owed completion.
+ */
+export async function voidEnvelopeInTx(
+  deps: Deps,
+  tx: Tx,
+  auth: AuthContext,
+  meta: RequestMeta,
+  envelopeId: string,
+  reason: string,
+): Promise<AfterCommit[] | null> {
+  const now = deps.clock()
+  const [envelope] = await tx
+    .update(envelopes)
+    .set({ status: 'voided', voidedAt: now, voidReason: reason, updatedAt: now })
+    // Fully signed envelopes are owed completion (#65) and cannot be voided, unless completion stopped for good
+    // because a document cannot be rendered (#117): then voiding and resending is the sender's way out.
+    .where(and(eq(envelopes.id, envelopeId), eq(envelopes.status, 'sent'), or(signerStillToSign(tx), completionUnrenderable(tx))))
+    .returning()
+  if (!envelope) return null
+  await recordEvent(deps, tx, { envelopeId, type: 'envelope.voided', actor: userActor(auth), meta, data: { reason } })
+  const agg = await loadAggregate(tx, envelope)
+  const invited = agg.recipients.filter((r) => r.role === 'signer' && (r.status === 'sent' || r.status === 'viewed' || r.status === 'signed'))
+  const branding = await deps.hooks.branding(envelope.workspaceId).catch(() => null)
+  return invited.map<AfterCommit>((r) => async () => {
+    await notifyVoided(deps, { envelope, to: { name: r.name, email: r.email, recipientId: r.id }, sender: agg.sender, reason, branding })
+  })
 }
 
 /**

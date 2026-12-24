@@ -9,21 +9,26 @@ import { hostOf, resolveSafe, type ResolvedAddress, type Resolver } from '@quill
 // metadata, ULA, v4-mapped...), and the socket is pinned to a vetted address so DNS cannot rebind between the
 // check and the connection. TLS still verifies the certificate against the hostname (SNI = URL host).
 
+/** Dials `url` using only `addresses` (already vetted by resolveSafe). */
+export type IdpConnect = (url: URL, init: RequestInit, addresses: ResolvedAddress[]) => Promise<Response>
+
 export interface IdpEgressOptions {
-  /** Self-host / non-production: no address policy, requests go straight to `fetch`. */
+  /** Self-host without the opt-in: no address policy, requests go straight to `fetch`. */
   allowPrivate: boolean
-  /** Used as-is when allowPrivate; under the policy only by tests (in-process IdP), after the address check. */
+  /** Used only when allowPrivate. Under the policy an injected fetch is never used (it would not dial the vetted addresses). */
   fetch?: typeof fetch
+  /** Under the policy: replaces pinnedRequest (tests: in-process IdP). Only ever called with the vetted addresses. */
+  connect?: IdpConnect
   resolver?: Resolver
 }
 
 export function createIdpFetch(opts: IdpEgressOptions): typeof fetch {
   if (opts.allowPrivate) return opts.fetch ?? fetch
+  const connect = opts.connect ?? pinnedRequest
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     const addresses = await resolveSafe(hostOf(url), { allowPrivate: false, resolver: opts.resolver })
-    if (opts.fetch) return opts.fetch(input, init)
-    return pinnedRequest(url, init ?? {}, addresses)
+    return connect(url, init ?? {}, addresses)
   }
 }
 

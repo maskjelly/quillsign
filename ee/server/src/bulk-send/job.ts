@@ -16,7 +16,7 @@ import {
 import type { BulkSendPauseReason, SendProblem } from '@quillsign/core'
 import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm'
 import { bulkSendRows, bulkSends, type BulkSendRecord, type BulkSendRowRecord } from './schema'
-import { recordBulkEvent, SYSTEM } from './service'
+import { isBulkSendHeld, recordBulkEvent, SYSTEM } from './service'
 
 // Background processing (task #60): turns pending rows into sent envelopes, one at a time, through the
 // templates module (so every envelope rule, quota check and audit event applies). Safe with several server
@@ -58,6 +58,8 @@ export async function processBulkSends(deps: Deps, opts: ProcessOptions = {}): P
   const owner = opts.owner ?? processOwner
   let budget = opts.maxRows ?? DEFAULT_ROWS_PER_RUN
   const result: ProcessResult = { batches: 0, sent: 0, failed: 0 }
+  // Legacy plaintext access codes not yet migrated (task #231): send nothing until they are.
+  if (isBulkSendHeld(deps)) return result
   const now = deps.clock()
   const candidates = await deps.db
     .select({ id: bulkSends.id })

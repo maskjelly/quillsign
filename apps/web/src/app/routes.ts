@@ -15,6 +15,7 @@ export const ROUTES = {
   invite: '/invite',                      // auth (team invitation accept, ee API)
   setup: '/setup',                        // auth (self-host first administrator)
   sign: '/sign/:token',                   // signing (token, no shell)
+  phoneDraw: '/draw/:pairId',             // phone-draw: "Sign on your phone" pad (no shell, task #236)
   dashboard: '/dashboard',                // dashboard
   newEnvelope: '/envelopes/new',          // composer
   editEnvelope: '/envelopes/:id/edit',    // composer

@@ -53,6 +53,11 @@ async function request<T>(method: Method, path: string, body?: unknown, opts: Re
   if (method !== 'GET') {
     if (csrfToken) headers['X-CSRF-Token'] = csrfToken
     if (body instanceof FormData) init.body = body
+    else if (body instanceof Blob) {
+      // Raw upload (e.g. a PDF for the seal check): sent as-is with the blob's own type.
+      if (body.type) headers['Content-Type'] = body.type
+      init.body = body
+    }
     else if (body !== undefined) {
       headers['Content-Type'] = 'application/json'
       init.body = JSON.stringify(body)

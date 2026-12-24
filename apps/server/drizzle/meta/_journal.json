@@ -5,8 +5,22 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1798137589961,
+      "when": 1798137253776,
       "tag": "0000_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798137802295,
+      "tag": "0001_sso_issuer_team_removals",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798138079138,
+      "tag": "0002_seal_keys",
       "breakpoints": true
     }
   ]

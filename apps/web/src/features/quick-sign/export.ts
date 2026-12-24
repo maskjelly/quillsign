@@ -1,10 +1,13 @@
 import {
   PdfEncryptedError,
+  applyProvenance,
   baselineOffset,
   covers,
+  loadPdfForEditing,
   parseFont,
   rebuildFromImages,
-  stampPdf,
+  sha256Hex,
+  stampDocument,
   TEXT_PAD,
   type FontSet,
   type StampItem,
@@ -32,12 +35,20 @@ export interface ExportResult {
  */
 export async function exportSigned(original: Uint8Array, pdf: PDFDocumentProxy, fields: Field[]): Promise<ExportResult> {
   const { items, fonts } = await toStampItems(fields)
+  // Provenance records the SHA-256 of the file as uploaded (WebCrypto, local), even when it is rebuilt.
+  const documentHash = await sha256Hex(original)
+  const stamp = async (source: Uint8Array) => {
+    const doc = await loadPdfForEditing(source)
+    await stampDocument(doc, items, { fonts })
+    applyProvenance(doc, { kind: 'quick-sign', documentHash })
+    return doc.save()
+  }
   try {
-    return { bytes: await stampPdf(original, items, { fonts }), flattened: false }
+    return { bytes: await stamp(original), flattened: false }
   } catch (err) {
     if (!(err instanceof PdfEncryptedError)) throw err
     const rebuilt = await rebuildFromImages(await renderPages(pdf))
-    return { bytes: await stampPdf(rebuilt, items, { fonts }), flattened: true }
+    return { bytes: await stamp(rebuilt), flattened: true }
   }
 }
 

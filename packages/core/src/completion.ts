@@ -5,6 +5,7 @@ import { buildCertificate, type CertificateOptions } from './certificate/build'
 import { PdfFlattenError } from './pdf/errors'
 import { canEncode, covers, loadFontkit, parseFont, TEXT_FEATURES, type FontSet, type ParsedFont } from './pdf/fonts'
 import { loadPdfForEditing } from './pdf/load'
+import { applyProvenance } from './pdf/provenance'
 import { stampDocument, type StampItem } from './pdf/stamp'
 import { LINE_FACTOR, MIN_FIT_FONT_SIZE } from './pdf/text'
 
@@ -78,8 +79,8 @@ export interface AssembleInput {
 
 /**
  * Build the completed PDF: stamp each document, merge in order, append the certificate pages, set
- * metadata (Producer Quillsign, Subject "Envelope <id>", Keywords quillsign:<id>, CreationDate of the
- * first original, ModDate = completion). Interactive form fields are flattened so values cannot change.
+ * metadata (Subject "Envelope <id>", CreationDate of the first original, then applyProvenance: Producer,
+ * Creator, Keywords, ModDate = completion, XMP). Interactive form fields are flattened so values cannot change.
  * Throws PdfFlattenError when a document's form cannot be flattened safely (see flattenDocument): the
  * completed PDF is never produced with live or appearance-less widgets.
  */
@@ -101,11 +102,18 @@ export async function assembleCompletedPdf(input: AssembleInput): Promise<Uint8A
 
   out.setTitle(input.title)
   out.setSubject(`Envelope ${input.envelopeId}`)
-  out.setKeywords(['quillsign', `quillsign:${input.envelopeId}`])
-  out.setProducer('Quillsign')
-  out.setCreator('Quillsign')
   out.setCreationDate(created ?? input.completedAt)
-  out.setModificationDate(input.completedAt)
+  // Producer / Creator / Keywords / ModDate + XMP provenance. The source hash is the frozen original's
+  // when the envelope has one document; a merged multi-document file has no single source.
+  const docs = input.certificate.documents
+  applyProvenance(out, {
+    kind: 'envelope',
+    envelopeId: input.envelopeId,
+    documentHash: docs.length === 1 ? docs[0]!.sha256 : null,
+    createdAt: input.completedAt,
+    whiteLabel: input.certificateOptions?.whiteLabel,
+    brandName: input.certificate.branding?.name,
+  })
   return out.save()
 }
 

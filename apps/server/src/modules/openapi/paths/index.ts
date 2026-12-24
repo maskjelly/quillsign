@@ -13,6 +13,8 @@ import { retentionFragment } from './retention'
 import { privacyFragment } from './privacy'
 import { opsFragment } from './ops'
 import { templatesFragment } from './templates'
+import { signRelayFragment } from './sign-relay'
+import { sealFragment } from './seal'
 
 // Community API description. New area? Add paths/<area>.ts exporting an ApiFragment (operations plus any
 // zod schemas they need) and list it below. Commercial routes are described by the ee plugin's own fragment
@@ -36,4 +38,6 @@ export const COMMUNITY_FRAGMENTS: ApiFragment[] = [
   retentionFragment,
   opsFragment,
   privacyFragment,
+  signRelayFragment,
+  sealFragment,
 ]

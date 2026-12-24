@@ -4,6 +4,7 @@ import { readFixture } from '@quillsign/core/fonts-node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { signupAndLogin, type SignedInUser } from '../../testing/auth'
 import { createTestApp, seedUser, type TestApp } from '../../testing/index'
+import { hashPassword } from '../../platform/crypto'
 import { setSubscription } from '../entitlements/index'
 import { json, readyDraft, signer, tokenFor } from '../envelopes/test-support'
 
@@ -319,5 +320,21 @@ describe('plan limit', () => {
     const ent = await json<Entitlements>(await dana.request('/api/entitlements'), 200)
     expect(ent.limits.templates).toBeNull()
     expect(ent.usage.templates).toBe(5)
+  })
+})
+
+describe('template envelopes: access-code verifiers cannot come from a request body (task #231)', () => {
+  it('ignores accessCodeHash / accessCodeHashes in the body (the internal pre-hashed option is not reachable)', async () => {
+    const tpl = await leaseTemplate(dana)
+    const forged = await hashPassword('PWNED-1')
+    const byRole = Object.fromEntries(tpl.roles.map((r) => [r.id, forged]))
+    const env = await json<Envelope>(
+      await dana.request(`/api/templates/${tpl.id}/envelopes`, {
+        method: 'POST',
+        json: { recipients: assignments(tpl, PEOPLE).map((r) => ({ ...r, accessCodeHash: forged })), accessCodeHashes: byRole },
+      }),
+      201,
+    )
+    expect(env.recipients.map((r) => r.hasAccessCode)).toEqual([false, false, false])
   })
 })

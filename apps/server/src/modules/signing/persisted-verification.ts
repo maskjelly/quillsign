@@ -31,5 +31,6 @@ export function unavailableVerificationView(): SmsVerificationView {
     sendsLeft: 0,
     attemptsLeft: 0,
     locked: true,
+    unavailable: true,
   }
 }

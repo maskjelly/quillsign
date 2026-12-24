@@ -153,16 +153,19 @@ export async function updateTemplate(deps: Deps, tpl: TemplateRow, input: z.outp
 
 /** Delete a template with its roles, fields, documents and their blobs. Envelopes created from it are untouched. */
 export async function deleteTemplate(deps: Deps, tpl: TemplateRow): Promise<void> {
-  const fileIds = await runInTx(deps.db, async (tx) => {
-    const docs = await tx.select({ fileId: templateDocuments.fileId }).from(templateDocuments).where(eq(templateDocuments.templateId, tpl.id))
-    // Children cascade; delete explicitly too in case a connection lacks foreign_keys (same as envelopes).
-    await tx.delete(templateFields).where(eq(templateFields.templateId, tpl.id))
-    await tx.delete(templateRoles).where(eq(templateRoles.templateId, tpl.id))
-    await tx.delete(templateDocuments).where(eq(templateDocuments.templateId, tpl.id))
-    await tx.delete(templates).where(eq(templates.id, tpl.id))
-    return docs.map((d) => d.fileId)
-  })
+  const fileIds = await runInTx(deps.db, (tx) => deleteTemplateInTx(tx, tpl.id))
   await deleteFiles(deps, deps.db, fileIds)
+}
+
+/** The template deletion inside the caller's transaction (task #217); returns the stored files to delete after commit. */
+export async function deleteTemplateInTx(tx: Tx, templateId: string): Promise<string[]> {
+  const docs = await tx.select({ fileId: templateDocuments.fileId }).from(templateDocuments).where(eq(templateDocuments.templateId, templateId))
+  // Children cascade; delete explicitly too in case a connection lacks foreign_keys (same as envelopes).
+  await tx.delete(templateFields).where(eq(templateFields.templateId, templateId))
+  await tx.delete(templateRoles).where(eq(templateRoles.templateId, templateId))
+  await tx.delete(templateDocuments).where(eq(templateDocuments.templateId, templateId))
+  await tx.delete(templates).where(eq(templates.id, templateId))
+  return docs.map((d) => d.fileId)
 }
 
 /** Color for a new role: the requested slot if free, else the first unused one (decision design:recipient-colors). */

@@ -4,7 +4,9 @@ import { CookieJar, createTestApp, seedUser, type SeededUser, type TestApp } fro
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createEePlugin } from '../index'
+import { isSsoJitHeld, prepareTeamRemovalBackfill } from '../teams/backfill'
 import { normalizeDomain } from './domains'
+import { idpEgressGuarded } from './index'
 import { ssoConnections, ssoIdentities } from './schema'
 import { loadSecretBox } from './secrets'
 import { safeReturnTo } from './service'
@@ -23,7 +25,7 @@ let events: OrgEvent[]
 afterEach(() => t?.close())
 
 /** A cloud instance with the ee plugin, an enterprise team workspace and its owner (owner@acme.test). */
-async function setup(opts: { plan?: 'enterprise' | 'free' } = {}) {
+async function setup(opts: { plan?: 'enterprise' | 'free'; env?: Record<string, string> } = {}) {
   txt = new Map()
   events = []
   t = await createTestApp(
@@ -31,9 +33,9 @@ async function setup(opts: { plan?: 'enterprise' | 'free' } = {}) {
     {
       plugins: [
         createEePlugin({
-          env: {},
-          fetch: (input, init) => idp.fetch(input, init),
-          sso: { resolveTxt: async (h) => txt.get(h) ?? Promise.reject(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })) },
+          env: opts.env ?? {},
+          // Cloud always guards IdP egress (#228): DNS answers a public address, then the in-process IdP stands in for the socket.
+          sso: { resolver: async () => [{ address: '93.184.216.34', family: 4 }], connect: (url, init) => idp.fetch(url, init), resolveTxt: async (h) => txt.get(h) ?? Promise.reject(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })) },
         }),
       ],
     },
@@ -436,6 +438,25 @@ describe('units', () => {
 })
 
 describe('SSO hardening (#209, #215)', () => {
+  it('refuses JIT provisioning while the team member removal backfill has failed, until a later run succeeds (#240)', async () => {
+    const { owner } = await setup()
+    await configured(owner)
+    const failing = async () => {
+      throw new Error('disk I/O error')
+    }
+    expect(await prepareTeamRemovalBackfill(t.deps, failing)).toBe(false)
+    expect(isSsoJitHeld(t.deps)).toBe(true)
+    const erin = { sub: 'erin-sub', email: 'erin@acme.test', email_verified: true, name: 'Erin' }
+    const refused = await ssoLogin(erin)
+    expect(errorOf(refused.callback)).toBe('not_provisioned')
+    expect(events.filter((e) => e.type === 'sso.user_provisioned')).toHaveLength(0)
+
+    expect(await prepareTeamRemovalBackfill(t.deps)).toBe(true)
+    expect(isSsoJitHeld(t.deps)).toBe(false)
+    const ok = await ssoLogin(erin)
+    expect(ok.callback.headers.get('location')).toBe(`${APP}/dashboard`)
+  })
+
   it('does not JIT re-admit a member an admin removed until they accept a new invitation (#209)', async () => {
     const { ws, owner } = await setup()
     await configured(owner)
@@ -613,5 +634,103 @@ describe('SSO account linking hardening (#203, #204, #205)', () => {
     await configured(owner)
     expect(errorOf((await ssoLogin({ sub: 'a'.repeat(256), email: 'long@acme.test' })).callback)).toBe('token_invalid')
     expect(await userByEmail('long@acme.test')).toBeUndefined()
+  })
+})
+
+describe('SSO claim source and secret re-seal (#223, #229)', () => {
+  it('#223: takes email_verified only from the response that supplied the email', async () => {
+    const { owner } = await setup()
+    await configured(owner)
+    // ID token says verified but carries no email; UserInfo supplies the email without a flag: not proof.
+    idp.tamper = { emailOnlyInUserinfo: true, claims: { email_verified: true } }
+    expect(errorOf((await ssoLogin({ sub: 'm1', email: 'mixed@acme.test', email_verified: null })).callback)).toBe('email_unverified')
+    // UserInfo explicitly says unverified: the ID token's true does not override it.
+    expect(errorOf((await ssoLogin({ sub: 'm2', email: 'mixed@acme.test', email_verified: false })).callback)).toBe('email_unverified')
+    // UserInfo's own positive flag is accepted.
+    expect((await ssoLogin({ sub: 'm3', email: 'mixed@acme.test', email_verified: true })).callback.headers.get('location')).toBe(`${APP}/dashboard`)
+    idp.tamper = {}
+  })
+
+  it('#229: re-seals a stale secret only if the row is unchanged since it was read', async () => {
+    const k1 = Buffer.alloc(32, 7).toString('base64')
+    const k2 = Buffer.alloc(32, 8).toString('base64')
+    const { ws, owner } = await setup({ env: { QUILLSIGN_SECRET_KEY: k2, QUILLSIGN_SECRET_KEY_PREVIOUS: k1 } })
+    await configured(owner)
+    const oldBox = loadSecretBox({ QUILLSIGN_SECRET_KEY: k1 }, true)
+    const newBox = loadSecretBox({ QUILLSIGN_SECRET_KEY: k2 }, true)
+    const row = async () => (await t.deps.db.select().from(ssoConnections).where(eq(ssoConnections.workspaceId, ws)))[0]!
+    const { id } = await row()
+    const staleSeal = oldBox.seal(CLIENT_SECRET, id)
+
+    // Unchanged row: the stale secret is re-sealed under the current key.
+    await t.deps.db.update(ssoConnections).set({ secretSealed: staleSeal }).where(eq(ssoConnections.id, id))
+    expect((await ssoLogin({ sub: 'r1', email: 'rae@acme.test' })).callback.headers.get('location')).toBe(`${APP}/dashboard`)
+    const resealed = (await row()).secretSealed!
+    expect(resealed).not.toBe(staleSeal)
+    expect(newBox.open(resealed, id)).toEqual({ plain: CLIENT_SECRET, stale: false })
+
+    // A provider edit lands between the read and the re-seal: it must survive.
+    await t.deps.db.update(ssoConnections).set({ secretSealed: staleSeal }).where(eq(ssoConnections.id, id))
+    const editedSeal = newBox.seal('rotated-by-admin', id)
+    const db = t.deps.db
+    const original = db.update.bind(db)
+    let raced = false
+    ;(db as { update: typeof db.update }).update = ((table: Parameters<typeof db.update>[0]) => {
+      if (table === ssoConnections && !raced) {
+        raced = true
+        return {
+          set: (values: Record<string, unknown>) => ({
+            where: async (cond: Parameters<ReturnType<ReturnType<typeof db.update>['set']>['where']>[0]) => {
+              await original(ssoConnections).set({ secretSealed: editedSeal, updatedAt: new Date(t.clock().getTime() + 1000) }).where(eq(ssoConnections.id, id))
+              return original(ssoConnections).set(values).where(cond)
+            },
+          }),
+        }
+      }
+      return original(table)
+    }) as typeof db.update
+    try {
+      await ssoLogin({ sub: 'r2', email: 'rae2@acme.test' })
+    } finally {
+      ;(db as { update: typeof db.update }).update = original
+    }
+    expect(raced).toBe(true)
+    expect((await row()).secretSealed).toBe(editedSeal)
+  })
+})
+
+describe('IdP egress guard follows deployment mode, not NODE_ENV (#228)', () => {
+  const probe = async (overrides: { mode: 'cloud'; nodeEnv: 'development' }, env: Record<string, string> = {}) => {
+    const fetchSpy: string[] = []
+    const app = await createTestApp(overrides, {
+      plugins: [
+        createEePlugin({
+          env,
+          fetch: async (input) => (fetchSpy.push(String(input)), new Response('{}')),
+          sso: { resolver: async () => [{ address: '169.254.169.254', family: 4 }] },
+        }),
+      ],
+    })
+    t = app
+    const ws = await teamWorkspace('Probe')
+    await setSubscription(app.deps, ws, { plan: 'enterprise', provider: 'manual' })
+    const owner = await seedUser(app.deps, { workspaceId: ws, role: 'owner' })
+    const res = await putConnection(owner, { issuer: 'https://idp.metadata.example', clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, displayName: 'X' })
+    return { res, fetchSpy }
+  }
+
+  it('cloud + NODE_ENV=development: the resolved metadata address is refused and the injected fetch is never used', async () => {
+    const { res, fetchSpy } = await probe({ mode: 'cloud', nodeEnv: 'development' })
+    expect(res.status).toBeGreaterThanOrEqual(400)
+    expect(JSON.stringify(await res.json())).toMatch(/not allowed/)
+    expect(fetchSpy).toEqual([])
+  })
+
+
+  it('the guard is keyed on deployment mode; self-host opts in with SSO_BLOCK_PRIVATE_IDP=1', () => {
+    expect(idpEgressGuarded('cloud', {})).toBe(true)
+    expect(idpEgressGuarded('cloud', { NODE_ENV: 'development' })).toBe(true)
+    expect(idpEgressGuarded('selfhost', {})).toBe(false)
+    expect(idpEgressGuarded('selfhost', { SSO_BLOCK_PRIVATE_IDP: '1' })).toBe(true)
   })
 })

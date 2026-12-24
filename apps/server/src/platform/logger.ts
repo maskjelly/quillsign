@@ -37,7 +37,10 @@ export function createLogger(level: LogLevel = 'info', base: Record<string, unkn
 /** A logger that drops everything (tests). */
 export const silentLogger: Logger = createLogger('error', {}, () => {})
 
-/** Replace secrets in a request path before logging (signer tokens, reset tokens in query). */
+/** Replace secrets in a request path before logging (signer tokens, phone-relay pair ids, reset tokens in query). */
 export function redactPath(p: string): string {
-  return p.replace(/\/sign\/[^/?#]+/g, '/sign/:token').replace(/([?&](token|code)=)[^&#]*/gi, '$1:redacted')
+  return p
+    .replace(/\/sign\/[^/?#]+/g, '/sign/:token')
+    .replace(/\/(sign-relay|draw)\/[^/?#]+/g, '/$1/:pair')
+    .replace(/([?&](token|code)=)[^&#]*/gi, '$1:redacted')
 }

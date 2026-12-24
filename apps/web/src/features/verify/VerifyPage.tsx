@@ -1,18 +1,20 @@
+import { extractSeal } from '@quillsign/core/pdf/signature'
 import { Fingerprint, ListChecks, ShieldCheck } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { isApiClientError, verifyHash } from '../../lib/api'
+import { checkSeal, getSealCertificate, isApiClientError, verifyHash } from '../../lib/api'
 import { Button, Dropzone, Notice } from '../../ui'
 import { SiteFooter } from '../marketing/SiteFooter'
 import { useDocumentTitle } from '../marketing/useDocumentTitle'
 import { fingerprint, readFileBytes } from './hashFile'
-import type { CheckedFile, VerifyError, VerifyState } from './types'
+import type { CheckedFile, SealState, VerifyError, VerifyState } from './types'
 import { VerifyOutcome } from './VerifyOutcome'
 import { VerifyProgress, type StepState } from './VerifyProgress'
 import '../marketing/marketing.css'
 import './verify.css'
 
-// /verify (DESIGN.md §5.12, PRODUCT.md §6.2): the PDF is hashed in this browser and only its SHA-256
-// goes to POST /api/verify. The file itself is never uploaded.
+// /verify (DESIGN.md §5.12, PRODUCT.md §6.2): the PDF is hashed in this browser and its SHA-256 goes to
+// POST /api/verify. The file itself is never uploaded: for the PAdES seal, the last signature is read here and only
+// its CMS and the SHA-256 of the bytes it covers go to POST /api/verify/seal.
 
 export type { VerifyState } from './types'
 
@@ -34,6 +36,7 @@ const ERRORS = {
 
 export default function VerifyPage() {
   const [state, setState] = useState<VerifyState>({ step: 'idle' })
+  const [seal, setSeal] = useState<SealState>({ status: 'checking' })
   const run = useRef(0)
   useDocumentTitle('Verify a document · Quillsign')
 
@@ -48,6 +51,26 @@ export default function VerifyPage() {
     }
   }
 
+  const sealCheck = async (id: number, bytes: Uint8Array) => {
+    setSeal({ status: 'checking' })
+    let found: Awaited<ReturnType<typeof extractSeal>>
+    try {
+      found = await extractSeal(bytes)
+    } catch {
+      found = { kind: 'invalid' }
+    }
+    if (id !== run.current) return
+    if (found.kind !== 'signature') {
+      // Decided on this device: nothing is sent.
+      const result = { verdict: found.kind, signer: null, certificateSha256: null, message: '' }
+      return setSeal({ status: 'done', result, selfSigned: null })
+    }
+    const [res, cert] = await Promise.allSettled([checkSeal(found.request), getSealCertificate()])
+    if (id !== run.current) return
+    if (res.status === 'rejected') return setSeal({ status: 'unavailable' })
+    setSeal({ status: 'done', result: res.value, selfSigned: cert.status === 'fulfilled' ? cert.value.selfSigned : null })
+  }
+
   const check = async (picked: File) => {
     const id = ++run.current
     if (picked.type !== 'application/pdf' && !picked.name.toLowerCase().endsWith('.pdf')) {
@@ -60,6 +83,7 @@ export default function VerifyPage() {
     }
     const file: CheckedFile = { name: picked.name, size: picked.size }
     setState({ step: 'reading', file, loaded: 0 })
+    setSeal({ status: 'checking' })
     let sha256: string
     try {
       const bytes = await readFileBytes(
@@ -69,6 +93,7 @@ export default function VerifyPage() {
       )
       if (!bytes || id !== run.current) return
       setState({ step: 'hashing', file })
+      void sealCheck(id, bytes)
       sha256 = await fingerprint(bytes)
     } catch {
       if (id === run.current) setState({ step: 'idle', error: ERRORS.unreadable })
@@ -98,7 +123,7 @@ export default function VerifyPage() {
         </header>
 
         <div className="qs-verify-panel" aria-live="polite">
-          <Panel state={state} onFile={(f) => void check(f)} onRetry={retry} onReset={reset} />
+          <Panel state={state} seal={seal} onFile={(f) => void check(f)} onRetry={retry} onReset={reset} />
         </div>
 
         <section className="qs-verify-how" aria-labelledby="how-title">
@@ -122,7 +147,10 @@ export default function VerifyPage() {
               </span>
               <div>
                 <strong>Only the fingerprint is sent</strong>
-                <span>The document itself is never uploaded. A fingerprint can’t be turned back into the file.</span>
+                <span>
+                  The document itself is never uploaded. A fingerprint can’t be turned back into the file. Only the
+                  seal’s signature data is checked with our server.
+                </span>
               </div>
             </li>
             <li>
@@ -151,8 +179,8 @@ export default function VerifyPage() {
 }
 
 function Panel({
-  state, onFile, onRetry, onReset,
-}: { state: VerifyState; onFile: (f: File) => void; onRetry: () => void; onReset: () => void }) {
+  state, seal, onFile, onRetry, onReset,
+}: { state: VerifyState; seal: SealState; onFile: (f: File) => void; onRetry: () => void; onReset: () => void }) {
   switch (state.step) {
     case 'idle':
       return (
@@ -182,6 +210,7 @@ function Panel({
           sha256={state.sha256}
           result={state.result}
           checkedAt={state.checkedAt}
+          seal={seal}
           actions={
             <Button variant="secondary" onClick={onReset}>
               Check another file

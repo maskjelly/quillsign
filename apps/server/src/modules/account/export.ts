@@ -16,11 +16,17 @@ import { memberships, workspaces } from '../workspaces/schema'
 //   recipient) is only exported once the account's CURRENT email is verified. Signing up with someone else's
 //   address must not reveal their envelopes, sender details, signing IPs or history.
 // - Envelopes the user created are exported in full (recipients, every audit event) only while the user is
-//   still a member of the envelope's workspace, which is when they can read those envelopes in the app. For
-//   envelopes in workspaces the user has left or was removed from, only the user's own data is exported: the
-//   content they authored (title, subject, message, documents they uploaded, creation/send time) and the audit
-//   events they performed themselves. Recipients, outcomes (completion, decline, void, expiry, final hash) and
-//   other actors' events are third-party activity and are withheld; status is reported as 'sent' or 'draft'.
+//   still a member of the envelope's workspace, which is when they can read those envelopes in the app.
+// - Envelopes in workspaces the user has left or was removed from (task #227): remaining colleagues can keep
+//   working on them (edit a draft's title/message, replace its documents, send it), so the CURRENT row and its
+//   documents are not attributable to the user. Only values the user's own audit events record are exported:
+//     * sent by the user (their own envelope.sent event): status 'sent', sentAt, title/subject/message (a sent
+//       envelope's content is immutable, and it is what the user sent) and the documents from that event's
+//       snapshot (filename, sha256, pageCount as sent), never the current document rows;
+//     * otherwise (still a draft, or sent by someone else after the user left): status 'draft', the title the user
+//       typed when creating it (their envelope.created event, else ''), no subject, message, sentAt or documents.
+//   Recipients, outcomes (completion, decline, void, expiry, final hash) and other actors' events are third-party
+//   activity and are always withheld; only the audit events the user performed are exported.
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
 const isoReq = (d: Date) => d.toISOString()
@@ -42,10 +48,9 @@ export async function buildAccountExport(deps: Pick<Deps, 'db' | 'clock'>, userI
   const sent = await db.select().from(envelopes).where(eq(envelopes.createdBy, userId))
   const memberOf = new Set(ws.map((w) => w.id))
   const isCurrent = (e: { workspaceId: string }) => memberOf.has(e.workspaceId)
-  const sentIds = sent.map((e) => e.id)
   const currentIds = sent.filter(isCurrent).map((e) => e.id)
   const formerIds = sent.filter((e) => !isCurrent(e)).map((e) => e.id)
-  const sentDocs = sentIds.length ? await db.select().from(documents).where(inArray(documents.envelopeId, sentIds)) : []
+  const sentDocs = currentIds.length ? await db.select().from(documents).where(inArray(documents.envelopeId, currentIds)) : []
   const sentRcps = currentIds.length ? await db.select().from(recipients).where(inArray(recipients.envelopeId, currentIds)) : []
 
   const mailboxVerified = user.emailVerifiedAt !== null
@@ -66,6 +71,22 @@ export async function buildAccountExport(deps: Pick<Deps, 'db' | 'clock'>, userI
         .where(and(inArray(auditEvents.envelopeId, formerIds), eq(auditEvents.actorType, 'user'), eq(auditEvents.actorId, userId)))
     : []
   const sentEvents = [...currentEvents, ...formerEvents]
+  // Former-workspace envelopes: what the user's own events say they created and sent (#227).
+  const ownCreated = new Map<string, string>()
+  const ownSent = new Map<string, { at: Date; documents: { filename: string; sha256: string; pageCount: number }[] }>()
+  for (const ev of formerEvents.sort((a, b) => a.seq - b.seq)) {
+    const data = (ev.data ?? {}) as { title?: unknown; documents?: unknown }
+    if (ev.type === 'envelope.created' && typeof data.title === 'string') ownCreated.set(ev.envelopeId, data.title)
+    if (ev.type === 'envelope.sent') {
+      const docs = Array.isArray(data.documents) ? (data.documents as Record<string, unknown>[]) : []
+      ownSent.set(ev.envelopeId, {
+        at: ev.createdAt,
+        documents: docs
+          .filter((d) => typeof d.filename === 'string' && typeof d.sha256 === 'string' && typeof d.pageCount === 'number')
+          .map((d) => ({ filename: d.filename as string, sha256: d.sha256 as string, pageCount: d.pageCount as number })),
+      })
+    }
+  }
   const myRecipientIds = received.map((x) => x.r.id)
   const receivedEvents = myRecipientIds.length
     ? await db
@@ -92,14 +113,25 @@ export async function buildAccountExport(deps: Pick<Deps, 'db' | 'clock'>, userI
     })),
     templates: tpls.map((t) => ({ id: t.id, workspaceId: t.workspaceId, title: t.title, createdAt: isoReq(t.createdAt) })),
     envelopesSent: sent.map((e) => {
-      const full = isCurrent(e)
+      if (!isCurrent(e)) {
+        const own = ownSent.get(e.id)
+        return {
+          id: e.id, workspaceId: e.workspaceId,
+          title: own ? e.title : (ownCreated.get(e.id) ?? ''), subject: own ? e.subject : null, message: own ? e.message : null,
+          status: own ? ('sent' as const) : ('draft' as const),
+          createdAt: isoReq(e.createdAt), sentAt: own ? iso(e.sentAt ?? own.at) : null,
+          completedAt: null, declinedAt: null, voidedAt: null, expiredAt: null, voidReason: null, completedSha256: null,
+          documents: own ? own.documents : [],
+          recipients: [],
+        }
+      }
       return {
         id: e.id, workspaceId: e.workspaceId, title: e.title, subject: e.subject, message: e.message,
-        status: full ? e.status : e.status === 'draft' ? ('draft' as const) : ('sent' as const),
+        status: e.status,
         createdAt: isoReq(e.createdAt), sentAt: iso(e.sentAt),
-        completedAt: full ? iso(e.completedAt) : null, declinedAt: full ? iso(e.declinedAt) : null,
-        voidedAt: full ? iso(e.voidedAt) : null, expiredAt: full ? iso(e.expiredAt) : null,
-        voidReason: full ? e.voidReason : null, completedSha256: full ? e.completedSha256 : null,
+        completedAt: iso(e.completedAt), declinedAt: iso(e.declinedAt),
+        voidedAt: iso(e.voidedAt), expiredAt: iso(e.expiredAt),
+        voidReason: e.voidReason, completedSha256: e.completedSha256,
         documents: sentDocs
           .filter((d) => d.envelopeId === e.id)
           .sort((a, b) => a.position - b.position)

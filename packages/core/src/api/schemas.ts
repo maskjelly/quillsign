@@ -6,6 +6,7 @@ import type {
   SignupRequest, UpdateMeRequest, VerifyEmailRequest,
 } from './auth'
 import type { AuditEventType, VerifyRequest } from './audit'
+import type { SealCheckRequest } from './seal'
 import type { EnvelopeStatus, FieldKind, MarkMethod, RecipientRole } from './common'
 import type { AssignPlanRequest, CreateApiKeyRequest, UpdateBrandingRequest } from './entitlements'
 import type {
@@ -273,6 +274,13 @@ export const declineRequestSchema = z.object({ reason: reasonSchema }) satisfies
 export const verifyRequestSchema = z.object({
   sha256: z.string().trim().toLowerCase().regex(/^[0-9a-f]{64}$/, 'Expected a SHA-256 hash (64 hex characters).'),
 }) satisfies z.ZodType<VerifyRequest>
+
+// 64 KB of CMS is at most 87,384 base64 characters (pdf/signature.ts SEAL_CMS_MAX_BYTES).
+export const sealCheckRequestSchema = z.object({
+  cms: z.string().min(4).max(87_384).regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Expected base64.'),
+  digest: z.string().regex(/^[0-9a-f]{64}$/, 'Expected a SHA-256 hash (64 lowercase hex characters).'),
+  coversWholeFile: z.boolean(),
+}) satisfies z.ZodType<SealCheckRequest>
 
 // ---- entitlements / api keys / branding ----
 export const assignPlanRequestSchema = z.object({

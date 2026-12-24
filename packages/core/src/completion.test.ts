@@ -6,6 +6,7 @@ import { assembleCompletedPdf, defaultFontSize, fieldsToStampItems } from './com
 import { loadFontSet, readFixture } from './fonts-node'
 import { PdfFlattenError } from './pdf/errors'
 import { EMPTY_FONT_SET, type FontSet } from './pdf/fonts'
+import { QUILLSIGN_VERSION } from './pdf/provenance'
 import { sampleCertificateInput, signaturePng } from './testing/certificate-input'
 import { inkRatio, renderPage } from './testing/render'
 
@@ -74,7 +75,8 @@ describe('assembleCompletedPdf', () => {
     const doc = await PDFDocument.load(bytes, { updateMetadata: false })
     const certPages = doc.getPageCount() - 4
     expect(certPages).toBeGreaterThanOrEqual(1)
-    expect(doc.getProducer()).toBe('Quillsign')
+    expect(doc.getProducer()).toBe(`Quillsign ${QUILLSIGN_VERSION}`)
+    expect(doc.catalog.get(PDFName.of('Metadata'))).toBeDefined()
     expect(doc.getSubject()).toBe(`Envelope ${certificate.envelope.id}`)
     expect(doc.getKeywords()).toContain(`quillsign:${certificate.envelope.id}`)
     expect(doc.getModificationDate()?.toISOString()).toBe(completedAt.toISOString())

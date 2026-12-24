@@ -48,7 +48,7 @@ describe('#154 bounded completion rendering', () => {
       expect(out.completedSha256).toBe(await sha256Hex(out.completedBytes))
       expect(out.certificateSha256).toBe(await sha256Hex(out.certificateBytes))
       const completed = await PDFDocument.load(out.completedBytes, { updateMetadata: false })
-      expect(completed.getProducer()).toBe('Quillsign')
+      expect(completed.getProducer()).toMatch(/^Quillsign\b/)
       expect(completed.getPageCount()).toBeGreaterThan(1) // original + certificate pages
       expect((await PDFDocument.load(out.certificateBytes)).getPageCount()).toBeGreaterThan(0)
     } finally {

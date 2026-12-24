@@ -12,7 +12,7 @@ import {
   AppError,
   entitlementsFor,
   getTemplateRow,
-  hashPassword,
+  hashPasswordBulk,
   loadTemplateAggregate,
   notFound,
   orgActorFor,
@@ -225,10 +225,15 @@ export async function sealRowData(data: ParsedRowData): Promise<BulkSendRowData>
   return {
     title: data.title,
     prefill: data.prefill,
-    recipients: await Promise.all(
-      data.recipients.map(async ({ accessCode, ...r }) => ({ ...r, accessCodeHash: accessCode ? await hashPassword(accessCode) : null })),
-    ),
+    recipients: await sealRecipients(data.recipients),
   }
+}
+
+/** One hash at a time per import, through the process-wide bulk limiter (task #232): imports never starve login. */
+async function sealRecipients(recipients: ParsedRowData['recipients']): Promise<BulkSendRowData['recipients']> {
+  const out: BulkSendRowData['recipients'] = []
+  for (const { accessCode, ...r } of recipients) out.push({ ...r, accessCodeHash: accessCode ? await hashPasswordBulk(accessCode) : null })
+  return out
 }
 
 export async function createBulkSend(deps: Deps, auth: AuthContext, meta: RequestMeta, input: CreateInput): Promise<string> {
@@ -249,11 +254,10 @@ export async function createBulkSend(deps: Deps, auth: AuthContext, meta: Reques
   const now = deps.clock()
   const id = newId('bks')
   const title = input.title?.trim() || `${tpl.title} (${analysis.rows.length} recipient${analysis.rows.length === 1 ? '' : 's'})`
-  // Hash access codes before the transaction (scrypt is slow); plaintext codes are never stored.
+  // Hash access codes before the transaction (scrypt is slow); plaintext codes are never stored. Rows are
+  // sealed one after another: the shared bulk limiter bounds hashing across all concurrent imports (task #232).
   const sealed: { row: number; data: BulkSendRowData }[] = []
-  for (let i = 0; i < analysis.rows.length; i += INSERT_CHUNK) {
-    sealed.push(...(await Promise.all(analysis.rows.slice(i, i + INSERT_CHUNK).map(async (r) => ({ row: r.row, data: await sealRowData(r.data) })))))
-  }
+  for (const r of analysis.rows) sealed.push({ row: r.row, data: await sealRowData(r.data) })
   await runInTx(deps.db, async (tx) => {
     await tx.insert(bulkSends).values({
       id,
@@ -381,6 +385,20 @@ export async function resumeBulkSend(deps: Deps, auth: AuthContext, meta: Reques
 
 // ---- one-time migration (task #218) ----
 
+// Databases whose legacy access-code migration has not succeeded (task #231). Keyed by the db handle: the job
+// registry is process-wide while test apps (and their databases) come and go.
+const held = new WeakSet<object>()
+
+/** Hold (or release) bulk send for this database: routes answer 503 and the job sends nothing while held. */
+export function holdBulkSend(deps: Pick<Deps, 'db'>, hold: boolean): void {
+  if (hold) held.add(deps.db)
+  else held.delete(deps.db)
+}
+
+export function isBulkSendHeld(deps: Pick<Deps, 'db'>): boolean {
+  return held.has(deps.db)
+}
+
 /**
  * Rows stored before #218 hold plaintext access codes in `data`. Rows still waiting to be sent get the code
  * hashed (the worker needs a verifier); finished rows lose it entirely. Idempotent: only rows whose JSON still
@@ -394,12 +412,10 @@ export async function migrateBulkSendAccessCodes(deps: Pick<Deps, 'db'>): Promis
   let n = 0
   for (const row of rows) {
     const keep = row.status === 'pending' || row.status === 'processing'
-    const recipients = await Promise.all(
-      row.data.recipients.map(async ({ accessCode, accessCodeHash, ...r }) => ({
-        ...r,
-        accessCodeHash: keep ? (accessCodeHash ?? (accessCode ? await hashPassword(accessCode) : null)) : null,
-      })),
-    )
+    const recipients: BulkSendRowData['recipients'] = []
+    for (const { accessCode, accessCodeHash, ...r } of row.data.recipients) {
+      recipients.push({ ...r, accessCodeHash: keep ? (accessCodeHash ?? (accessCode ? await hashPasswordBulk(accessCode) : null)) : null })
+    }
     await deps.db.update(bulkSendRows).set({ data: { ...row.data, recipients } }).where(eq(bulkSendRows.id, row.id))
     n += 1
   }

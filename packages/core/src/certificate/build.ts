@@ -4,6 +4,7 @@ import type { PageInfo } from '../api/common'
 import { verifyChain } from '../audit'
 import { actorName, describeAuditEvent } from '../audit-text'
 import type { FontSet } from '../pdf/fonts'
+import { applyProvenance } from '../pdf/provenance'
 import { hashLines, isoUtc, localTime, plural, summarizeUserAgent } from './format'
 import { Flow, Painter, leadingOf, textWidth, wrapAtSeparator, wrapText, type Row, type Style } from './layout'
 import { Typography } from './typography'
@@ -103,14 +104,18 @@ export async function buildCertificate(input: CertificateInput, opts: Certificat
 
   doc.setTitle(`Certificate of completion: ${input.envelope.title}`)
   doc.setSubject(`Envelope ${input.envelope.id}`)
-  doc.setKeywords(['quillsign', `quillsign:${input.envelope.id}`, 'certificate of completion'])
-  doc.setProducer('Quillsign')
-  doc.setCreator('Quillsign')
   const completed = new Date(input.envelope.completedAt)
-  if (!Number.isNaN(completed.getTime())) {
-    doc.setCreationDate(completed)
-    doc.setModificationDate(completed)
-  }
+  const validCompleted = !Number.isNaN(completed.getTime())
+  if (validCompleted) doc.setCreationDate(completed)
+  applyProvenance(doc, {
+    kind: 'certificate',
+    envelopeId: input.envelope.id,
+    documentHash: input.documents.length === 1 ? input.documents[0]!.sha256 : null,
+    createdAt: validCompleted ? completed : undefined,
+    keywords: ['certificate of completion'],
+    whiteLabel: opts.whiteLabel,
+    brandName: input.branding?.name,
+  })
   const bytes = await doc.save()
   return { pages: doc, bytes }
 }
@@ -363,7 +368,7 @@ const TAIL_ROWS = 2
 
 /** `tail`: height of the content that follows the table (kept together with its last rows). */
 function eventLog(ctx: Ctx, tail: number) {
-  const { flow, input } = ctx
+  const { flow, input, opts } = ctx
   const cols = { time: 98, actor: 118, ip: 78 }
   const eventW = flow.contentWidth - cols.time - cols.actor - cols.ip
   const x = {
@@ -384,10 +389,11 @@ function eventLog(ctx: Ctx, tail: number) {
     },
   }
   const events = [...input.events].sort((a, b) => a.seq - b.seq)
+  const auditText = { whiteLabel: opts.whiteLabel, brandName: input.branding?.name }
   const rows: Row[] = events.map((e) => {
     const time = [{ text: isoUtc(e.createdAt), style: S.cellMono }]
-    const event = [...wrapped(ctx, describeAuditEvent(e), S.cell, eventW - 8), { text: `#${e.seq} ${e.type}`, style: S.code }]
-    const actor = wrapped(ctx, actorName(e.actor.label), S.cell, cols.actor - 8)
+    const event = [...wrapped(ctx, describeAuditEvent(e, auditText), S.cell, eventW - 8), { text: `#${e.seq} ${e.type}`, style: S.code }]
+    const actor = wrapped(ctx, actorName(e.actor.label, auditText), S.cell, cols.actor - 8)
     // IPv6 breaks only after a ':' so a group is never split across lines.
     const ip = wrapAtSeparator(ctx.typo, S.cellMono, e.ip ?? '—', cols.ip).map((t) => ({ text: t, style: S.cellMono }))
     const h = Math.max(...[time, event, actor, ip].map(linesHeight)) + pad * 2

@@ -834,7 +834,6 @@ CREATE TABLE `sso_identities` (
 	`id` text PRIMARY KEY NOT NULL,
 	`connection_id` text NOT NULL,
 	`user_id` text NOT NULL,
-	`issuer` text DEFAULT '' NOT NULL,
 	`subject` text NOT NULL,
 	`email` text NOT NULL,
 	`created_at` integer NOT NULL,
@@ -843,7 +842,7 @@ CREATE TABLE `sso_identities` (
 	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `sso_identities_connection_issuer_subject_uq` ON `sso_identities` (`connection_id`,`issuer`,`subject`);--> statement-breakpoint
+CREATE UNIQUE INDEX `sso_identities_connection_subject_uq` ON `sso_identities` (`connection_id`,`subject`);--> statement-breakpoint
 CREATE INDEX `sso_identities_user_idx` ON `sso_identities` (`user_id`);--> statement-breakpoint
 CREATE TABLE `sso_login_attempts` (
 	`id` text PRIMARY KEY NOT NULL,
@@ -895,17 +894,6 @@ CREATE TABLE `team_invitations` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `team_invitations_token_uq` ON `team_invitations` (`token_hash`);--> statement-breakpoint
 CREATE INDEX `team_invitations_ws_email_idx` ON `team_invitations` (`workspace_id`,`email`);--> statement-breakpoint
-CREATE TABLE `team_member_removals` (
-	`workspace_id` text NOT NULL,
-	`user_id` text NOT NULL,
-	`removed_by` text,
-	`removed_at` integer NOT NULL,
-	FOREIGN KEY (`workspace_id`) REFERENCES `workspaces`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`removed_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `team_member_removals_ws_user_uq` ON `team_member_removals` (`workspace_id`,`user_id`);--> statement-breakpoint
 CREATE TABLE `team_settings` (
 	`workspace_id` text PRIMARY KEY NOT NULL,
 	`member_envelope_access` text NOT NULL,

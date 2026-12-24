@@ -1,9 +1,9 @@
 import type { IsoDateTime, VerifyResult } from '@quillsign/core'
-import { CircleAlert, CircleCheck, FileCheck2, Info, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CircleCheck, FileCheck2, Info, ShieldAlert, ShieldCheck, ShieldQuestion, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { cx, formatDate, formatDateTime, formatDateTimeUtc, HashText, KeyValueList, plural, StatusBadge, type KeyValueItem } from '../../ui'
+import { CopyableId, cx, formatDate, formatDateTime, formatDateTimeUtc, HashText, KeyValueList, plural, StatusBadge, type KeyValueItem } from '../../ui'
 import { formatBytes } from './hashFile'
-import type { CheckedFile } from './types'
+import type { CheckedFile, SealState } from './types'
 
 // Result of a verification, laid out like a statement (DESIGN.md §1.4, §5.12): outcome line + badge,
 // a meta strip, then Details (key/value) and Events (newest first).
@@ -47,11 +47,13 @@ export interface VerifyOutcomeProps {
   sha256: string
   result: VerifyResult
   checkedAt: string
+  /** PAdES seal check, run alongside the hash lookup. */
+  seal: SealState
   /** Footer actions ("Check another file"). */
   actions?: ReactNode
 }
 
-export function VerifyOutcome({ file, sha256, result, checkedAt, actions }: VerifyOutcomeProps) {
+export function VerifyOutcome({ file, sha256, result, checkedAt, seal, actions }: VerifyOutcomeProps) {
   const m = MATCH[result.match]
   const summary = result.match === 'none' ? null : summaryOf(result)
 
@@ -89,7 +91,7 @@ export function VerifyOutcome({ file, sha256, result, checkedAt, actions }: Veri
 
       <section className="qs-verify-section" aria-labelledby="verify-details-title">
         <h3 id="verify-details-title">Details</h3>
-        <KeyValueList className="qs-verify-kv" items={detailItems(file, sha256, result, summary)} />
+        <KeyValueList className="qs-verify-kv" items={detailItems(file, sha256, result, summary, seal)} />
       </section>
 
       {result.match !== 'none' && (
@@ -103,7 +105,7 @@ export function VerifyOutcome({ file, sha256, result, checkedAt, actions }: Veri
         <footer className="qs-verify-report__foot">
           <span>
             <FileCheck2 size={14} aria-hidden />
-            Hashed in your browser. Only the fingerprint was sent.
+            Hashed in your browser. Only the fingerprint and the seal’s signature data were sent.
           </span>
           {actions}
         </footer>
@@ -112,7 +114,7 @@ export function VerifyOutcome({ file, sha256, result, checkedAt, actions }: Veri
   )
 }
 
-function detailItems(file: CheckedFile, sha256: string, result: VerifyResult, summary: EvidenceSummary | null): KeyValueItem[] {
+function detailItems(file: CheckedFile, sha256: string, result: VerifyResult, summary: EvidenceSummary | null, seal: SealState): KeyValueItem[] {
   const items: KeyValueItem[] = []
   if (result.match !== 'none') {
     items.push(
@@ -156,6 +158,7 @@ function detailItems(file: CheckedFile, sha256: string, result: VerifyResult, su
       value: <HashText className="qs-verify-fullhash" value={sha256} head={32} tail={32} what="SHA-256 fingerprint" />,
     },
   )
+  items.push({ label: 'PDF seal', value: <SealRow seal={seal} /> })
   if (result.match !== 'none' && result.filesPurgedAt)
     items.push({
       label: 'Stored files',
@@ -253,5 +256,54 @@ function Verdict({ result, part }: { result: VerifyResult; part: 'title' | 'text
       It matches a document sent for signature in “{result.title}”, which is {STATUS_TEXT[result.status] ?? result.status}.
       {result.status === 'completed' && ' The signed copy has its own fingerprint: check that file to confirm the signatures.'}
     </>
+  )
+}
+
+type SealTone = 'success' | 'danger' | 'neutral'
+
+/** One line per seal verdict (POST /api/verify/seal). Copy is ours; the server's `message` is not shown. */
+function sealView(seal: SealState): { tone: SealTone; Icon: LucideIcon; title: string; note: ReactNode } {
+  if (seal.status === 'checking') return { tone: 'neutral', Icon: ShieldQuestion, title: 'Checking the seal…', note: null }
+  if (seal.status === 'unavailable')
+    return { tone: 'neutral', Icon: ShieldQuestion, title: 'Seal not checked', note: 'We couldn’t check the seal just now. The fingerprint result above still stands.' }
+  const { verdict, signer } = seal.result
+  switch (verdict) {
+    case 'sealed_intact':
+      return { tone: 'success', Icon: ShieldCheck, title: 'Sealed by Quillsign — intact', note: 'The seal’s signature covers every byte of this file.' }
+    case 'sealed_modified':
+      return { tone: 'danger', Icon: ShieldAlert, title: 'Modified after sealing', note: 'This file was changed after Quillsign sealed it. Ask the sender for the original copy.' }
+    case 'signed_by_other':
+      return { tone: 'neutral', Icon: ShieldQuestion, title: 'No Quillsign seal', note: `It carries a digital signature${signer ? ` from ${signer}` : ''}, not this Quillsign service’s seal.` }
+    case 'invalid':
+      return { tone: 'neutral', Icon: ShieldQuestion, title: 'No Quillsign seal', note: 'It contains a signature that couldn’t be read or validated.' }
+    case 'not_sealed':
+      return { tone: 'neutral', Icon: ShieldQuestion, title: 'No Quillsign seal', note: 'Originals and certificates aren’t sealed; completed PDFs from older versions may not be either.' }
+  }
+}
+
+function SealRow({ seal }: { seal: SealState }) {
+  const v = sealView(seal)
+  const fingerprint = seal.status === 'done' && seal.result.verdict !== 'not_sealed' ? seal.result.certificateSha256 : null
+  const showFingerprint = fingerprint && (v.tone === 'success' || v.tone === 'danger')
+  return (
+    <span className={cx('qs-verify-value qs-verify-seal', `is-${v.tone}`)}>
+      <span className="qs-verify-seal__title">
+        <v.Icon size={14} aria-hidden />
+        {v.title}
+      </span>
+      {v.note && <span className="qs-verify-meta">{v.note}</span>}
+      {showFingerprint && (
+        <span className="qs-verify-seal__fp">
+          <span className="qs-verify-meta">Certificate SHA-256</span>
+          <CopyableId value={fingerprint} label="certificate fingerprint" head={16} tail={16} size="sm" />
+        </span>
+      )}
+      {seal.status === 'done' && seal.result.verdict === 'sealed_intact' && seal.selfSigned && (
+        <span className="qs-verify-meta">
+          This server seals with a self-signed certificate, so PDF readers may label the signature “unknown”. Compare
+          the fingerprint with the one this server publishes at <span className="qs-verify-mono">/api/verify/seal</span>.
+        </span>
+      )}
+    </span>
   )
 }

@@ -997,51 +997,62 @@
     display: none;
   }
 
+  /* #221: all five tools fit at 390 (no horizontal scroll, nothing clipped): equal columns, icon over label. */
   .qs-quick .qs-quick-tools {
-    display: flex;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     flex: none;
-    overflow-x: auto;
-    scrollbar-width: none;
-    gap: var(--qs-space-2);
-    margin: 0 calc(-1 * var(--qs-space-3));
-    padding: 2px var(--qs-space-3) 4px;
-    scroll-snap-type: x proximity;
-  }
-
-  .qs-quick .qs-quick-tools::-webkit-scrollbar {
-    display: none;
+    gap: var(--qs-space-1);
+    padding: 2px 0 4px;
   }
 
   .qs-quick .qs-quick-tool,
   .qs-quick .qs-quick-tool.is-signature {
-    flex: none;
-    flex-direction: row;
-    height: 44px;
-    gap: var(--qs-space-2);
-    padding: 0 var(--qs-space-4) 0 var(--qs-space-3);
-    scroll-snap-align: start;
+    grid-column: auto;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    height: 52px;
+    text-align: center;
+    gap: 2px;
+    padding: 0 2px;
   }
 
+  .qs-quick .qs-quick-tool .tool-icon,
   .qs-quick .qs-quick-tool.is-signature .tool-icon {
-    height: 28px;
+    height: 22px;
     min-width: 0;
+    max-width: 100%;
     background: none;
   }
 
-  .qs-quick .qs-quick-tool.is-signature .tool-icon.has-mark {
-    min-width: 48px;
-    height: 30px;
+  .qs-quick .qs-quick-tool.is-signature .tool-icon.has-mark,
+  .qs-quick .qs-quick-tool.is-initials .tool-icon.has-mark {
+    min-width: 0;
+    height: 22px;
+    padding: 0 var(--qs-space-1);
     background: var(--qs-page);
   }
 
-  .qs-quick .qs-quick-tool.is-signature .tool-icon.has-mark img {
-    max-width: 64px;
-    max-height: 24px;
+  .qs-quick .qs-quick-tool .tool-icon.has-mark img {
+    max-width: 52px;
+    max-height: 18px;
   }
 
+  .qs-quick .qs-quick-tool .tool-text {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .qs-quick .qs-quick-tool .tool-text strong,
   .qs-quick .qs-quick-tool.is-signature .tool-text strong {
-    font-size: var(--qs-text-small);
+    display: block;
+    overflow: hidden;
+    font-size: var(--qs-text-caption);
+    line-height: var(--qs-leading-caption);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .qs-quick-tool__key {

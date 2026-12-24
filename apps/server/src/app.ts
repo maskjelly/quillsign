@@ -14,9 +14,11 @@ import { opsRoutes } from './modules/ops/routes'
 import { opsState } from './modules/ops/state'
 import { envelopesRoutes } from './modules/envelopes/routes'
 import { retentionRoutes } from './modules/retention/routes'
+import { sealRoutes } from './modules/seal/routes'
 import { remindersRoutes } from './modules/reminders/routes'
 import { signerFramePolicy } from './modules/signing/frame-policy'
 import { signingRoutes } from './modules/signing/routes'
+import { signRelayRoutes } from './modules/sign-relay/routes'
 import { templatesRoutes } from './modules/templates/routes'
 import { workspacesRoutes } from './modules/workspaces/routes'
 import { webhooksRoutes } from './modules/webhooks/routes'
@@ -37,6 +39,7 @@ const MODULES: { name: string; mount: string; routes: () => Hono<AppEnv> }[] = [
   { name: 'envelopes', mount: '/api/envelopes', routes: envelopesRoutes },
   { name: 'signing', mount: '/api/sign', routes: signingRoutes },
   { name: 'audit', mount: '/api', routes: auditRoutes }, // /api/envelopes/:id/audit, /api/verify
+  { name: 'seal', mount: '/api', routes: sealRoutes }, // /api/verify/seal (PAdES document seal)
   { name: 'entitlements', mount: '/api', routes: entitlementsRoutes }, // /api/entitlements, /api/plans
   { name: 'apikeys', mount: '/api/api-keys', routes: apikeysRoutes },
   { name: 'webhooks', mount: '/api/webhooks', routes: webhooksRoutes }, // task #105
@@ -45,6 +48,7 @@ const MODULES: { name: string; mount: string; routes: () => Hono<AppEnv> }[] = [
   { name: 'retention', mount: '/api', routes: retentionRoutes }, // /api/retention, /api/envelopes/:id/retention (task #100)
   { name: 'account', mount: '/api/account', routes: accountRoutes }, // export + deletion (task #113)
   { name: 'ops', mount: '/api/admin', routes: opsRoutes }, // instance-admin health + orphan sweep (task #194)
+  { name: 'sign-relay', mount: '/api/sign-relay', routes: signRelayRoutes }, // "Sign on your phone" E2E relay (task #236)
 ]
 
 export interface CreateAppOptions {
@@ -62,16 +66,16 @@ export async function createApp(deps: Deps, opts: CreateAppOptions = {}): Promis
   if (!deps.config.nodeEnv.startsWith('test')) app.use('*', accessLog)
 
   // API-wide: upload-sized body limit (routes may set tighter ones), session resolution.
+  // The sign-on-phone relay is left out: its PUT admits the request first and applies its own 256 KB limit, so a
+  // chunked body is never buffered up to the upload size here (task #242).
   const maxBody = deps.config.maxUploadBytes + 1024 * 1024
-  app.use(
-    '/api/*',
-    bodyLimit({
-      maxSize: maxBody,
-      onError: () => {
-        throw new AppError('payload_too_large', `Files can be at most ${Math.round(deps.config.maxUploadBytes / 1024 / 1024)} MB.`)
-      },
-    }),
-  )
+  const apiBodyLimit = bodyLimit({
+    maxSize: maxBody,
+    onError: () => {
+      throw new AppError('payload_too_large', `Files can be at most ${Math.round(deps.config.maxUploadBytes / 1024 / 1024)} MB.`)
+    },
+  })
+  app.use('/api/*', (c, next) => (c.req.path === '/api/sign-relay' || c.req.path.startsWith('/api/sign-relay/') ? next() : apiBodyLimit(c, next)))
   app.use('/api/*', sessionMiddleware)
   app.use('/api/*', apiKeyMiddleware) // Authorization: Bearer qs_… (modules/apikeys)
 

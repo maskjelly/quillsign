@@ -124,8 +124,9 @@ export function createOidcHandler(opts: { fetch: typeof fetch; clock: () => Date
           'userinfo',
         )
         if (info.sub !== subject) throw new SsoError('token_invalid', 'The userinfo subject does not match the ID token.')
+        // The verification flag must come from the response that supplied the address (#223): never borrow the ID token's.
         email = typeof info.email === 'string' ? info.email : null
-        emailVerified = typeof info.email_verified === 'boolean' ? info.email_verified : emailVerified
+        emailVerified = typeof info.email_verified === 'boolean' ? info.email_verified : null
         name ??= nameFrom(info)
       }
       if (!email) throw new SsoError('email_missing', 'The identity provider did not share an email address (request the email scope).')

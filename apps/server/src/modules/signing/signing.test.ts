@@ -113,7 +113,7 @@ describe('two-signer sequential envelope, end to end', () => {
     expect(await sha256Hex(completedBytes)).toBe(done.completedSha256)
     const completedPdf = await PDFDocument.load(completedBytes, { updateMetadata: false })
     expect(completedPdf.getPageCount()).toBeGreaterThan(1)
-    expect(completedPdf.getProducer()).toBe('Quillsign')
+    expect(completedPdf.getProducer()).toMatch(/^Quillsign\b/)
     const cert = new Uint8Array(await (await dana.request(`/api/envelopes/${envelope.id}/certificate`)).arrayBuffer())
     expect((await PDFDocument.load(cert)).getPageCount()).toBeGreaterThanOrEqual(1)
 

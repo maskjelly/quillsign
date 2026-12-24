@@ -60,6 +60,16 @@ async function getUser(db: Db | Tx, userId: string): Promise<UserRow> {
   return user
 }
 
+/** True when the user's stored password hash is still the one the caller verified (task #224). */
+async function passwordHashUnchanged(db: Db | Tx, user: UserRow): Promise<boolean> {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, user.id), eq(users.passwordHash, user.passwordHash)))
+    .limit(1)
+  return rows.length > 0
+}
+
 function samePassword(password: string, email: string) {
   if (password.trim().toLowerCase() === email) {
     throw validationFailed([{ path: 'password', message: 'Your password cannot be your email address.' }])
@@ -281,7 +291,11 @@ export async function login(deps: AuthDeps, input: { email: string; password: st
     throw new AppError('unauthenticated', INVALID_LOGIN)
   }
   if (!(await verifyPassword(input.password, user.passwordHash))) throw new AppError('unauthenticated', INVALID_LOGIN)
-  return startSession(deps.db, deps, user, meta)
+  return deps.db.transaction(async (tx) => {
+    // Task #224: the credential may have been replaced (SSO recovery, reset) while the hash was being checked.
+    if (!(await passwordHashUnchanged(tx, user))) throw new AppError('unauthenticated', INVALID_LOGIN)
+    return startSession(tx, deps, user, meta)
+  })
 }
 
 // ---------------------------------------------------------------- password reset
@@ -413,7 +427,15 @@ export async function changePassword(
   const passwordHash = await hashPassword(input.newPassword)
   const now = deps.clock()
   await deps.db.transaction(async (tx) => {
-    await tx.update(users).set({ passwordHash, updatedAt: now }).where(eq(users.id, user.id))
+    // Task #224: only replace the credential that was verified; a concurrent recovery or reset wins.
+    const changed = await tx
+      .update(users)
+      .set({ passwordHash, updatedAt: now })
+      .where(and(eq(users.id, user.id), eq(users.passwordHash, user.passwordHash)))
+      .returning({ id: users.id })
+    if (!changed.length) {
+      throw validationFailed([{ path: 'currentPassword', message: 'Your current password is incorrect.' }], 'Your current password is incorrect.')
+    }
     await tx
       .delete(sessions)
       .where(input.keepSessionId ? and(eq(sessions.userId, user.id), ne(sessions.id, input.keepSessionId)) : eq(sessions.userId, user.id))

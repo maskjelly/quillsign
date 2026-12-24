@@ -20,6 +20,7 @@ export type ErrorCode =
   | 'validation_failed' | 'pdf_invalid' | 'pdf_encrypted' | 'send_blocked' | 'access_code_locked'
   | 'rate_limited' | 'internal'
   | 'verification_required' | 'verification_locked' // ee signer verification (SMS code)
+  | 'service_unavailable' // a feature is held back until a startup step succeeds, e.g. bulk send before its access-code migration (503, task #231)
   | 'verification_unavailable' // a stored verification requirement whose verifier (ee) is not loaded (503, task #207)
   | 'document_purged' | 'legal_hold' // retention (task #100): files purged (410); legal hold blocks the change (409)
   | 'integrity_failed' // stored bytes no longer match their recorded SHA-256: never served (500, task #195)

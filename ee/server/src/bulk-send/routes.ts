@@ -2,6 +2,7 @@ import type { BulkSend, BulkSendList, BulkSendRowsPage, BulkSendValidation } fro
 import { LIMITS } from '@quillsign/core/api/schemas'
 import {
   AppError,
+  bulkImportAdmission,
   createRouter,
   envelopeAccessFor,
   notFound,
@@ -24,13 +25,17 @@ import { analyzeUpload, cancelBulkSend, createBulkSend, getBulkSend, resumeBulkS
 
 // Bulk send API (task #60), mounted at /api/ee/bulk-sends. Types: packages/core/src/api/bulk-send.ts.
 //   POST /validate          check a CSV against a template (200 BulkSendValidation; nothing is stored)   bulk_send
-//   POST /                  create a batch (201 BulkSend; 422 validation_failed, 402 quota_exceeded)     bulk_send, member+
+//   POST /                  create a batch (201 BulkSend; 422 validation_failed, 402 quota_exceeded,     bulk_send, member+
+//                           429 rate_limited + Retry-After when too many imports are in progress)
 //   GET  /                  batches of the active workspace, newest first (?cursor, ?limit)
 //   GET  /:id               one batch with progress and its event log
 //   GET  /:id/rows          rows with status, envelope id and error (?status, ?cursor, ?limit)
 //   POST /:id/cancel        stop: pending rows are cancelled; sent envelopes stay out    creator or owner/admin
 //   POST /:id/resume        restart a paused batch (quota or plan pause)                 bulk_send, creator or owner/admin
 // Reads and cancel stay available without the entitlement, so a downgraded workspace can still see and stop batches.
+
+/** Retry-After for an import refused because the import bounds are full (task #246). */
+export const BULK_IMPORT_RETRY_AFTER_SECONDS = 5
 
 const csvText = z.string().max(BULK_SEND_MAX_CSV_BYTES, 'The CSV file can be at most 2 MB.')
 const nullableText = (max: number) => z.string().trim().max(max, `At most ${max} characters.`).nullable().optional()
@@ -140,9 +145,19 @@ export function bulkSendRoutes(deps: Deps) {
 
   r.post('/', requireFeature('bulk_send'), async (c) => {
     const auth = requireAuth(c)
-    const input = await readUpload(c)
-    const id = await createBulkSend(deps, auth, requestMeta(c), input)
-    return c.json<BulkSend>(await toBulkSend(deps, (await getBulkSend(deps, id))!), 201)
+    // Admit the import before the CSV is read or parsed (task #246): parsed imports waiting for hash slots are
+    // bounded across the process and per workspace, so one workspace cannot fill the queue. Busy: 429, retry later.
+    const release = bulkImportAdmission.tryAcquire(auth.workspaceId)
+    if (!release) {
+      throw new AppError('rate_limited', 'Other bulk sends are being prepared. Please try again in a moment.', undefined, { 'Retry-After': String(BULK_IMPORT_RETRY_AFTER_SECONDS) })
+    }
+    try {
+      const input = await readUpload(c)
+      const id = await createBulkSend(deps, auth, requestMeta(c), input)
+      return c.json<BulkSend>(await toBulkSend(deps, (await getBulkSend(deps, id))!), 201)
+    } finally {
+      release()
+    }
   })
 
   r.get('/', async (c) => {

@@ -599,3 +599,22 @@
     animation: none;
   }
 }
+
+/* PDF seal row (Details) */
+.qs-verify-seal__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qs-space-1-5);
+  font-weight: var(--qs-weight-medium);
+}
+.qs-verify-seal.is-success .qs-verify-seal__title { color: var(--qs-success-strong); }
+.qs-verify-seal.is-danger .qs-verify-seal__title { color: var(--qs-danger-strong); }
+.qs-verify-seal.is-neutral .qs-verify-seal__title { color: var(--qs-text); }
+.qs-verify-seal.is-neutral .qs-verify-seal__title svg { color: var(--qs-text-muted); }
+.qs-verify-seal__fp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qs-space-2);
+  margin-top: var(--qs-space-1);
+}

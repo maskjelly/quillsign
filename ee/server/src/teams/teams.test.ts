@@ -5,7 +5,9 @@ import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createEePlugin } from '../index'
 import { orgAuditEvents } from '../org-audit/schema'
-import { teamAuditEvents } from './schema'
+import { appendTeamEvent } from './audit'
+import { backfillTeamMemberRemovals } from './backfill'
+import { teamAuditEvents, teamMemberRemovals } from './schema'
 
 const JSON_HEADERS = { 'content-type': 'application/json' }
 let t: TestApp
@@ -587,5 +589,31 @@ describe('removed members lose their API keys and workspace sessions (task #191)
     expect((await asKey('POST', `/api/envelopes/${envId}/send`, {})).status).toBe(403)
     expect((await asKey('PATCH', `/api/envelopes/${envId}`, { title: 'x' })).status).toBe(403)
     expect((await asKey('POST', '/api/envelopes', { title: 'Another' })).status).toBe(403)
+  })
+})
+
+describe('removals made before #209 are backfilled from the team audit log (#226)', () => {
+  it('records outstanding removals only, respecting re-admission and current membership; idempotent', async () => {
+    const tm = await setupTeam()
+    const pat = await seedUser(t.deps, { name: 'Pat', email: 'pat@example.com' })
+    await addMembership(t.deps.db, { workspaceId: tm.wsId, userId: pat.userId, role: 'member', now: t.clock() })
+    const del = (target: SeededUser) => call(tm.owner, 'DELETE', `/api/ee/teams/${tm.wsId}/members/${target.userId}`)
+    // member: removed, still out. viewer: removed, then re-added directly. admin: removed, then accepted an
+    // invitation (event) and left again. pat: left on their own (never a removal).
+    for (const u of [tm.member, tm.viewer, tm.admin]) expect((await del(u)).status).toBe(204)
+    expect((await call(pat, 'POST', `/api/ee/teams/${tm.wsId}/leave`, {})).status).toBe(204)
+    await addMembership(t.deps.db, { workspaceId: tm.wsId, userId: tm.viewer.userId, role: 'viewer', now: t.clock() })
+    const actor = { userId: tm.admin.userId, label: 'Ada' }
+    const target = { userId: tm.admin.userId, email: 'ada@example.com' }
+    await appendTeamEvent(t.deps.db, { workspaceId: tm.wsId, type: 'team.invitation_accepted', actor, target, data: {}, at: t.clock() })
+    await appendTeamEvent(t.deps.db, { workspaceId: tm.wsId, type: 'team.member_left', actor, target, data: {}, at: t.clock() })
+    // Pre-upgrade database: the removals table is empty.
+    await t.deps.db.delete(teamMemberRemovals)
+
+    expect(await backfillTeamMemberRemovals(t.deps)).toEqual({ inserted: 1 })
+    const rows = await t.deps.db.select().from(teamMemberRemovals)
+    expect(rows).toEqual([expect.objectContaining({ workspaceId: tm.wsId, userId: tm.member.userId, removedBy: tm.owner.userId })])
+    expect(await backfillTeamMemberRemovals(t.deps)).toEqual({ inserted: 0 })
+    expect(await t.deps.db.select().from(teamMemberRemovals)).toEqual(rows)
   })
 })

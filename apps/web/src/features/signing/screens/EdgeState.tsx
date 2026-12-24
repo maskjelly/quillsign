@@ -6,7 +6,7 @@ import { firstName } from '../model'
 
 export type EdgeKind =
   | 'not_your_turn' | 'voided' | 'expired' | 'declined_by_other' | 'declined_by_me' | 'invalid' | 'link_expired' | 'locked'
-  | 'sms_locked' | 'load_error'
+  | 'sms_locked' | 'verification_unavailable' | 'load_error'
 
 interface Props {
   kind: EdgeKind
@@ -67,6 +67,12 @@ export function EdgeState({ kind, view, onRetry }: Props) {
       return (
         <StateMessage icon={<MessageSquareOff {...I} />} title="Too many wrong codes">
           <p>For your security, this link is locked. Ask {sender} to send the document again.</p>
+        </StateMessage>
+      )
+    case 'verification_unavailable':
+      return (
+        <StateMessage icon={<MessageSquareOff {...I} />} title="Verification isn't available">
+          <p>This document needs a text-message code, which isn't available right now. Contact the sender.</p>
         </StateMessage>
       )
     case 'load_error':

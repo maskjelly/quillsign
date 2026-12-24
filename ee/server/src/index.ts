@@ -7,11 +7,12 @@ import { createStripeProvider, loadStripeConfig } from './billing/stripe'
 import { brandingRoutes, publicLogoRoutes } from './branding/routes'
 import { branding } from './branding/schema'
 import { createBrandingHook } from './branding/service'
-import { bulkSendSchema, migrateBulkSendAccessCodes, registerBulkSend } from './bulk-send/index'
+import { bulkSendSchema, prepareBulkSend, registerBulkSend } from './bulk-send/index'
 import { embeddedSchema, registerEmbedded } from './embedded/index'
 import { createEeEntitlementProvider } from './licensing/provider'
 import { orgAuditSchema, registerOrgAudit, type OrgAuditOptions } from './org-audit/index'
 import { migrateSinkSecrets } from './org-audit/sinks/secrets'
+import { prepareTeamRemovalBackfill } from './teams/backfill'
 import { eeOpenApi } from './openapi/index'
 import { adminPlanRoutes } from './plans/routes'
 import { registerRetention, retentionSchema } from './retention/index'
@@ -28,7 +29,7 @@ import { registerTeams, teamsSchema } from './teams/index'
  * and its routes inside register(). Gate every commercial route with requireFeature().
  */
 export function createEePlugin(
-  opts: { env?: Record<string, string | undefined>; fetch?: typeof fetch; orgAudit?: Omit<OrgAuditOptions, 'env'>; sms?: Pick<SmsOptions, 'sender'>; sso?: Pick<SsoOptions, 'resolveTxt'> } = {},
+  opts: { env?: Record<string, string | undefined>; fetch?: typeof fetch; orgAudit?: Omit<OrgAuditOptions, 'env'>; sms?: Pick<SmsOptions, 'sender'>; sso?: Pick<SsoOptions, 'resolveTxt' | 'resolver' | 'connect'> } = {},
 ): QuillsignPlugin {
   return {
     name: 'quillsign-ee',
@@ -46,10 +47,14 @@ export function createEePlugin(
       app.route('/api/ee/admin', adminPlanRoutes(deps))
       app.route('/api/ee/analytics', analyticsRoutes(deps))
       // Teams: members, roles, invitations, seats; sets deps.hooks.envelopeAccess.
+      // Removals made before #209 are rebuilt from the team audit log first (#226; idempotent). Fails closed (#240):
+      // after one retry SSO JIT provisioning is held (JIT logins refused) until a later run succeeds; startup continues.
+      await prepareTeamRemovalBackfill(deps)
       registerTeams(app, deps)
       // Bulk send: CSV -> one envelope per row from a template, sent by a background job.
-      // Plaintext signer access codes stored before task #218 are hashed or cleared first (idempotent, never blocks startup).
-      await migrateBulkSendAccessCodes(deps).catch((err) => deps.log.error('bulk send access code migration failed', { err: String(err) }))
+      // Plaintext signer access codes stored before task #218 are hashed or cleared first (idempotent). Fails closed
+      // (task #231): after one retry bulk send is held (routes 503, no rows sent); the rest of startup continues.
+      await prepareBulkSend(deps)
       registerBulkSend(app, deps)
       // Embedded signing: API-key sessions + per-workspace framing origins; sets deps.hooks.embeddedFrameOrigins.
       registerEmbedded(app, deps)

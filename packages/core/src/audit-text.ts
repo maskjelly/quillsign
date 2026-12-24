@@ -6,8 +6,19 @@ import type { AuditEvent, AuditEventType } from './api/audit'
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
 
+/** White label (#219, as the certificate does since #166/#198): the system actor is never shown as Quillsign. */
+export interface AuditTextOptions {
+  whiteLabel?: boolean
+  /** Workspace (branding) name shown for the system actor under white label; else "System". */
+  brandName?: string | null
+}
+
+/** The label the server records for its own (system) actor. */
+const SYSTEM_LABEL = 'Quillsign'
+
 /** Display name of the actor: "Dana Okafor <dana@x.test>" becomes "Dana Okafor". */
-export function actorName(label: string): string {
+export function actorName(label: string, opts: AuditTextOptions = {}): string {
+  if (opts.whiteLabel && label.trim() === SYSTEM_LABEL) return opts.brandName?.trim() || 'System'
   const m = /^(.*?)\s*<[^>]*>/.exec(label)
   const name = m?.[1]?.trim()
   return name || label.trim() || 'Someone'
@@ -82,7 +93,10 @@ const SENTENCES: Record<AuditEventType, (e: Pick<AuditEvent, 'actor' | 'data'>) 
 }
 
 /** One plain-language sentence for an audit event, e.g. "Dana Okafor signed." */
-export function describeAuditEvent(event: Pick<AuditEvent, 'type' | 'actor' | 'data'>): string {
+export function describeAuditEvent(event: Pick<AuditEvent, 'type' | 'actor' | 'data'>, opts: AuditTextOptions = {}): string {
   const fn = SENTENCES[event.type] as ((e: Pick<AuditEvent, 'actor' | 'data'>) => string) | undefined
-  return fn ? fn(event) : event.type
+  if (!fn) return event.type
+  // Sentences name the actor via actorName(label): resolve the white-label system name once, up front.
+  const label = actorName(event.actor.label, opts)
+  return fn(label === event.actor.label ? event : { ...event, actor: { ...event.actor, label } })
 }
