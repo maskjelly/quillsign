@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# swarm runtime
+.swarm/board.db*
+.swarm/screenshots/

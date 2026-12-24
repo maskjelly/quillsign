@@ -1,0 +1,25 @@
+#!/bin/sh
+# Thin helper around the swarm board.  Usage:
+#   .swarm/board sql "SELECT * FROM open_tasks"
+#   .swarm/board feed                 # latest 40 messages
+#   .swarm/board tasks                # open tasks
+#   .swarm/board decisions
+#   .swarm/board post <author> <dept> <kind> "<body>" [task_id] [audience]
+#   .swarm/board claim <task_id> <agent>     # atomically claim a todo task (prints 1 if you got it)
+#   .swarm/board lock <name> <agent> / unlock <name> <agent>   # waits up to 10 min for the lock
+DB="$(cd "$(dirname "$0")" && pwd)/board.db"
+q() { sqlite3 -cmd ".timeout 15000" "$DB" "$@"; }
+esc() { printf "%s" "$1" | sed "s/'/''/g"; }
+case "$1" in
+  sql) shift; q -header -column "$@" ;;
+  feed) q -header -column "SELECT * FROM feed" ;;
+  tasks) q -header -column "SELECT * FROM open_tasks" ;;
+  decisions) q -header -column "SELECT id, topic, decision FROM decisions" ;;
+  post) tid=${6:-NULL}; aud=${7:+"'$(esc "$7")'"}; aud=${aud:-NULL}
+        q "INSERT INTO messages(author,department,kind,body,task_id,audience) VALUES('$(esc "$2")','$(esc "$3")','$(esc "$4")','$(esc "$5")',$tid,$aud)" ;;
+  claim) q "UPDATE tasks SET status='in_progress', assignee='$(esc "$3")', updated_at=datetime('now') WHERE id=$2 AND status='todo'; SELECT changes();" ;;
+  lock) i=0; until q "INSERT INTO locks(name,holder) VALUES('$(esc "$2")','$(esc "$3")')" 2>/dev/null; do
+          i=$((i+1)); [ $i -gt 120 ] && { echo "lock $2 timeout" >&2; exit 1; }; sleep 5; done ;;
+  unlock) q "DELETE FROM locks WHERE name='$(esc "$2")' AND holder='$(esc "$3")'" ;;
+  *) sed -n '2,10p' "$0" ;;
+esac
