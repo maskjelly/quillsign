@@ -3,7 +3,7 @@ import {
   applyProvenance,
   baselineOffset,
   covers,
-  loadPdfForEditing,
+  loadFlattened,
   parseFont,
   rebuildFromImages,
   sha256Hex,
@@ -29,7 +29,7 @@ export interface ExportResult {
 
 /**
  * Stamp the Quick Sign fields onto the PDF with the shared core stamper. Normally this keeps the
- * original document intact and only draws on top. If the PDF is encrypted/restricted (pdf-lib can't
+ * original document intact and only draws on top (an interactive form is flattened first, see below). If the PDF is encrypted/restricted (pdf-lib can't
  * edit those), rebuild it from rendered page images first so signing still works.
  * Everything happens in the browser: nothing here touches the network.
  */
@@ -38,7 +38,10 @@ export async function exportSigned(original: Uint8Array, pdf: PDFDocumentProxy, 
   // Provenance records the SHA-256 of the file as uploaded (WebCrypto, local), even when it is rebuilt.
   const documentHash = await sha256Hex(original)
   const stamp = async (source: Uint8Array) => {
-    const doc = await loadPdfForEditing(source)
+    // Fillable PDFs: burn the form's widgets into the page first. Viewers draw widgets above the page
+    // content, so a field with a background would otherwise hide signatures and text stamped over it.
+    // Values already in the form are kept as static text. Lenient: a broken form never blocks signing.
+    const { doc } = await loadFlattened(source, { fonts, mode: 'lenient', onWarning: (m) => console.warn(`Quick Sign: ${m}`) })
     await stampDocument(doc, items, { fonts })
     applyProvenance(doc, { kind: 'quick-sign', documentHash })
     return doc.save()

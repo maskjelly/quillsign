@@ -1,10 +1,10 @@
-import { PDFDocument, PDFDropdown, PDFOptionList, PDFTextField, StandardFonts, type PDFField, type PDFFont } from 'pdf-lib'
+import { PDFDocument } from 'pdf-lib'
 import type { CertificateInput } from './api/certificate'
 import type { Field } from './api/envelopes'
 import { buildCertificate, type CertificateOptions } from './certificate/build'
-import { PdfFlattenError } from './pdf/errors'
-import { canEncode, covers, loadFontkit, parseFont, TEXT_FEATURES, type FontSet, type ParsedFont } from './pdf/fonts'
-import { loadPdfForEditing } from './pdf/load'
+import { PdfEncryptedError, PdfFlattenError, PdfInvalidError } from './pdf/errors'
+import { loadFlattened } from './pdf/flatten'
+import type { FontSet } from './pdf/fonts'
 import { applyProvenance } from './pdf/provenance'
 import { stampDocument, type StampItem } from './pdf/stamp'
 import { LINE_FACTOR, MIN_FIT_FONT_SIZE } from './pdf/text'
@@ -118,81 +118,16 @@ export async function assembleCompletedPdf(input: AssembleInput): Promise<Uint8A
 }
 
 /**
- * Load one original and flatten its interactive form. pdf-lib regenerates appearances only for widgets
- * that have none (or fields it changed), using Helvetica, then burns every widget's appearance into the
- * page. Strategy:
- * 1. pdf-lib's default flatten;
- * 2. if that throws (typically a value Helvetica/WinAnsi cannot encode, e.g. Greek or CJK text in a
- *    widget without an appearance), reload the untouched original (flatten() mutates field by field, so a
- *    partly flattened document is never reused), regenerate each such text/choice field's appearance
- *    with the first supplied unicode font that covers every character, and flatten the result;
- * 3. if no font covers the value or flattening still fails, throw PdfFlattenError: the completed PDF is
- *    never published with live widgets or missing / tofu field appearances.
- * The result is verified to have no form fields left.
+ * Load one original and flatten its interactive form (loadFlattened, strict): regenerated or existing
+ * appearances are burned into the page before stamping, so fields with opaque backgrounds can never hide
+ * a signature, and no live or appearance-less widget is ever published. Failure -> PdfFlattenError.
  */
 async function flattenDocument(bytes: Uint8Array, index: number, fonts: FontSet, warn?: (m: string) => void): Promise<PDFDocument> {
-  const doc = await loadPdfForEditing(bytes)
-  let primaryError: unknown
   try {
-    flattenForm(doc)
+    const { doc } = await loadFlattened(bytes, { fonts, mode: 'strict', onWarning: (m) => warn?.(`assembleCompletedPdf: document ${index + 1}: ${m}`) })
     return doc
   } catch (err) {
-    primaryError = err
-  }
-  warn?.(`assembleCompletedPdf: document ${index + 1}: default form flattening failed (${reason(primaryError)}); regenerating appearances with unicode fonts`)
-
-  const fallback = await loadPdfForEditing(bytes)
-  try {
-    await regenerateAppearances(fallback, fonts)
-    flattenForm(fallback)
-    return fallback
-  } catch (err) {
-    throw new PdfFlattenError(
-      index,
-      `Document ${index + 1}: form fields cannot be flattened (${reason(primaryError)}; fallback: ${reason(err)})`,
-      { cause: err },
-    )
-  }
-}
-
-const reason = (err: unknown) => (err instanceof Error ? err.message : String(err))
-
-function flattenForm(doc: PDFDocument): void {
-  const form = doc.getForm()
-  if (form.getFields().length === 0) return
-  form.flatten()
-  const left = form.getFields().length
-  if (left > 0) throw new Error(`${left} form field(s) remain after flattening`)
-}
-
-/** Text each text/choice field draws in its appearance; null for fields without font-rendered text. */
-function appearanceText(field: PDFField): string | null {
-  if (field instanceof PDFTextField) return field.getText() ?? ''
-  if (field instanceof PDFDropdown) return field.getSelected().join('')
-  if (field instanceof PDFOptionList) return field.getOptions().join('')
-  return null
-}
-
-/** Regenerate the appearance of every text/choice field pdf-lib would regenerate, with a covering font. */
-async function regenerateAppearances(doc: PDFDocument, fonts: FontSet): Promise<void> {
-  const form = doc.getForm()
-  const helvetica = await doc.embedFont(StandardFonts.Helvetica)
-  const embedded = new Map<number, PDFFont>()
-  let parsed: ParsedFont[] | null = null
-  for (const field of form.getFields()) {
-    const text = appearanceText(field)
-    if (text === null || !field.needsAppearancesUpdate()) continue
-    let font: PDFFont | undefined = canEncode(helvetica, text) ? helvetica : undefined
-    if (!font) {
-      if (!parsed) {
-        if (fonts.unicode.length > 0) doc.registerFontkit(await loadFontkit())
-        parsed = await Promise.all(fonts.unicode.map(parseFont))
-      }
-      const i = parsed.findIndex((p) => covers(p, text))
-      if (i < 0) throw new Error(`no supplied font covers the value of field "${field.getName()}"`)
-      font = embedded.get(i) ?? (await doc.embedFont(fonts.unicode[i]!, { subset: true, features: TEXT_FEATURES }))
-      embedded.set(i, font)
-    }
-    ;(field as PDFTextField | PDFDropdown | PDFOptionList).updateAppearances(font)
+    if (err instanceof PdfEncryptedError || err instanceof PdfInvalidError) throw err
+    throw new PdfFlattenError(index, `Document ${index + 1}: form fields cannot be flattened (${err instanceof Error ? err.message : String(err)})`, { cause: err })
   }
 }

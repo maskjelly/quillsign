@@ -101,3 +101,28 @@ test('stamps non-Latin text as real text with the bundled font, still client-onl
     expect(r.postDataBuffer()?.includes('%PDF') ?? false).toBe(false)
   }
 })
+
+test('fillable PDF: form widgets are flattened so text placed over a field is not hidden', async ({ page }) => {
+  const { acroFormFixture, inspectForm, ACROFORM_BOXES } = await import('../../packages/core/src/testing/acroform-fixture.ts')
+  const source = await acroFormFixture({ prefilledName: 'Prefilled Name' })
+
+  await page.goto('/')
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'qs-e2e-form.pdf', mimeType: 'application/pdf', buffer: Buffer.from(source) })
+  const pageEl = page.locator('.page').first()
+  await expect(pageEl).toBeVisible()
+  const box = (await pageEl.boundingBox())!
+  const k = box.width / 612 // display points -> CSS pixels
+
+  // Our Text tool inside the opaque "date" field.
+  await page.getByRole('button', { name: /^Text/ }).click()
+  const date = ACROFORM_BOXES.date
+  await pageEl.click({ position: { x: (date.x + 6) * k, y: (date.y + 12) * k } })
+  await page.keyboard.type('25 December 2026')
+  await page.keyboard.press('Escape')
+
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /^Download/ }).click()
+  const bytes = readFileSync((await (await download).path())!)
+  expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-')
+  expect(await inspectForm(new Uint8Array(bytes))).toEqual({ widgets: 0, acroForm: false })
+})

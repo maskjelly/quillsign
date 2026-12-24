@@ -1,3 +1,5 @@
+import { ACROFORM_BOXES, acroFormFixture } from './testing/acroform-fixture'
+import { hasWidgets } from './pdf/flatten'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { PDFDocument, PDFHexString, PDFName } from 'pdf-lib'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -8,7 +10,7 @@ import { PdfFlattenError } from './pdf/errors'
 import { EMPTY_FONT_SET, type FontSet } from './pdf/fonts'
 import { QUILLSIGN_VERSION } from './pdf/provenance'
 import { sampleCertificateInput, signaturePng } from './testing/certificate-input'
-import { inkRatio, renderPage } from './testing/render'
+import { inkRatio, makePng, renderPage } from './testing/render'
 
 const field = (over: Partial<Field>): Field => ({
   id: 'fld_1', recipientId: 'rcp_1', documentId: 'doc_1', kind: 'text', page: 0, x: 72, y: 100, w: 200, h: 16.8,
@@ -107,6 +109,21 @@ describe('assembleCompletedPdf', () => {
     })
     const out = await PDFDocument.load(bytes)
     expect(out.getForm().getFields()).toHaveLength(0)
+  })
+
+  it('stamps signatures on top of fields with opaque backgrounds (fillable PDFs)', async () => {
+    const src = await acroFormFixture({ prefilledName: 'Aryan Singh' })
+    const sig = ACROFORM_BOXES.signature
+    const png = makePng(60, 12, () => [20, 30, 120, 255])
+    const bytes = await assembleCompletedPdf({
+      envelopeId: 'env_form', title: 'Form',
+      documents: [{ bytes: src, items: [{ kind: 'image', page: 0, x: sig.x + 10, y: sig.y + 5, w: 200, h: 30, png }] }],
+      certificate: await sampleCertificateInput(), fonts, completedAt: new Date(),
+    })
+    const out = await PDFDocument.load(bytes)
+    expect(out.getForm().getFields()).toHaveLength(0)
+    expect(hasWidgets(out)).toBe(false)
+    expect(inkRatio(await renderPage(bytes, 0, 2), { x: sig.x + 12, y: sig.y + 8, w: 180, h: 24 })).toBeGreaterThan(0.9)
   })
 
   /**

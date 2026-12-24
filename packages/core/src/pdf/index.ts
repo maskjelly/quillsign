@@ -1,4 +1,5 @@
 export * from './errors'
+export * from './flatten'
 export * from './fonts'
 export * from './geometry'
 export * from './load'
