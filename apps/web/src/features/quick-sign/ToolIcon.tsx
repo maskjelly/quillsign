@@ -25,7 +25,7 @@ export function ToolIcon({ kind, mark }: { kind: FieldKind; mark?: SavedMark }) 
     )
   return (
     <span className="tool-icon" aria-hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
         {PATHS[kind]}
       </svg>
     </span>

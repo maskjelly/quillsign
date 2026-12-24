@@ -1,6 +1,7 @@
 import type { ApiKey, CreateApiKeyResponse } from '@quillsign/core'
 import { z } from 'zod'
 import { AppError } from '../../platform/errors'
+import { recordOrgEventFor } from '../../platform/org-audit'
 import { createRouter } from '../../platform/router'
 import { parseJson } from '../../platform/validate'
 import { requireSessionAuth } from './middleware'
@@ -33,6 +34,11 @@ export function apikeysRoutes() {
       user: { id: auth.userId, name: auth.name, email: auth.email },
       name: body.name,
     })
+    await recordOrgEventFor(c, {
+      type: 'api_key.created',
+      target: { type: 'api_key', id: created.apiKey.id, label: created.apiKey.name },
+      data: { prefix: created.apiKey.prefix },
+    })
     c.header('Cache-Control', 'no-store')
     return c.json<CreateApiKeyResponse>(created, 201)
   })
@@ -41,6 +47,7 @@ export function apikeysRoutes() {
     const auth = requireSessionAuth(c)
     assertCanManage(auth.role)
     await revokeApiKey(c.get('deps'), auth.workspaceId, c.req.param('id'))
+    await recordOrgEventFor(c, { type: 'api_key.revoked', target: { type: 'api_key', id: c.req.param('id') } })
     return c.body(null, 204)
   })
 

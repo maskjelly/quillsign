@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
+import { parseTrustProxy, type TrustProxy } from './proxy'
 
 // All configuration, parsed once from env (docs/ARCHITECTURE.md §1.2, decision arch:env). Fail fast, readable.
 
@@ -37,13 +38,27 @@ const envSchema = z.object({
   QUILLSIGN_MODE: z.enum(['selfhost', 'cloud']).default('selfhost'),
   QUILLSIGN_LICENSE_KEY: z.string().optional(),
   QUILLSIGN_LICENSE_PUBLIC_KEY: z.string().optional(),
+  ADMIN_BOOTSTRAP_TOKEN: z.string().min(24, 'must be at least 24 characters (e.g. openssl rand -base64 32)').max(256).optional(),
   MAX_UPLOAD_MB: z.coerce.number().positive().max(1024).default(25),
   ENVELOPE_DEFAULT_EXPIRY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   SIGNER_DOWNLOAD_DAYS: z.coerce.number().int().min(1).default(365),
+  RETENTION_WARNING_DAYS: z.coerce.number().int().min(0).max(365).default(30),
+  RETENTION_DRY_RUN: bool01.default(false),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
-  TRUST_PROXY: bool01.default(false),
+  TRUST_PROXY: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      try {
+        return parseTrustProxy(v)
+      } catch (err) {
+        ctx.addIssue({ code: 'custom', message: (err as Error).message })
+        return z.NEVER
+      }
+    }),
   RATE_LIMIT: z.enum(['on', 'off']).default('on'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+  WEBHOOKS_ALLOW_PRIVATE: bool01.default(false),
 })
 
 export type LogLevel = z.infer<typeof envSchema>['LOG_LEVEL']
@@ -71,13 +86,22 @@ export interface Config {
   mode: 'selfhost' | 'cloud'
   licenseKey: string | null
   licensePublicKey: string | null
+  /** Self-host: operator setup token that lets a signup claim the first instance administrator (task #94). */
+  adminBootstrapToken: string | null
   maxUploadBytes: number
   envelopeDefaultExpiryDays: number
   signerDownloadDays: number
+  /** Days before a retention purge that the sender is emailed (0 = no warning). modules/retention */
+  retentionWarningDays: number
+  /** The retention job only reports what it would do (no mail, no purge). */
+  retentionDryRun: boolean
   sessionTtlDays: number
-  trustProxy: boolean
+  /** Which X-Forwarded-For hops to believe (null: none, use the socket address). See platform/proxy.ts. */
+  trustProxy: TrustProxy
   rateLimit: boolean
   logLevel: LogLevel
+  /** Self-host only: let webhooks reach private/loopback addresses (SSRF guard off). Never in cloud mode. */
+  webhooksAllowPrivate: boolean
   /** Directory of the built web app served in production (apps/web/dist). */
   webDistDir: string
 }
@@ -107,6 +131,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
   if (mailDriver === 'smtp' && !e.SMTP_URL) {
     throw new ConfigError('Invalid Quillsign configuration:\n  - SMTP_URL is required when MAIL_DRIVER=smtp (set MAIL_DRIVER=console to log emails instead).')
   }
+  if (e.QUILLSIGN_MODE === 'cloud' && e.WEBHOOKS_ALLOW_PRIVATE) {
+    throw new ConfigError('Invalid Quillsign configuration:\n  - WEBHOOKS_ALLOW_PRIVATE is not allowed when QUILLSIGN_MODE=cloud.')
+  }
   if (isProduction && e.RATE_LIMIT === 'off') {
     throw new ConfigError('Invalid Quillsign configuration:\n  - RATE_LIMIT=off is not allowed when NODE_ENV=production.')
   }
@@ -132,13 +159,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     mode: e.QUILLSIGN_MODE,
     licenseKey: e.QUILLSIGN_LICENSE_KEY ?? null,
     licensePublicKey: isProduction ? null : (e.QUILLSIGN_LICENSE_PUBLIC_KEY ?? null),
+    adminBootstrapToken: e.ADMIN_BOOTSTRAP_TOKEN ?? null,
     maxUploadBytes: Math.round(e.MAX_UPLOAD_MB * 1024 * 1024),
     envelopeDefaultExpiryDays: e.ENVELOPE_DEFAULT_EXPIRY_DAYS,
     signerDownloadDays: e.SIGNER_DOWNLOAD_DAYS,
+    retentionWarningDays: e.RETENTION_WARNING_DAYS,
+    retentionDryRun: e.RETENTION_DRY_RUN,
     sessionTtlDays: e.SESSION_TTL_DAYS,
     trustProxy: e.TRUST_PROXY,
     rateLimit: e.RATE_LIMIT === 'on',
     logLevel: e.LOG_LEVEL,
+    webhooksAllowPrivate: e.WEBHOOKS_ALLOW_PRIVATE,
     webDistDir: path.join(repoRoot, 'apps', 'web', 'dist'),
   }
   return { ...config, ...overrides }

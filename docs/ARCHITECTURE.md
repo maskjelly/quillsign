@@ -108,7 +108,7 @@ fail fast with a readable message). Web reads only `WEB_PORT` and `PORT` (for th
 | `ENVELOPE_DEFAULT_EXPIRY_DAYS` | `30` | Default expiration (allowed 1 to 365). |
 | `SIGNER_DOWNLOAD_DAYS` | `365` | After completion, how long signer tokens may still download. |
 | `SESSION_TTL_DAYS` | `30` | Session lifetime (sliding). |
-| `TRUST_PROXY` | `0` | `1` ⇒ take client IP from `X-Forwarded-For` (first hop). |
+| `TRUST_PROXY` | `0` | Client IP from `X-Forwarded-For`, walking right-to-left past trusted proxies only (never the client-supplied first entry). `N` ⇒ N proxy hops; or a comma list of trusted proxy IPs/CIDRs/presets (`loopback`, `private`, `linklocal`). Proxy must append to XFF; see `.env.example`. |
 | `RATE_LIMIT` | `on` | `off` allowed only when `NODE_ENV!=='production'` (e2e). |
 | `LOG_LEVEL` | `info` | `debug|info|warn|error`. Logs never include tokens, passwords or document bytes. |
 | `NODE_ENV` | `development` | `production` enables secure defaults. |
@@ -159,6 +159,7 @@ Modules (directory name = owner boundary):
 | `entitlements` | subscriptions, entitlement_overrides, usage counters are computed | `/api/entitlements` |
 | `apikeys` | api_keys | `/api/api-keys` (v1.x, community) |
 | `files` | files | internal (`FileService`), no routes of its own |
+| `templates` | templates, template_documents, template_roles, template_fields | `/api/templates` (personal templates, community) |
 
 Cross-module calls go through exported service functions (`import { recordEvent } from '../audit/service'`),
 never through another module's tables directly, except read-only joins in list queries.
@@ -194,7 +195,8 @@ interface Mailer { send(msg: MailMessage): Promise<void> }
   containing `..`. The FS adapter resolves `path.join(root, key)` and asserts the result starts with
   `root + path.sep`. Key layout: `documents/<envelopeId>/<documentId>.pdf`,
   `completed/<envelopeId>.pdf`, `certificates/<envelopeId>.pdf`,
-  `signatures/<envelopeId>/<signatureId>.png`, `branding/<workspaceId>/logo.<ext>`.
+  `signatures/<envelopeId>/<signatureId>.png`, `branding/<workspaceId>/logo.<ext>`,
+  `templates/<templateId>/<templateDocumentId>.pdf`.
 - Outbox adapter writes `${DATA_DIR}/outbox/<ISO-time>-<id>.json` containing the whole
   `MailMessage` (attachments as `{filename, contentType, size}` only) and a sibling `.html`.
   `meta.links` carries every URL in the mail (e.g. `{ sign: "http://.../sign/<token>" }`) so tests
@@ -211,7 +213,7 @@ interface Mailer { send(msg: MailMessage): Promise<void> }
   are `db.transaction(async (tx) => ...)`.
 - IDs: `text` primary keys, prefixed random ids from core `newId(prefix)`: prefix + `_` + 26 chars
   Crockford base32 of 16 random bytes. Prefixes: `usr ses ws mem env doc rcp fld sig tok ssn cns evt
-  key fil sub`.
+  key fil sub tpl tdc trl tfl`.
 - Timestamps: `integer(..., { mode: 'timestamp_ms' })` (UTC). API serializes to ISO 8601 strings.
 - Booleans: `integer(..., { mode: 'boolean' })`. JSON: `text(..., { mode: 'json' }).$type<T>()`.
 - No SQLite-only features (no `WITHOUT ROWID`, no triggers, no `json_extract` in app queries).
@@ -230,7 +232,7 @@ interface Mailer { send(msg: MailMessage): Promise<void> }
 | name | text not null | 1..120 |
 | password_hash | text not null | `scrypt$N$r$p$saltB64$hashB64` |
 | email_verified_at | ts null | |
-| is_instance_admin | bool not null default false | first user on a self-host instance gets true |
+| is_instance_admin | bool not null default false | self-host: set only by redeeming the operator setup token (ADMIN_BOOTSTRAP_TOKEN or the one-time token logged at boot; task #94) |
 | created_at, updated_at | ts not null | |
 
 **sessions** (auth)
@@ -335,6 +337,19 @@ Index: (envelope_id, routing_order).
 | workspace_id fk | key text (FeatureKey or LimitKey) | value json (`boolean` or `number|null`) | note text | created_at | pk(workspace_id, key) |
 
 Plans themselves are **code, not rows**: `PLANS` in `@quillsign/core` (decision product:plans).
+
+**templates** (templates, task #23) — personal templates: visible only to `created_by`, inside `workspace_id`
+| id `tpl_…` | workspace_id fk | created_by fk users | title text | subject text null | message text null | expiry_days int null (null = instance default) | created_at | updated_at |
+Index: (workspace_id, created_by, updated_at). The plan's `templates` limit counts rows per workspace.
+
+**template_documents** (templates) — own copies of the PDFs (blobs never shared with envelopes)
+| id `tdc_…` | template_id fk cascade | position int | filename text | file_id fk files | sha256 text | page_count int | pages json `PageInfo[]` | created_at |
+
+**template_roles** (templates) — role placeholders ('Client', 'Landlord')
+| id `trl_…` | template_id fk cascade | name text (unique per template, case-insensitive) | role `signer|cc` | routing_order int | position int | color_index int 0..7 | created_at | updated_at |
+
+**template_fields** (templates)
+| id `tfl_…` | template_id fk cascade | document_id fk template_documents cascade | role_id fk template_roles cascade | kind | page | x, y, w, h | required | label | font_size |
 
 ee tables live in `ee/server/src/<feature>/schema.ts` (e.g. `branding`: workspace_id pk,
 logo_file_id, accent_color, updated_at). Licenses are not stored in the DB (env key).
@@ -487,9 +502,10 @@ function rebuildFromImages(pages: { jpg: Uint8Array; width: number; height: numb
 - Bundled in core: `packages/core/assets/fonts/NotoSans-Regular.ttf` (SIL OFL 1.1, license file
   alongside). It covers Latin, Greek, Cyrillic. Additional fonts (CJK, Arabic, Hebrew, Devanagari) are a
   later addition to the same `FontSet`.
-- Certificate typography (DESIGN.md §5.12): Instrument Serif (title), Geist (body, regular + medium),
-  Geist Mono (hashes, ids), all SIL OFL, bundled in `packages/core/assets/fonts/` with license files.
-  Each falls back to a standard PDF font (Times-Roman, Helvetica, Courier) if its bytes are not supplied.
+- Certificate typography (DESIGN.md v2 §5.13): Inter Display SemiBold (title), Inter (body Regular,
+  labels/names SemiBold), Geist Mono (hashes, ids), all SIL OFL, bundled in `packages/core/assets/fonts/`
+  with license files. Each falls back to a standard PDF font (Helvetica-Bold, Helvetica, Courier) if its
+  bytes are not supplied.
 - `FontSet = { unicode: Uint8Array[]; display?: Uint8Array; ui?: Uint8Array; uiMedium?: Uint8Array; mono?: Uint8Array }`. Loading differs per runtime and is the caller's job:
   server reads the files once at boot via `fileURLToPath(new URL('../assets/fonts/...', import.meta.url))`
   helper exported from `@quillsign/core/fonts-node` (the only core file allowed to touch `node:fs`;
@@ -507,14 +523,29 @@ function rebuildFromImages(pages: { jpg: Uint8Array; width: number; height: numb
 Triggered in-process right after the transaction that marks the last signer `signed`; also by the
 jobs runner every minute for envelopes with all signers signed but status still `sent`
 (crash/retry safety, `completion_attempts` < 5). Idempotent: it re-derives everything from DB.
-1. Load documents, fields (with values), signatures, recipients, consents, audit events.
+Safe under concurrent workers (tasks #61, #65, #66, #67):
+0. Claim: one conditional write takes the envelope's lease in `envelope_completions` (status sent,
+   all signers signed, under the attempt cap, no live lease, no recorded integrity failure) and
+   counts the attempt; any other worker backs off without rendering.
+1. Load documents, fields (with values), signatures, recipients, consents, audit events (certified
+   chain). Read originals and marks back from storage and verify them against the digests on their
+   rows and the digests frozen in `envelope.sent` / `recipient.signed`; on mismatch stop with an
+   integrity failure (no retries) and never publish.
 2. `stampPdf` per document → merge → `buildCertificate(input)` pages appended → bytes.
 3. `buildCertificate(input)` standalone → bytes.
-4. Hash both, store via `FileService`, set `completed_file_id`, `certificate_file_id`,
-   `completed_sha256`, `completed_at`, `status='completed'` in one transaction, append audit
-   `envelope.completed` with `{ completedSha256, certificateSha256, documentSha256s }`.
-5. Mail `completed` to sender and every recipient (signers and cc), each recipient with a fresh
-   token link; attach the completed PDF when ≤ 10 MB.
+4. Hash both and store them under attempt-specific keys (`completed/<env>/<attempt>.pdf`,
+   `certificates/<env>/<attempt>.pdf`); then, in one transaction and only while the lease is still
+   ours: insert the `files` rows, set `completed_file_id`, `certificate_file_id`,
+   `completed_sha256`, `completed_at`, `status='completed'`, append audit `envelope.completed` with
+   `{ completedSha256, certificateSha256, documentSha256s }`, and insert one
+   `completion_deliveries` row per party. A failed or superseded attempt deletes its own blobs.
+5. Dispatch `completion_deliveries` (inline, then the `completion-mail` job every minute, backoff
+   1 min doubling to 1 h, 8 attempts): sender gets the dashboard link; every recipient (signers and
+   cc) gets a fresh token link per attempt (revoked if that attempt fails) valid for the download
+   window; attach the completed PDF when ≤ 10 MB, never for recipients with an access code or
+   for whom `hooks.recipientVerificationRequired` says yes (ee SMS; fails closed if it throws).
+   Delivery is at-least-once.
+Expiry and void never apply to a `sent` envelope whose signers all signed: it is owed completion.
 
 Certificate: `buildCertificate(input: CertificateInput, opts: { fonts: FontSet }): Promise<{ pages: PDFDocument; bytes: Uint8Array }>`
 in core, contents per PRODUCT.md §3.4 and layout per DESIGN.md. Note the certificate embedded in
@@ -566,7 +597,7 @@ hash = sha256Hex( prevHash + "\n" + canonicalJson(payload) )
   Acts as the creating user within the key's workspace, `actorType: 'api_key'` in audits.
 - **Email verification**: on signup a `verify_email` mail is sent; `POST /api/auth/verify-email`.
   Required to send envelopes only in `cloud` mode.
-- **Self-host first user** becomes `is_instance_admin`. Instance admins may toggle open signup
+- **Self-host first administrator** needs the operator setup token (`ADMIN_BOOTSTRAP_TOKEN`, or a one-time token logged at boot while no admin exists), redeemed at signup (`adminBootstrapToken`) or via `POST /api/auth/admin-bootstrap`; a plain signup never becomes `is_instance_admin` (task #94). Instance admins may toggle open signup
   (later). 
 - **Authz** helpers (`apps/server/src/modules/auth/middleware.ts`): `requireUser()` sets
   `c.var.auth = { user, session | null, apiKey | null, workspaceId, role }`; `loadEnvelopeFor(c, id, need: 'read'|'write')`
@@ -701,6 +732,7 @@ specific envelope id is allowed in any workspace the user is a member of.
 | PATCH | `/api/envelopes/:id/documents/:docId` | user | `{ filename?: string, position?: number }` | `200 Envelope` (positions renumbered 0..n-1). Draft only. |
 | DELETE | `/api/envelopes/:id/documents/:docId` | user | | `200 Envelope` (its fields deleted). Draft only. |
 | GET | `/api/envelopes/:id/documents/:docId/file` | user | | `200 application/pdf` original bytes, `Content-Disposition: attachment; filename*=UTF-8''…`, `Cache-Control: private, no-store`. Audit `document.downloaded` when status ≠ draft. |
+| GET | `/api/envelopes/:id/documents/:docId/preview` | user | | `200 application/pdf` same original and authz as `/file`, `Content-Disposition: inline`, `Cache-Control: private, no-store`. **Not audited**: for on-screen page rendering only (web thumbnails, composer). Download links must use `/file`. |
 | PUT | `/api/envelopes/:id/recipients` | user | `PutRecipientsRequest` | `200 Envelope`. Draft only. Full replace: items with `id` update that recipient, items without are created, missing ones deleted with their fields. |
 | PUT | `/api/envelopes/:id/fields` | user | `PutFieldsRequest` | `200 Envelope`. Draft only. Full replace with the same id semantics. Validates recipient is a `signer` of this envelope, document belongs to it, page in range, box within page. |
 | POST | `/api/envelopes/:id/send` | user | `SendEnvelopeRequest` | `200 Envelope` (status `sent`). `422 send_blocked`, `402 quota_exceeded`. |
@@ -764,6 +796,26 @@ Draft field values are kept client-side until submit (v1: no partial save).
 | DELETE | `/api/ee/branding/logo` | user + `branding` | | `200 Branding` |
 | GET | `/api/branding/:workspaceId/logo` | public | | image bytes; only served when the workspace's entitlement is active. |
 The signer view and emails include `branding` via `hooks.branding(workspaceId)`.
+
+### 10.10 Templates (personal templates with roles, community; task #23)
+A template is a reusable draft: documents + role placeholders + fields per role. Personal: only its creator
+sees it (in any workspace they belong to; co-members get 404 — the shared library is ee `shared_templates`).
+List/create use the active workspace. Writes need owner|admin|member in the template's workspace (viewer 403).
+
+| Method | Path | Auth | Request | Response |
+|---|---|---|---|---|
+| GET | `/api/templates` | user | | `200 { items: TemplateSummary[] }` (yours in the active workspace, `updated_at desc`) |
+| POST | `/api/templates` | user | `CreateTemplateRequest` | `201 Template`. `402 quota_exceeded` (`details {key:'templates', limit, used}`) when the workspace is at its plan's `templates` limit (free 3). With `fromEnvelopeId` (an envelope you can read, any status): copies its documents, recipients as roles named `Signer 1`, `CC 1`… and their fields (no people, no values); `404` if not readable. |
+| GET | `/api/templates/:id` | user | | `200 Template` |
+| PATCH | `/api/templates/:id` | user | `UpdateTemplateRequest` | `200 Template` |
+| DELETE | `/api/templates/:id` | user | | `204` (envelopes created from it are untouched) |
+| POST | `/api/templates/:id/documents` | user | multipart `file` (same rules as envelope uploads: `415`, `422 pdf_invalid|pdf_encrypted`, `413`; max 20 per template) | `201 DocumentInfo` |
+| PATCH | `/api/templates/:id/documents/:docId` | user | `UpdateDocumentRequest` | `200 Template` |
+| DELETE | `/api/templates/:id/documents/:docId` | user | | `200 Template` (its fields deleted) |
+| GET | `/api/templates/:id/documents/:docId/file` | user | | `200 application/pdf` |
+| PUT | `/api/templates/:id/roles` | user | `PutTemplateRolesRequest` | `200 Template`. Full replace (id semantics as recipients); removing a role, or turning a signer role into cc, deletes its fields. Names unique (case-insensitive). |
+| PUT | `/api/templates/:id/fields` | user | `PutTemplateFieldsRequest` | `200 Template`. Full replace; role must be a signer role of this template, document/page/box validated like envelope fields. |
+| POST | `/api/templates/:id/envelopes` | user | `CreateEnvelopeFromTemplateRequest` | `201 Envelope` (draft, or `sent` with `send: true`). Exactly one person per role (`422` otherwise; missing role → `{path:'recipients', message:'Choose someone for the <Role> role.'}`); `409 invalid_state` if the template has no documents or roles. Built with the envelope services (documents copied, recipients keep role order/routing/colour, fields mapped); audit `envelope.created` carries `data.templateId` + `templateTitle`. Title/subject/message/expiry default to the template's. `send: true` applies every send check (`422 send_blocked`, `402 quota_exceeded`) and is all-or-nothing: on failure no draft is left behind. |
 
 ---
 
@@ -945,6 +997,40 @@ export interface Entitlements {
 export interface ApiKey { id: Id; name: string; prefix: string; createdAt: IsoDateTime; lastUsedAt: IsoDateTime | null; createdBy: UserRef }
 export interface CreateApiKeyResponse { apiKey: ApiKey; secret: string }
 export interface Branding { logoUrl: string | null; accentColor: string | null }
+
+// ---- templates (§10.10; packages/core/src/api/templates.ts) ----
+export interface TemplateRole { id: Id; name: string; role: RecipientRole; routingOrder: number; colorIndex: number }
+export interface TemplateField {
+  id: Id; roleId: Id; documentId: Id; kind: FieldKind
+  page: number; x: number; y: number; w: number; h: number
+  required: boolean; label: string | null; fontSize: number | null
+}
+export interface TemplateSummary {
+  id: Id; title: string; createdAt: IsoDateTime; updatedAt: IsoDateTime
+  documentCount: number; pageCount: number; roles: TemplateRole[]
+}
+export interface Template extends TemplateSummary {
+  subject: string | null; message: string | null; expiryDays: number | null
+  documents: DocumentInfo[]; fields: TemplateField[]
+}
+export interface CreateTemplateRequest { title: string; subject?: string | null; message?: string | null; expiryDays?: number | null; fromEnvelopeId?: Id }
+export interface UpdateTemplateRequest { title?: string; subject?: string | null; message?: string | null; expiryDays?: number | null }
+export interface TemplateRoleInput { id?: Id; name: string; role: RecipientRole; routingOrder: number; colorIndex?: number }
+export interface PutTemplateRolesRequest { roles: TemplateRoleInput[] }
+export interface TemplateFieldInput {
+  id?: Id; roleId: Id; documentId: Id; kind: FieldKind
+  page: number; x: number; y: number; w: number; h: number
+  required?: boolean; label?: string | null; fontSize?: number | null
+}
+export interface PutTemplateFieldsRequest { fields: TemplateFieldInput[] }
+export interface TemplateRoleAssignment { roleId: Id; name: string; email: string; accessCode?: string | null }
+export interface CreateEnvelopeFromTemplateRequest {
+  recipients: TemplateRoleAssignment[]
+  title?: string; subject?: string | null; message?: string | null; expiryDays?: number
+  send?: boolean
+}
+// zod: createTemplateRequestSchema, updateTemplateRequestSchema, putTemplateRolesRequestSchema,
+// putTemplateFieldsRequestSchema, createEnvelopeFromTemplateRequestSchema (core/api/schemas)
 
 // ---- certificate input (core, used by server completion) ----
 export interface CertificateInput {

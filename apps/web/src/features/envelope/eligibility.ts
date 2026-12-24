@@ -1,7 +1,10 @@
 import type { Envelope, Recipient } from '@quillsign/core'
 
-/** Remind is for signers who have their link but haven't finished. */
-export const canRemind = (env: Envelope, r: Recipient) => env.status === 'sent' && r.role === 'signer' && (r.status === 'sent' || r.status === 'viewed')
+/** Remind is for emailed signers who have their link but haven't finished (embedded signers sign in the sender's app: 409). */
+export const canRemind = (env: Envelope, r: Recipient) =>
+  env.status === 'sent' && r.role === 'signer' && r.delivery !== 'embedded' && (r.status === 'sent' || r.status === 'viewed')
+
+export const isEmbedded = (r: Recipient) => r.delivery === 'embedded'
 
 /** Correct name/email while the envelope is out and this person hasn't acted. */
 export const canCorrect = (env: Envelope, r: Recipient) => env.status === 'sent' && r.status !== 'signed' && r.status !== 'declined'

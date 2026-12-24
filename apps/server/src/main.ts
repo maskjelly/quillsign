@@ -2,8 +2,12 @@ import { serve } from '@hono/node-server'
 import { createApp } from './app'
 import { ConfigError, loadConfig } from './platform/config'
 import { buildDeps } from './platform/deps'
+import { prepareAdminBootstrap } from './modules/auth/bootstrap'
 import { authCleanupJob } from './modules/auth/jobs'
 import { registerEnvelopeJobs } from './modules/completion/jobs'
+import { automaticRemindersJob } from './modules/reminders/job'
+import { retentionJob } from './modules/retention/job'
+import { registerWebhookJobs } from './modules/webhooks/jobs'
 import { registerJob, startJobs } from './platform/jobs'
 import { createLogger } from './platform/logger'
 import { loadPlugins } from './platform/plugins'
@@ -18,6 +22,9 @@ async function main() {
   const app = await createApp(deps, { plugins, serveWeb: config.nodeEnv !== 'development' })
   registerJob(authCleanupJob)
   registerEnvelopeJobs()
+  registerJob(automaticRemindersJob)
+  registerJob(retentionJob)
+  registerWebhookJobs()
   const stopJobs = startJobs(deps)
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
@@ -29,6 +36,8 @@ async function main() {
       mail: config.mailDriver,
       edition: plugins.length ? 'community+ee' : 'community',
     })
+    // Self-host without an administrator: log the one-time setup token after the listening line (task #94).
+    prepareAdminBootstrap(deps).catch((err) => log.error('admin bootstrap check failed', { err: String(err) }))
   })
 
   const shutdown = (signal: string) => {

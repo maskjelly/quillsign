@@ -37,6 +37,7 @@ export function toRecipient(r: RecipientRow): Recipient {
     signedAt: iso(r.signedAt),
     declinedAt: iso(r.declinedAt),
     declineReason: r.declineReason,
+    delivery: r.delivery,
   }
 }
 

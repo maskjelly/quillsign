@@ -1,0 +1,88 @@
+import { ArrowUpRight } from 'lucide-react'
+import { Link, useLocation } from 'react-router'
+import { cx, PlanBadge, Tooltip } from '../../ui'
+import { UsageCard } from '../UsageCard'
+import { isNavActive, type AppNavEntry, type AppNavGroup } from './useAppNav'
+import { WorkspaceSwitcher } from './WorkspaceSwitcher'
+
+/**
+ * AppNav rail (DESIGN.md §4.6, §1.4): workspace switcher, grouped 32px items, Settings and the usage card
+ * pinned to the bottom. "New envelope" lives in the page header (Envelopes), the topbar Create menu, N and
+ * Cmd-K (decision shell:new-envelope). `compact` = 64px icon rail (760–1023px) with tooltips.
+ */
+export function AppNav({ groups, compact }: { groups: AppNavGroup[]; compact: boolean }) {
+  const footer = groups.find((g) => g.id === 'footer')
+  return (
+    <nav className={cx('qs-appnav', compact && 'is-compact')} aria-label="Main">
+      <div className="qs-appnav__head">
+        <WorkspaceSwitcher compact={compact} />
+      </div>
+      <div className="qs-appnav__scroll">
+        {groups
+          .filter((g) => g.id !== 'footer')
+          .map((g) => (
+            <NavGroup key={g.id} group={g} compact={compact} />
+          ))}
+      </div>
+      <div className="qs-appnav__foot">
+        {footer && <NavGroup group={footer} compact={compact} />}
+        {!compact && <UsageCard />}
+      </div>
+    </nav>
+  )
+}
+
+export function NavGroup({ group, compact = false, onNavigate }: { group: AppNavGroup; compact?: boolean; onNavigate?: () => void }) {
+  const { pathname } = useLocation()
+  return (
+    <div className="qs-navgroup">
+      {group.label && !compact && <p className="qs-navgroup__label">{group.label}</p>}
+      {group.label && compact && <hr className="qs-navgroup__rule" />}
+      <ul className="qs-navlist">
+        {group.entries.map((e) => (
+          <li key={e.to}>
+            <NavItem entry={e} active={isNavActive(e, pathname)} compact={compact} onNavigate={onNavigate} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function NavItem({ entry: e, active, compact, onNavigate }: { entry: AppNavEntry; active: boolean; compact: boolean; onNavigate?: () => void }) {
+  const countText = e.count ? `, ${e.count} need your signature` : ''
+  const link = (
+    <Link
+      to={e.to}
+      className={cx('qs-navlist__link', active && 'is-active')}
+      aria-current={active ? 'page' : undefined}
+      aria-label={compact ? `${e.label}${countText}` : undefined}
+      onClick={onNavigate}
+    >
+      <span className="qs-navlist__icon" aria-hidden>
+        {e.icon}
+        {compact && e.count && <span className="qs-navlist__dot" />}
+      </span>
+      {!compact && (
+        <>
+          <span className="qs-navlist__label">{e.label}</span>
+          {e.count && (
+            <span className="qs-navlist__count">
+              {e.count}
+              <span className="qs-visually-hidden"> need your signature</span>
+            </span>
+          )}
+          {e.plan && <PlanBadge plan={e.plan} className="qs-navlist__plan" />}
+          {e.external && <ArrowUpRight className="qs-navlist__ext" aria-hidden />}
+        </>
+      )}
+    </Link>
+  )
+  return compact ? (
+    <Tooltip content={e.label} placement="right">
+      {link}
+    </Tooltip>
+  ) : (
+    link
+  )
+}

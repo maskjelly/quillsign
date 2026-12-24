@@ -1,3 +1,4 @@
+import { GripVertical, X } from 'lucide-react'
 import { useRef } from 'react'
 import type { Field, PageSize } from './types'
 import { LINE_FACTOR, TEXT_FONT, TEXT_PAD, textFieldWidth } from '../../lib/text'
@@ -107,6 +108,7 @@ export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect,
         />
       ) : f.kind === 'check' ? (
         <svg viewBox="0 0 96 96" className="check-mark" aria-label="Checkmark">
+          {/* Pen ink, same as the stamped checkmark in the exported PDF (not a UI colour). */}
           <path d="M17 52 L39 73 L81 23" fill="none" stroke="#111" strokeWidth="12.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       ) : (
@@ -125,7 +127,7 @@ export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect,
               onPointerUp={end}
               onPointerCancel={end}
             >
-              ⠿
+              <GripVertical size={14} strokeWidth={2} aria-hidden />
             </button>
           )}
           <button
@@ -135,7 +137,7 @@ export function FieldBox({ field: f, page, scale, selected, autoFocus, onSelect,
             onPointerDown={(e) => e.stopPropagation()}
             onClick={onDelete}
           >
-            ✕
+            <X size={12} strokeWidth={2.5} aria-hidden />
           </button>
           <span
             className="field-resize"

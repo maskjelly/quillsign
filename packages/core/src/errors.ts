@@ -24,6 +24,10 @@ export const ERROR_STATUS = {
   pdf_encrypted: 422,
   send_blocked: 422,
   access_code_locked: 423,
+  verification_required: 403,
+  verification_locked: 423,
+  document_purged: 410,
+  legal_hold: 409,
   rate_limited: 429,
   internal: 500,
 } as const satisfies Record<ErrorCode, number>

@@ -1,6 +1,7 @@
 import { newId, type WorkspaceRole, type WorkspaceSummary } from '@quillsign/core'
 import { and, asc, eq } from 'drizzle-orm'
 import type { Db, Tx } from '../../platform/db'
+import { AppError } from '../../platform/errors'
 import { memberships, workspaces } from './schema'
 
 // Workspaces + memberships (docs/ARCHITECTURE.md §3.2, §10.3). No Hono types here.
@@ -74,4 +75,41 @@ export async function getMembershipRole(db: Db | Tx, userId: string, workspaceId
 export async function defaultWorkspaceFor(db: Db | Tx, userId: string): Promise<WorkspaceSummary | null> {
   const list = await listWorkspacesForUser(db, userId)
   return list[0] ?? null
+}
+
+// ---- membership writes (used by the ee teams feature through plugin-api; callers do authz + entitlement checks) ----
+
+/** Add `userId` to a workspace with `role`. Throws 409 conflict when already a member. */
+export async function addMembership(
+  db: Db | Tx,
+  input: { workspaceId: string; userId: string; role: WorkspaceRole; now: Date },
+): Promise<void> {
+  if (await getMembershipRole(db, input.userId, input.workspaceId)) {
+    throw new AppError('conflict', 'This person is already a member of the workspace.')
+  }
+  await db.insert(memberships).values({ id: newId('mem'), workspaceId: input.workspaceId, userId: input.userId, role: input.role, createdAt: input.now })
+}
+
+/** Change a member's role. Returns false when they are not a member. */
+export async function setMembershipRole(db: Db | Tx, input: { workspaceId: string; userId: string; role: WorkspaceRole }): Promise<boolean> {
+  const res = await db
+    .update(memberships)
+    .set({ role: input.role })
+    .where(and(eq(memberships.workspaceId, input.workspaceId), eq(memberships.userId, input.userId)))
+    .returning({ id: memberships.id })
+  return res.length > 0
+}
+
+/** Remove a member. Sessions pointing at the workspace fall back to the personal one (auth resolveSession). */
+export async function removeMembership(db: Db | Tx, input: { workspaceId: string; userId: string }): Promise<boolean> {
+  const res = await db
+    .delete(memberships)
+    .where(and(eq(memberships.workspaceId, input.workspaceId), eq(memberships.userId, input.userId)))
+    .returning({ id: memberships.id })
+  return res.length > 0
+}
+
+/** Rename a workspace. */
+export async function renameWorkspace(db: Db | Tx, input: { workspaceId: string; name: string; now: Date }): Promise<void> {
+  await db.update(workspaces).set({ name: input.name, updatedAt: input.now }).where(eq(workspaces.id, input.workspaceId))
 }

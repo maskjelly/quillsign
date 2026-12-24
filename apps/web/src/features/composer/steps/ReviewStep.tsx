@@ -1,34 +1,44 @@
-import { FileText, Lock, Mail, Send } from 'lucide-react'
+import type { ReminderSettings } from '@quillsign/core'
+import { FileText, Mail } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { DocumentPreview } from '../../../components/pdf/DocumentPreview'
 import { recipientInitials } from '../../../components/pdf/recipients'
-import { documentFileUrl } from '../../../lib/api'
+import { documentPreviewUrl } from '../../../lib/api'
 import { useSession } from '../../../lib/session'
-import { Button, Card, Notice, RecipientAvatar, formatDate, plural } from '../../../ui'
+import { Button, Card, Checkbox, formatDate, Notice, plural, RecipientAvatar } from '../../../ui'
+import { Badge } from '../Badge'
 import { isCycledColor, previewFields, type DraftState } from '../model'
+import type { SmsController } from '../recipients/useSms'
+import { describeReminders } from '../settings/useReminders'
 import type { Problem, StepId } from '../validation'
+import { StepHead } from './StepHead'
 
 /**
- * Step 4 — Review & send (DESIGN.md §5.6): summary cards (documents, recipients in routing order,
- * message as the email will read, expiry), a thumbnail strip with field overlays, blocking problems
- * with Fix links. Review is the confirmation: no extra dialog.
+ * Step 4 — Review & send (DESIGN.md §5.6): summary sections (documents, recipients in routing order
+ * with their options, the email as it will read, settings) beside a sticky thumbnail strip with field
+ * overlays. Blocking problems list "Fix" links; warnings need an acknowledgement. The Send button is
+ * the footer's primary action.
  */
 export function ReviewStep({
   draft,
   problems,
   sendError,
   quotaHit,
-  sending,
-  onSend,
+  reminders,
+  sms,
+  acknowledged,
+  onAcknowledge,
   onFix,
 }: {
   draft: DraftState
   problems: Problem[]
   sendError: string | null
   quotaHit: boolean
-  sending: boolean
-  onSend: () => void
+  reminders: ReminderSettings | null
+  sms: SmsController
+  acknowledged: boolean
+  onAcknowledge: (on: boolean) => void
   onFix: (step: StepId) => void
 }) {
   const { session } = useSession()
@@ -41,24 +51,25 @@ export function ReviewStep({
   const [now] = useState(() => Date.now())
   const expires = new Date(now + draft.meta.expiryDays * 86_400_000)
   const ordered = [...draft.recipients].sort((a, b) => a.routingOrder - b.routingOrder)
-  const sequential = new Set(draft.recipients.filter((r) => r.role === 'signer').map((r) => r.routingOrder)).size > 1
-  const people = draft.recipients.length
+  const steps = new Set(draft.recipients.filter((r) => r.role === 'signer').map((r) => r.routingOrder)).size
   const subject = draft.meta.subject.trim() || `Please sign: ${draft.meta.title.trim() || 'Untitled envelope'}`
+  const edit = (s: StepId) => (
+    <Button variant="link" size="sm" onClick={() => onFix(s)}>
+      Edit
+    </Button>
+  )
 
   return (
     <div className="qsc-review">
       <div className="qsc-review-main">
-        <div className="qsc-step-head">
-          <h1>Review and send</h1>
-          <p>Check everything once. Recipients get an email with a link to sign as soon as you send.</p>
-        </div>
+        <StepHead index={3} title="Review and send" lede="Check everything once. Recipients get their email as soon as you send." />
 
         {blocking.length > 0 && (
           <Notice tone="error" title={blocking.length === 1 ? 'One thing to fix before sending' : `${blocking.length} things to fix before sending`}>
             <ul className="qsc-problems">
               {blocking.map((p) => (
                 <li key={p.message}>
-                  {p.message}{' '}
+                  <span>{p.message}</span>
                   {p.step !== 'review' && (
                     <Button variant="link" size="sm" onClick={() => onFix(p.step)}>
                       Fix
@@ -69,11 +80,16 @@ export function ReviewStep({
             </ul>
           </Notice>
         )}
-        {warnings.map((w) => (
-          <Notice key={w.message} tone="warning">
-            {w.message}
+        {warnings.length > 0 && (
+          <Notice tone="warning" title="Worth a second look">
+            <ul className="qsc-problems">
+              {warnings.map((w) => (
+                <li key={w.message}>{w.message}</li>
+              ))}
+            </ul>
+            <Checkbox className="qsc-ack" label="I’ve checked this, send it anyway" checked={acknowledged} onChange={(e) => onAcknowledge(e.target.checked)} />
           </Notice>
-        ))}
+        )}
         {quotaHit && (
           <Notice tone="warning" title="You’ve reached this month’s envelope limit">
             This envelope stays saved as a draft. You can send it when your allowance resets, or upgrade your plan in{' '}
@@ -82,41 +98,43 @@ export function ReviewStep({
         )}
         {sendError && !quotaHit && <Notice tone="error">{sendError}</Notice>}
 
-        <Card
-          className="qsc-summary"
-          title="Documents"
-          actions={
-            <Button variant="link" size="sm" onClick={() => onFix('documents')}>
-              Edit
-            </Button>
-          }
-        >
-          <ul className="qsc-summary-list">
-            {draft.documents.map((d) => (
-              <li key={d.id}>
-                <FileText size={16} aria-hidden />
-                <span className="qsc-summary-name">{d.filename}</span>
-                <span className="qsx-hint">{plural(d.pageCount, 'page')}</span>
-              </li>
-            ))}
+        <Card className="qsc-section" title="Documents" description={plural(draft.documents.reduce((n, d) => n + d.pageCount, 0), 'page')} actions={edit('documents')}>
+          <ul className="qsc-review-rows">
+            {draft.documents.map((d) => {
+              const count = draft.fields.filter((f) => f.documentId === d.id).length
+              return (
+                <li key={d.id}>
+                  <span className="qsc-icon-well" aria-hidden>
+                    <FileText size={16} />
+                  </span>
+                  <span className="qsc-row-text">
+                    <strong className="qsc-ellipsis" title={d.filename}>
+                      {d.filename}
+                    </strong>
+                    <span>
+                      {plural(d.pageCount, 'page')} · {plural(count, 'field')}
+                    </span>
+                  </span>
+                </li>
+              )
+            })}
           </ul>
         </Card>
 
         <Card
-          className="qsc-summary"
+          className="qsc-section"
           title="Recipients"
-          actions={
-            <Button variant="link" size="sm" onClick={() => onFix('recipients')}>
-              Edit
-            </Button>
-          }
+          description={steps > 1 ? `They sign in order, in ${steps} steps.` : 'Everyone can sign at the same time.'}
+          actions={edit('recipients')}
         >
-          <ol className="qsc-summary-people">
+          <ol className="qsc-review-rows">
             {ordered.map((r) => {
               const count = draft.fields.filter((f) => f.recipientKey === r.key).length
+              const code = (r.hasAccessCode || (typeof r.accessCode === 'string' && r.accessCode.length >= 4)) && r.accessCode !== null
+              const text = r.role === 'signer' ? sms.settingFor(r.id) : null
               return (
                 <li key={r.key}>
-                  {sequential && <span className="qsc-order-num">{r.role === 'signer' ? r.routingOrder : '–'}</span>}
+                  {steps > 1 && <span className="qsc-order-num">{r.role === 'signer' ? r.routingOrder : '–'}</span>}
                   {r.role === 'signer' ? (
                     <RecipientAvatar name={r.name} email={r.email} colorIndex={r.colorIndex} size={32} decorative dashed={isCycledColor(draft.recipients, r.key)} />
                   ) : (
@@ -124,59 +142,51 @@ export function ReviewStep({
                       <Mail size={15} />
                     </span>
                   )}
-                  <span className="qsc-person">
+                  <span className="qsc-row-text">
                     <strong>{r.name || 'No name yet'}</strong>
-                    <span>{r.email || 'No email yet'}</span>
+                    <span className="qsc-ellipsis">{r.email || 'No email yet'}</span>
                   </span>
-                  <span className="qsc-person-meta">
-                    {r.role === 'signer' ? `Signer · ${plural(count, 'field')}` : 'Gets a copy'}
-                    {(r.hasAccessCode || (typeof r.accessCode === 'string' && r.accessCode.length >= 4)) && r.accessCode !== null && (
-                      <Lock size={14} aria-label="Access code required" />
-                    )}
+                  <span className="qsc-row-meta">
+                    {code && <Badge>Access code</Badge>}
+                    {text && <Badge>Text code {text.phoneMasked}</Badge>}
+                    {r.role === 'signer' && r.delivery === 'embedded' && <Badge tone="accent">Signs in your app</Badge>}
+                    <span className="qsc-muted">{r.role === 'signer' ? plural(count, 'field') : 'Gets a copy'}</span>
                   </span>
                 </li>
               )
             })}
           </ol>
-          <p className="qsc-routing-note">
-            {sequential ? 'They sign one step at a time, in this order.' : 'Everyone can sign at the same time.'}
-          </p>
         </Card>
 
-        <Card
-          className="qsc-summary"
-          title="Email"
-          actions={
-            <Button variant="link" size="sm" onClick={() => onFix('recipients')}>
-              Edit
-            </Button>
-          }
-        >
+        <Card className="qsc-section" title="Email" actions={edit('recipients')}>
           <div className="qsc-email-preview">
             <p className="qsc-email-subject">{subject}</p>
             <p className="qsc-email-from">From {session?.user.name ?? 'you'} via Quillsign</p>
-            {draft.meta.message.trim() ? <p className="qsc-email-message">{draft.meta.message}</p> : <p className="qsx-hint">No personal message.</p>}
-            <p className="qsc-expires">
-              Expires on <strong>{formatDate(expires)}</strong> if not everyone has signed.
-            </p>
+            {draft.meta.message.trim() ? <p className="qsc-email-message">{draft.meta.message}</p> : <p className="qsc-muted">No personal message.</p>}
           </div>
         </Card>
 
-        <div className="qsc-send-row">
-          <Button variant="primary" size="lg" loading={sending} disabled={blocking.length > 0 || quotaHit} leadingIcon={<Send size={16} aria-hidden />} onClick={onSend}>
-            Send envelope
-          </Button>
-          <span className="qsx-hint">{people > 0 ? `Goes to ${plural(people, 'person', 'people')}.` : ''}</span>
-        </div>
+        <Card className="qsc-section" title="Settings" actions={edit('recipients')}>
+          <dl className="qsc-kv">
+            <div>
+              <dt>Expires</dt>
+              <dd>{formatDate(expires)} if not everyone has signed</dd>
+            </div>
+            <div>
+              <dt>Automatic reminders</dt>
+              <dd>{reminders ? describeReminders(reminders) : '…'}</dd>
+            </div>
+          </dl>
+        </Card>
       </div>
 
       <aside className="qsc-review-preview" aria-label="Document preview">
-        <h2 className="qsx-overline">Preview</h2>
+        <h2 className="qsc-summary-label">Preview</h2>
         <DocumentPreview
           documents={draft.documents}
           fields={fields}
           recipients={preview}
-          fileUrl={(docId) => documentFileUrl(draft.envelopeId, docId)}
+          fileUrl={(docId) => documentPreviewUrl(draft.envelopeId, docId)}
           width={240}
         />
       </aside>

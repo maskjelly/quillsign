@@ -7,7 +7,8 @@ import { runInTx } from '../audit/service'
 import { loadDocuments, loadRecipients, type EnvelopeRow } from './load'
 import type { putFieldsRequestSchema } from '@quillsign/core/api/schemas'
 import { isFieldInPage } from '@quillsign/core/envelope'
-import { assertDraft, touch } from './service'
+import { claimDraft } from './draft-guard'
+import { assertDraft } from './service'
 import { fields } from './schema'
 
 // PUT /api/envelopes/:id/fields (docs/ARCHITECTURE.md §10.4): full replace with id semantics. Every field must
@@ -16,6 +17,7 @@ import { fields } from './schema'
 export async function putFields(deps: Deps, env: EnvelopeRow, input: z.output<typeof putFieldsRequestSchema>): Promise<void> {
   assertDraft(env)
   await runInTx(deps.db, async (tx) => {
+    await claimDraft(deps, tx, env.id)
     const [docs, recips, existing] = await Promise.all([
       loadDocuments(tx, env.id),
       loadRecipients(tx, env.id),
@@ -58,6 +60,5 @@ export async function putFields(deps: Deps, env: EnvelopeRow, input: z.output<ty
       if (f.id) await tx.update(fields).set(values).where(eq(fields.id, f.id))
       else await tx.insert(fields).values({ id: newId('fld'), envelopeId: env.id, ...values })
     }
-    await touch(deps, tx, env.id)
   })
 }

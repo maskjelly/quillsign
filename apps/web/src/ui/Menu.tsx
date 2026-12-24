@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Ellipsis } from 'lucide-react'
+import { Check, Ellipsis } from 'lucide-react'
 import { Link } from 'react-router'
 import { buttonClass } from './Button'
 import { cx } from './cx'
@@ -17,6 +17,8 @@ export interface MenuItem {
   icon?: ReactNode
   tone?: 'danger'
   disabled?: boolean
+  /** Single-choice menus (filters): renders a menuitemradio with a check on the chosen item. */
+  checked?: boolean
 }
 
 export interface MenuProps {
@@ -26,11 +28,17 @@ export interface MenuProps {
   /** Trigger content; default is an ellipsis icon button. */
   trigger?: ReactNode
   align?: 'start' | 'end'
+  /** md = 32px trigger; lg = 44×44 touch trigger (signer mobile, DESIGN.md touch targets). */
+  size?: 'md' | 'lg'
+  /** Extra classes on the trigger button. */
+  triggerClassName?: string
+  /** Drop the default trigger look (secondary button / icon button) so triggerClassName styles it alone. */
+  unstyledTrigger?: boolean
   className?: string
 }
 
 /** Dropdown menu (DESIGN.md §4.1): arrows, Home/End, typeahead, Esc returns focus. Destructive items go last. */
-export function Menu({ label, items, trigger, align = 'end', className }: MenuProps) {
+export function Menu({ label, items, trigger, align = 'end', size = 'md', triggerClassName, unstyledTrigger, className }: MenuProps) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
@@ -53,7 +61,9 @@ export function Menu({ label, items, trigger, align = 'end', className }: MenuPr
 
   useEffect(() => {
     if (!open) return
-    const first = list.current?.querySelector<HTMLElement>('[role=menuitem]:not([aria-disabled=true])')
+    const first =
+      list.current?.querySelector<HTMLElement>('[aria-checked=true]:not([aria-disabled=true])') ??
+      list.current?.querySelector<HTMLElement>('[role^=menuitem]:not([aria-disabled=true])')
     first?.focus()
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node
@@ -72,7 +82,7 @@ export function Menu({ label, items, trigger, align = 'end', className }: MenuPr
   }, [open])
 
   const onKey = (e: KeyboardEvent) => {
-    const nodes = Array.from(list.current?.querySelectorAll<HTMLElement>('[role=menuitem]:not([aria-disabled=true])') ?? [])
+    const nodes = Array.from(list.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([aria-disabled=true])') ?? [])
     const i = nodes.indexOf(document.activeElement as HTMLElement)
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -111,7 +121,13 @@ export function Menu({ label, items, trigger, align = 'end', className }: MenuPr
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls={open ? menuId : undefined}
-      className={trigger ? buttonClass({ variant: 'secondary', size: 'sm' }) : 'qs-icon-btn qs-icon-btn--md'}
+      className={cx(
+        !unstyledTrigger &&
+          (trigger
+            ? buttonClass({ variant: 'secondary', size: size === 'lg' ? 'lg' : 'sm' })
+            : cx('qs-icon-btn', `qs-icon-btn--${size}`)),
+        triggerClassName,
+      )}
       onClick={() => setOpen((v) => !v)}
       onKeyDown={(e) => {
         if (e.key === 'ArrowDown' && !open) {
@@ -120,7 +136,7 @@ export function Menu({ label, items, trigger, align = 'end', className }: MenuPr
         }
       }}
     >
-      {trigger ?? <Ellipsis size={18} aria-hidden />}
+      {trigger ?? <Ellipsis size={size === 'lg' ? 20 : 18} aria-hidden />}
     </button>
   )
 
@@ -139,14 +155,22 @@ export function Menu({ label, items, trigger, align = 'end', className }: MenuPr
             onKeyDown={onKey}
           >
             {items.map((item) => {
-              const cls = cx('qs-menu__item', item.tone === 'danger' && 'is-danger')
+              const radio = item.checked !== undefined
+              const cls = cx('qs-menu__item', item.tone === 'danger' && 'is-danger', radio && 'is-radio')
               const content = (
                 <>
                   {item.icon && <span className="qs-menu__icon" aria-hidden>{item.icon}</span>}
-                  {item.label}
+                  <span className="qs-menu__label">{item.label}</span>
+                  {radio && <span className="qs-menu__check" aria-hidden>{item.checked && <Check />}</span>}
                 </>
               )
-              const common = { role: 'menuitem', tabIndex: -1, className: cls, 'aria-disabled': item.disabled || undefined } as const
+              const common = {
+                role: radio ? 'menuitemradio' : 'menuitem',
+                'aria-checked': radio ? item.checked : undefined,
+                tabIndex: -1,
+                className: cls,
+                'aria-disabled': item.disabled || undefined,
+              } as const
               if (item.to && !item.disabled)
                 return (
                   <Link key={item.label} to={item.to} {...common} onClick={() => select(item)}>

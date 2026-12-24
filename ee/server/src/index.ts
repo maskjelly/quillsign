@@ -1,11 +1,22 @@
 import type { QuillsignPlugin } from '@quillsign/server/plugin-api'
+import { analyticsRoutes } from './analytics/routes'
+import { withRenewalGrace } from './billing/entitlements'
 import { billingRoutes } from './billing/routes'
+import { billingEvents, billingSubscriptions } from './billing/schema'
 import { createStripeProvider, loadStripeConfig } from './billing/stripe'
 import { brandingRoutes, publicLogoRoutes } from './branding/routes'
 import { branding } from './branding/schema'
 import { createBrandingHook } from './branding/service'
+import { bulkSendSchema, registerBulkSend } from './bulk-send/index'
+import { embeddedSchema, registerEmbedded } from './embedded/index'
 import { createEeEntitlementProvider } from './licensing/provider'
+import { orgAuditSchema, registerOrgAudit, type OrgAuditOptions } from './org-audit/index'
+import { eeOpenApi } from './openapi/index'
 import { adminPlanRoutes } from './plans/routes'
+import { registerRetention, retentionSchema } from './retention/index'
+import { registerSms, smsSchema, type SmsOptions } from './sms/index'
+import { registerSso, ssoSchema, type SsoOptions } from './sso/index'
+import { registerTeams, teamsSchema } from './teams/index'
 
 /**
  * Quillsign commercial plugin (ee/, Quillsign Commercial License — see ee/LICENSE).
@@ -15,19 +26,38 @@ import { adminPlanRoutes } from './plans/routes'
  * Feature folders: ee/server/src/<feature>/{schema,routes,service}.ts. Add a feature's tables to `schema`
  * and its routes inside register(). Gate every commercial route with requireFeature().
  */
-export function createEePlugin(opts: { env?: Record<string, string | undefined>; fetch?: typeof fetch } = {}): QuillsignPlugin {
+export function createEePlugin(
+  opts: { env?: Record<string, string | undefined>; fetch?: typeof fetch; orgAudit?: Omit<OrgAuditOptions, 'env'>; sms?: Pick<SmsOptions, 'sender'>; sso?: Pick<SsoOptions, 'resolveTxt'> } = {},
+): QuillsignPlugin {
   return {
     name: 'quillsign-ee',
-    schema: { branding },
+    openapi: eeOpenApi, // API description of every route below (decision platform:openapi)
+    schema: { branding, billingEvents, billingSubscriptions, ...orgAuditSchema, ...teamsSchema, ...embeddedSchema, ...smsSchema, ...bulkSendSchema, ...ssoSchema, ...retentionSchema },
     register(app, deps) {
       // Licensing (self-host) / subscriptions (cloud) decide the plan of every workspace.
-      deps.hooks.entitlementProvider = createEeEntitlementProvider(deps, deps.hooks.entitlementProvider)
+      // Cloud: past_due subscriptions keep their plan only inside the renewal grace window.
+      deps.hooks.entitlementProvider = withRenewalGrace(deps, createEeEntitlementProvider(deps, deps.hooks.entitlementProvider))
       // Branding for signer pages and emails, only while the workspace holds the `branding` entitlement.
       deps.hooks.branding = createBrandingHook(deps)
 
       app.route('/api/ee/branding', brandingRoutes(deps))
       app.route('/api/branding', publicLogoRoutes(deps))
       app.route('/api/ee/admin', adminPlanRoutes(deps))
+      app.route('/api/ee/analytics', analyticsRoutes(deps))
+      // Teams: members, roles, invitations, seats; sets deps.hooks.envelopeAccess.
+      registerTeams(app, deps)
+      // Bulk send: CSV -> one envelope per row from a template, sent by a background job.
+      registerBulkSend(app, deps)
+      // Embedded signing: API-key sessions + per-workspace framing origins; sets deps.hooks.embeddedFrameOrigins.
+      registerEmbedded(app, deps)
+      // Organization audit log + SIEM streaming; replaces deps.hooks.orgAudit (decision commercial:org-audit).
+      registerOrgAudit(app, deps, { env: opts.env ?? process.env, ...opts.orgAudit })
+      // SMS one-time codes for signers; sets deps.hooks.signerVerification.
+      registerSms(app, deps, { env: opts.env ?? process.env, fetch: opts.fetch, ...opts.sms })
+      // SSO (OIDC): connections, verified domains, login flow; sets deps.hooks.passwordAuthPolicy (enforce SSO).
+      registerSso(app, deps, { env: opts.env ?? process.env, fetch: opts.fetch ?? fetch, ...opts.sso })
+      // Document retention policies + legal hold; sets deps.hooks.retention (task #100).
+      registerRetention(app, deps)
 
       const stripe = deps.config.mode === 'cloud' ? loadStripeConfig(opts.env ?? process.env) : null
       if (stripe) app.route('/api/ee/billing', billingRoutes(deps, createStripeProvider(stripe, opts.fetch ?? fetch, deps.clock)))

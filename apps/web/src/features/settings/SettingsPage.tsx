@@ -1,37 +1,23 @@
-import type { ComponentType } from 'react'
 import { Navigate, useParams } from 'react-router'
 import { settingsPath } from '../../app/routes'
-import { ApiKeysSection } from './ApiKeysSection'
-import { BillingSection } from './BillingSection'
-import { BrandingSection } from './BrandingSection'
-import { ProfileSection } from './ProfileSection'
-import { DEFAULT_SECTION, SECTIONS } from './sections'
-import { SecuritySection } from './SecuritySection'
-import { SettingsLayout } from './SettingsLayout'
-import { SignatureSection } from './SignatureSection'
-import { TeamSection } from './TeamSection'
-import { WebhooksSection } from './WebhooksSection'
+import { useSettingsContext } from './kit'
+import { DEFAULT_SECTION, visibleSections } from './registry'
+import { SectionHeader, SettingsLayout } from './SettingsLayout'
 
-const VIEWS: Record<string, ComponentType> = {
-  profile: ProfileSection,
-  signature: SignatureSection,
-  team: TeamSection,
-  branding: BrandingSection,
-  'api-keys': ApiKeysSection,
-  webhooks: WebhooksSection,
-  billing: BillingSection,
-  security: SecuritySection,
-}
-
-/** /settings and /settings/:section (DESIGN.md §5.9). Owner: frontend-shell (#30). */
+/** /settings and /settings/:section (DESIGN.md §5.9). Sections self-register: see defineSection.ts. */
 export default function SettingsPage() {
   const { section } = useParams()
-  const id = section ?? DEFAULT_SECTION
-  const View = VIEWS[id]
-  if (!View || !SECTIONS.some((s) => s.id === id)) return <Navigate to={settingsPath(DEFAULT_SECTION)} replace />
+  const ctx = useSettingsContext()
+  const sections = visibleSections(ctx)
+  const def = sections.find((s) => s.id === (section ?? DEFAULT_SECTION))
+  if (!def) return <Navigate to={settingsPath(sections[0]?.id ?? DEFAULT_SECTION)} replace />
+  const View = def.component
   return (
-    <SettingsLayout active={id}>
-      <View />
+    <SettingsLayout active={def.id}>
+      <SectionHeader title={def.label} description={def.description} />
+      <div className="qs-settings__stack">
+        <View key={def.id} />
+      </div>
     </SettingsLayout>
   )
 }

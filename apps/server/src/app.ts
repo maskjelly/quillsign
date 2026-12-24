@@ -4,12 +4,19 @@ import { bodyLimit } from 'hono/body-limit'
 import { apiKeyMiddleware } from './modules/apikeys/middleware'
 import { apikeysRoutes } from './modules/apikeys/routes'
 import { auditRoutes } from './modules/audit/routes'
+import { hasInstanceAdmin } from './modules/auth/bootstrap'
 import { sessionMiddleware } from './modules/auth/middleware'
 import { authRoutes } from './modules/auth/routes'
 import { entitlementsRoutes } from './modules/entitlements/routes'
+import { openapiRoutes } from './modules/openapi/routes'
 import { envelopesRoutes } from './modules/envelopes/routes'
+import { retentionRoutes } from './modules/retention/routes'
+import { remindersRoutes } from './modules/reminders/routes'
+import { signerFramePolicy } from './modules/signing/frame-policy'
 import { signingRoutes } from './modules/signing/routes'
+import { templatesRoutes } from './modules/templates/routes'
 import { workspacesRoutes } from './modules/workspaces/routes'
+import { webhooksRoutes } from './modules/webhooks/routes'
 import type { AppEnv, Deps } from './platform/context'
 import { AppError, handleError, handleNotFound } from './platform/errors'
 import { accessLog, injectDeps, securityHeaders } from './platform/http'
@@ -29,6 +36,10 @@ const MODULES: { name: string; mount: string; routes: () => Hono<AppEnv> }[] = [
   { name: 'audit', mount: '/api', routes: auditRoutes }, // /api/envelopes/:id/audit, /api/verify
   { name: 'entitlements', mount: '/api', routes: entitlementsRoutes }, // /api/entitlements, /api/plans
   { name: 'apikeys', mount: '/api/api-keys', routes: apikeysRoutes },
+  { name: 'webhooks', mount: '/api/webhooks', routes: webhooksRoutes }, // task #105
+  { name: 'templates', mount: '/api/templates', routes: templatesRoutes },
+  { name: 'reminders', mount: '/api', routes: remindersRoutes }, // /api/envelopes/:id/reminders
+  { name: 'retention', mount: '/api', routes: retentionRoutes }, // /api/retention, /api/envelopes/:id/retention (task #100)
 ]
 
 export interface CreateAppOptions {
@@ -59,15 +70,32 @@ export async function createApp(deps: Deps, opts: CreateAppOptions = {}): Promis
   app.use('/api/*', sessionMiddleware)
   app.use('/api/*', apiKeyMiddleware) // Authorization: Bearer qs_… (modules/apikeys)
 
-  app.get('/api/health', (c) => c.json<HealthResponse>({ ok: true, version: deps.config.version, mode: deps.config.mode }))
+  // adminSetupRequired: self-host sign-up offers the setup token field only while there is no administrator
+  // (modules/auth/bootstrap.ts). Once an admin exists it stays false, so the lookup stops after the first hit.
+  let adminExists = false
+  app.get('/api/health', async (c) => {
+    const body: HealthResponse = { ok: true, version: deps.config.version, mode: deps.config.mode }
+    if (deps.config.mode === 'selfhost') {
+      try {
+        if (!adminExists) adminExists = await hasInstanceAdmin(deps.db)
+        body.adminSetupRequired = !adminExists
+      } catch {
+        // Liveness must not depend on this hint: leave it out.
+      }
+    }
+    return c.json(body)
+  })
 
   for (const m of MODULES) app.route(m.mount, m.routes())
   for (const plugin of opts.plugins ?? []) {
     await plugin.register(app, deps)
     deps.log.info('plugin registered', { plugin: plugin.name })
   }
+  // /api/openapi.json + /api/docs: reads app.routes lazily, so it sees every module and plugin above.
+  app.route('/api', openapiRoutes(() => app.routes, opts.plugins))
 
   app.all('/api/*', handleNotFound)
+  app.use('/sign/:token', signerFramePolicy()) // CSP frame-ancestors for ee embedded signer pages only
   if (opts.serveWeb) mountWebApp(app, deps.config.webDistDir)
   app.notFound((c) => (c.req.path.startsWith('/api/') ? handleNotFound(c) : c.text('Not found', 404)))
   return app

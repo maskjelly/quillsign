@@ -20,6 +20,8 @@ import type {
   TemplateFieldInput, TemplateRoleAssignment, TemplateRoleInput, UpdateTemplateRequest,
 } from './templates'
 import { REMINDER_LIMITS, type PutReminderSettingsRequest } from './reminders'
+import { WEBHOOK_EVENT_TYPES, WEBHOOK_LIMITS, type CreateWebhookRequest, type UpdateWebhookRequest } from './webhooks'
+import type { PlaceLegalHoldRequest, ReleaseLegalHoldRequest, UpdateRetentionPolicyRequest } from './retention'
 
 // Request zod schemas (docs/ARCHITECTURE.md §10, §11, §14): one per request type, `satisfies z.ZodType<T>`.
 // Used by the server for validation (422 validation_failed) and by web forms for the same messages.
@@ -62,6 +64,9 @@ export const AUDIT_EVENT_TYPES = [
   'recipient.consented', 'recipient.access_code_passed', 'recipient.access_code_failed', 'recipient.signed',
   'recipient.declined', 'recipient.reminded', 'recipient.corrected', 'envelope.completed',
   'envelope.voided', 'envelope.expired', 'document.downloaded',
+  'recipient.embedded_session',
+  'recipient.sms_sent', 'recipient.sms_verified', 'recipient.sms_failed',
+  'envelope.files_purged', 'envelope.legal_hold_placed', 'envelope.legal_hold_released',
 ] as const satisfies readonly AuditEventType[]
 export const ENVELOPE_STATUS_VALUES = ['draft', 'sent', 'completed', 'declined', 'voided', 'expired'] as const satisfies readonly EnvelopeStatus[]
 
@@ -219,6 +224,14 @@ export const listEnvelopesQuerySchema = z.object({
   q: z.preprocess(emptyToUndefined, z.string().trim().max(200, 'Search is too long.').optional()),
   cursor: z.preprocess(emptyToUndefined, z.string().max(500, 'Invalid cursor.').optional()),
   limit: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100).optional()),
+  sentAfter: z.preprocess(
+    emptyToUndefined,
+    z.union([z.iso.datetime({ offset: true }), z.iso.date()], 'Enter a date like 2026-12-01 or 2026-12-01T00:00:00Z.').optional(),
+  ),
+  sender: z.preprocess(
+    emptyToUndefined,
+    z.union([z.enum(['me', 'others']), z.string().regex(/^usr_[0-9a-z]{1,40}$/)], 'Sender must be me, others or a user id.').optional(),
+  ),
 }) satisfies z.ZodType<ListEnvelopesQuery>
 
 // ---- signer ----
@@ -268,7 +281,7 @@ export const createApiKeyRequestSchema = z.object({
 }) satisfies z.ZodType<CreateApiKeyRequest>
 
 export const updateBrandingRequestSchema = z.object({
-  accentColor: z.string().trim().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'Use a colour like #1c2f8f.').nullable(),
+  accentColor: z.string().trim().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'Use a colour like #2456e6.').nullable(),
 }) satisfies z.ZodType<UpdateBrandingRequest>
 
 // ---- automatic reminders (task #24; types in ./reminders.ts) ----
@@ -367,3 +380,65 @@ export const createEnvelopeFromTemplateRequestSchema = z.object({
   expiryDays: expiryDaysSchema.optional(),
   send: z.boolean().optional(),
 }) satisfies z.ZodType<CreateEnvelopeFromTemplateRequest>
+
+// ---- webhooks (task #105) ----
+const webhookUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter the endpoint URL.')
+  .max(WEBHOOK_LIMITS.urlMax, 'The URL is too long.')
+  // http(s), a host, no credentials (no '@' before the path). The server re-parses with WHATWG URL rules.
+  .regex(/^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/i, 'Enter a valid http(s) URL without credentials.')
+const webhookDescriptionSchema = z.string().trim().max(WEBHOOK_LIMITS.descriptionMax, 'The description is too long.').nullable()
+const webhookEventsSchema = z
+  .array(z.enum(WEBHOOK_EVENT_TYPES, 'Unknown event type.'))
+  .min(1, 'Choose at least one event.')
+  .transform((events) => [...new Set(events)])
+
+export const createWebhookRequestSchema = z.object({
+  url: webhookUrlSchema,
+  description: webhookDescriptionSchema.optional(),
+  events: webhookEventsSchema,
+  enabled: z.boolean().optional(),
+}) satisfies z.ZodType<CreateWebhookRequest>
+
+export const updateWebhookRequestSchema = z.object({
+  url: webhookUrlSchema.optional(),
+  description: webhookDescriptionSchema.optional(),
+  events: webhookEventsSchema.optional(),
+  enabled: z.boolean().optional(),
+}) satisfies z.ZodType<UpdateWebhookRequest>
+
+// ---- retention (task #100) ----
+export const RETENTION_LIMITS = { minDays: 1, maxDays: 36_500, reasonMax: 500 } as const
+
+export const updateRetentionPolicyRequestSchema = z
+  .object({
+    mode: z.enum(['plan', 'days', 'forever'], 'Choose how long to keep documents.'),
+    days: z.coerce
+      .number('Enter a number of days.')
+      .int('Enter a whole number of days.')
+      .min(RETENTION_LIMITS.minDays, `Keep documents at least ${RETENTION_LIMITS.minDays} day.`)
+      .max(RETENTION_LIMITS.maxDays, `Keep documents at most ${RETENTION_LIMITS.maxDays} days.`)
+      .optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.mode === 'days' && v.days === undefined) ctx.addIssue({ code: 'custom', path: ['days'], message: 'Enter a number of days.' })
+  })
+  .transform((v) => (v.mode === 'days' ? v : { mode: v.mode })) satisfies z.ZodType<UpdateRetentionPolicyRequest>
+
+export const placeLegalHoldRequestSchema = z.object({
+  reason: z.string().trim().min(1, 'Enter the reason for the hold, such as a matter or case number.').max(RETENTION_LIMITS.reasonMax, 'The reason is too long.'),
+}) satisfies z.ZodType<PlaceLegalHoldRequest>
+
+export const releaseLegalHoldRequestSchema = z.object({
+  reason: z.string().trim().max(RETENTION_LIMITS.reasonMax, 'The reason is too long.').optional(),
+}) satisfies z.ZodType<ReleaseLegalHoldRequest>
+
+export const runRetentionRequestSchema = z.object({ dryRun: z.boolean().optional() })
+
+export const webhookDeliveriesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  cursor: z.string().max(200).optional(),
+  status: z.enum(['pending', 'succeeded', 'failed'], 'Unknown status.').optional(),
+})

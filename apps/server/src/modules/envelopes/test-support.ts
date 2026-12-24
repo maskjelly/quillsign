@@ -3,6 +3,8 @@ import { readFixture, type FixtureName } from '@quillsign/core/fonts-node'
 import { expect } from 'vitest'
 import type { SignedInUser } from '../../testing/auth'
 import type { TestApp } from '../../testing/index'
+import { eq } from 'drizzle-orm'
+import { users } from '../auth/schema'
 
 // Helpers for envelope / signer integration tests (not a test file itself).
 
@@ -89,4 +91,9 @@ export function signer(t: TestApp, token: string, path = '', init: { method?: st
     headers,
     ...(init.json !== undefined ? { body: JSON.stringify(init.json) } : {}),
   })
+}
+
+/** Mark an account's email as confirmed (as the verification link would). */
+export async function verifyEmail(t: TestApp, userId: string): Promise<void> {
+  await t.deps.db.update(users).set({ emailVerifiedAt: t.clock() }).where(eq(users.id, userId))
 }

@@ -1,11 +1,9 @@
 import type { Config } from '../../platform/config'
 import type { MailMessage } from '../../platform/mail/index'
+import { renderEmailHtml } from '../notifications/layout'
 
-// Account emails (password reset, verify email). Layout and wording per DESIGN.md §5.13.
-// If notifications (#7) ships a shared email layout, render through it instead; links stay in meta.links.
-
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+// Account emails (password reset, verify email). Wording per DESIGN.md §5.14; HTML renders through the shared
+// v2 email layout (notifications/layout.ts). The plain-text part keeps its own wording. Links stay in meta.links.
 
 interface AccountMail {
   headline: string
@@ -16,27 +14,13 @@ interface AccountMail {
 }
 
 function render(m: AccountMail): { html: string; text: string } {
-  const font = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
-  const html = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.headline)}</title></head>
-<body style="margin:0;padding:0;background:#f5f2ec;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f2ec;padding:32px 12px;">
-<tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
-<tr><td style="padding:0 0 16px 0;font-family:Georgia,serif;font-size:22px;color:#1c2f8f;">Quillsign</td></tr>
-<tr><td style="background:#ffffff;border:1px solid #ddd7ca;border-radius:12px;padding:32px;font-family:${font};font-size:15px;line-height:1.5;color:#1d1c1a;">
-<h1 style="margin:0 0 16px 0;font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:26px;line-height:1.2;color:#1d1c1a;">${esc(m.headline)}</h1>
-<p style="margin:0 0 24px 0;">${esc(m.intro)}</p>
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#1c2f8f;border-radius:8px;">
-<a href="${esc(m.url)}" style="display:inline-block;height:44px;line-height:44px;padding:0 24px;font-family:${font};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">${esc(m.button)}</a>
-</td></tr></table>
-<p style="margin:16px 0 0 0;font-size:13px;color:#62615d;word-break:break-all;">Or open this link: <a href="${esc(m.url)}" style="color:#1c2f8f;">${esc(m.url)}</a></p>
-</td></tr>
-<tr><td style="padding:16px 4px 0 4px;font-family:${font};font-size:13px;line-height:1.5;color:#62615d;">${esc(m.footer)}<br>Secured by Quillsign</td></tr>
-</table>
-</td></tr>
-</table>
-</body></html>`
+  const html = renderEmailHtml({
+    preheader: m.intro,
+    headline: m.headline,
+    paragraphs: [m.intro],
+    button: { label: m.button, url: m.url },
+    footer: [m.footer],
+  })
   const text = `${m.headline}\n\n${m.intro}\n\n${m.button}: ${m.url}\n\n${m.footer}\nSecured by Quillsign\n`
   return { html, text }
 }

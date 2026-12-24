@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { timingSafeEqual } from '@quillsign/server/plugin-api'
 import { z } from 'zod'
+import { DELETED_POLICY, stripeStatusPolicy } from './status'
 import { BillingSignatureError, type BillingProvider, type CheckoutRequest, type PaidPlanId, type SubscriptionChange } from './types'
 
 // Stripe billing provider (cloud). Inert unless every STRIPE_* variable below is set: loadStripeConfig()
@@ -31,10 +32,12 @@ export function loadStripeConfig(env: Record<string, string | undefined> = proce
 const WEBHOOK_TOLERANCE_S = 300
 
 const subscriptionEvent = z.object({
+  id: z.string().min(1),
   type: z.string(),
+  created: z.number().int().positive(),
   data: z.object({
     object: z.object({
-      id: z.string(),
+      id: z.string().min(1),
       status: z.string(),
       current_period_end: z.number().optional(),
       metadata: z.record(z.string(), z.string()).optional(),
@@ -42,12 +45,6 @@ const subscriptionEvent = z.object({
     }),
   }),
 })
-
-function mapStatus(status: string): 'active' | 'trialing' | 'past_due' | 'canceled' {
-  if (status === 'active' || status === 'trialing' || status === 'past_due') return status
-  if (status === 'unpaid' || status === 'incomplete') return 'past_due'
-  return 'canceled' // canceled, incomplete_expired, paused
-}
 
 export function createStripeProvider(config: StripeConfig, fetchImpl: typeof fetch = fetch, now: () => Date = () => new Date()): BillingProvider {
   const planByPrice = new Map<string, PaidPlanId>(Object.entries(config.prices).map(([plan, price]) => [price, plan as PaidPlanId]))
@@ -100,16 +97,24 @@ export function createStripeProvider(config: StripeConfig, fetchImpl: typeof fet
       if (type !== 'customer.subscription.created' && type !== 'customer.subscription.updated' && type !== 'customer.subscription.deleted') return null
       const parsed = subscriptionEvent.safeParse(event)
       if (!parsed.success) return null
+      const { id: eventId, created } = parsed.data
       const sub = parsed.data.data.object
       const workspaceId = sub.metadata?.workspace_id
       const item = sub.items.data[0]
       const plan = item ? planByPrice.get(item.price.id) : undefined
       if (!workspaceId || !plan) return null
+      const providerStatus = type === 'customer.subscription.deleted' ? 'canceled' : sub.status
+      const policy = type === 'customer.subscription.deleted' ? DELETED_POLICY : stripeStatusPolicy(sub.status)
       return {
         workspaceId,
+        eventId,
+        eventType: type,
+        eventCreatedAt: new Date(created * 1000),
+        providerStatus,
+        policy,
         subscription: {
           plan,
-          status: type === 'customer.subscription.deleted' ? 'canceled' : mapStatus(sub.status),
+          status: policy.stored,
           seats: item?.quantity ?? null,
           currentPeriodEnd: sub.current_period_end ? new Date(sub.current_period_end * 1000) : null,
           provider: 'stripe',

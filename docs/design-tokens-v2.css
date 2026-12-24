@@ -1,0 +1,542 @@
+/*
+ * Quillsign design tokens — v2 ("premium, modern, clean, corporate")
+ * Source of truth: docs/DESIGN.md (v2, section 3). Owner: design (designer-v2).
+ *
+ * HOW TO APPLY (redesign task "Tokens + fonts swap"):
+ *   Replace apps/web/src/styles/tokens.css with this file, verbatim. Every variable name that
+ *   apps/web used with v1 is still defined here (semantic, component, layout, AND the v1
+ *   primitives that some feature CSS references directly), so the swap restyles the whole app
+ *   centrally. Variables that are new in v2 are marked  NEW.
+ *
+ * What changed from v1:
+ *   - Warm paper + ink blue  ->  cool white / gray-50 surfaces, navy near-black text, one
+ *     confident blue accent (#2456e6).
+ *   - Instrument Serif + Geist  ->  Inter (variable, self-hosted) for EVERYTHING, headings
+ *     included. --qs-font-display now points at Inter; display weight is 600 (see
+ *     --qs-weight-display) and large sizes get tight negative tracking.
+ *   - Geist Mono stays for IDs, hashes and API keys only.
+ *   - Radii tightened to 6 (controls) / 8 (cards) / 12 (modals). 1px hairline borders.
+ *     Layered, cool, low-opacity shadows. Shorter, calmer motion.
+ *   - Spacing and layout values snap to the 4px grid (controls 32/36/44, topbar 56).
+ *
+ * Layers:
+ *   1. Primitives  --qs-gray-*, --qs-blue-*, --qs-green-*, --qs-red-*, --qs-amber-*
+ *      (v1 primitive names --qs-paper-*, --qs-stone-*, --qs-ink-* are kept as DEPRECATED
+ *      aliases at the end of :root; never use primitives in components)
+ *   2. Semantic    --qs-<role>   (bg, surface, text, accent, border, success, ...)
+ *   3. Component   --qs-status-*, --qs-recipient-*, --qs-field-*, --qs-inverse-*, ...
+ *
+ * Contrast: every text pair below was checked with the WCAG 2.x formula (results in
+ * DESIGN.md §3.1). Body text >= 16:1, muted >= 5.8:1 on every light surface, subtle >= 4.5:1,
+ * status and recipient pairs >= 4.6:1, control outlines (checkbox/radio/switch) >= 3:1.
+ *
+ * Fonts (self-hosted, OFL; files in docs/fonts-v2 -> apps/web/public/fonts):
+ *   Inter variable (wght 100-900, opsz 14-32), latin / latin-ext / other-scripts subsets;
+ *   Geist Mono 400/500 (kept); signature fonts unchanged (Dancing Script, Great Vibes,
+ *   Caveat, Mrs Saint Delafield) — typed signatures only, never UI.
+ */
+
+:root {
+  /* ===================================================================
+   * 1. PRIMITIVES
+   * =================================================================== */
+
+  /* Gray: cool, faintly blue-tinted neutrals (surfaces, lines, text) — NEW names */
+  --qs-gray-0: #ffffff;
+  --qs-gray-25: #fbfcfd;
+  --qs-gray-50: #f7f8fa;    /* app background */
+  --qs-gray-100: #f0f2f5;   /* sunken, hover */
+  --qs-gray-150: #e9ecf1;   /* pressed, skeleton */
+  --qs-gray-200: #dfe3e9;   /* hairline border */
+  --qs-gray-300: #c6ccd6;   /* strong border, input border */
+  --qs-gray-400: #a3abb9;   /* input hover border, disabled icon */
+  --qs-gray-500: #858fa0;   /* control outlines (checkbox, radio, switch): 3.2:1 on white */
+  --qs-gray-600: #677285;   /* subtle text: placeholders, disabled labels (4.9:1 on white) */
+  --qs-gray-700: #4f5a6d;   /* muted text (7:1 on white) */
+  --qs-gray-800: #3d4759;
+  --qs-gray-850: #283142;
+  --qs-gray-900: #1a2232;
+  --qs-gray-950: #0d1526;   /* text: navy near-black (18:1 on white) */
+
+  /* Blue: the one accent — NEW names */
+  --qs-blue-50: #f3f6ff;
+  --qs-blue-100: #ebf1ff;   /* accent-soft */
+  --qs-blue-150: #dde7ff;
+  --qs-blue-200: #c5d5ff;   /* accent-border */
+  --qs-blue-300: #9fb9fd;
+  --qs-blue-400: #6e93f7;
+  --qs-blue-500: #3f6ff0;
+  --qs-blue-600: #2456e6;   /* ACCENT: white text 5.9:1, as link on white 5.9:1 */
+  --qs-blue-700: #1c45c4;   /* hover (white text 7.8:1) */
+  --qs-blue-800: #18399e;   /* active / pressed */
+  --qs-blue-900: #152f7c;
+  --qs-blue-950: #0e1f52;
+
+  /* Green: success / completed / signed */
+  --qs-green-50: #e8f6ef;
+  --qs-green-200: #bfe5d1;
+  --qs-green-500: #179a62;
+  --qs-green-600: #0e7a4d;
+  --qs-green-700: #0b6640;
+
+  /* Red: danger / declined / errors */
+  --qs-red-50: #fdeceb;
+  --qs-red-200: #f6c6c3;
+  --qs-red-500: #dc3e36;
+  --qs-red-600: #c4302b;
+  --qs-red-700: #a3241f;
+
+  /* Amber: warning / expiring / expired / over quota */
+  --qs-amber-50: #fdf4e3;
+  --qs-amber-200: #f5dba8;
+  --qs-amber-500: #d48a10;
+  --qs-amber-600: #a15c07;
+  --qs-amber-700: #8a4b05;
+
+  /* ===================================================================
+   * 2. SEMANTIC — light theme (default)
+   * =================================================================== */
+
+  color-scheme: light;
+
+  /* Surfaces */
+  --qs-bg: var(--qs-gray-50);              /* app & marketing background */
+  --qs-bg-sunken: var(--qs-gray-100);      /* document viewer well, code blocks, segmented track */
+  --qs-surface: var(--qs-gray-0);          /* cards, tables, modals, nav rail, topbar */
+  --qs-surface-raised: var(--qs-gray-0);   /* inputs, menus, popovers (lifted by shadow, not tint) */
+  --qs-surface-hover: var(--qs-gray-100);  /* row / item / ghost-button hover */
+  --qs-surface-pressed: var(--qs-gray-150);            /* NEW: active state of subtle items */
+  --qs-surface-selected: var(--qs-blue-50);            /* NEW: selected row / tile / nav item */
+  --qs-surface-subtle: var(--qs-gray-25);              /* NEW: table header, modal footer, card footer */
+  --qs-topbar-bg: rgb(255 255 255 / 86%);  /* used with backdrop-filter: saturate(1.4) blur(12px) */
+  --qs-overlay: rgb(13 21 38 / 44%);       /* modal backdrop (navy scrim) */
+  --qs-busy-overlay: rgb(247 248 250 / 76%);
+  --qs-page: #ffffff;                      /* PDF page: always white */
+
+  /* Inverse (navy) surfaces: tooltips, dark marketing bands, code/terminal blocks — NEW */
+  --qs-inverse-bg: var(--qs-gray-950);
+  --qs-inverse-surface: #172033;
+  --qs-inverse-border: #263045;
+  --qs-inverse-text: #ffffff;
+  --qs-inverse-text-muted: #c6ccd6;        /* 11.3:1 on inverse-bg */
+  --qs-inverse-accent: #9fb9fd;            /* links / highlights on navy */
+
+  /* Lines (1px hairlines everywhere) */
+  --qs-border: var(--qs-gray-200);
+  --qs-border-strong: var(--qs-gray-300);
+  --qs-border-input: var(--qs-gray-300);   /* NEW: text inputs, selects, textareas at rest */
+  --qs-border-input-hover: var(--qs-gray-400); /* NEW */
+  --qs-border-control: var(--qs-gray-500); /* NEW: checkbox / radio / switch-off outline (>= 3:1) */
+  --qs-divider: var(--qs-gray-200);
+
+  /* Text */
+  --qs-text: var(--qs-gray-950);
+  --qs-text-muted: var(--qs-gray-700);
+  --qs-text-subtle: var(--qs-gray-600);    /* placeholders, disabled; never essential info */
+  --qs-text-on-accent: #ffffff;
+  --qs-text-link: var(--qs-blue-600);
+  --qs-text-link-hover: var(--qs-blue-700); /* NEW */
+
+  /* Accent (blue) */
+  --qs-accent: var(--qs-blue-600);
+  --qs-accent-hover: var(--qs-blue-700);
+  --qs-accent-active: var(--qs-blue-800);
+  --qs-accent-soft: var(--qs-blue-100);
+  --qs-accent-softer: var(--qs-blue-50);
+  --qs-accent-border: var(--qs-blue-200);
+  --qs-accent-strong: var(--qs-blue-700);  /* NEW: accent text on accent-soft (6.9:1) */
+
+  /* Feedback */
+  --qs-success: var(--qs-green-600);
+  --qs-success-strong: var(--qs-green-700);  /* NEW: text on success-soft */
+  --qs-success-soft: var(--qs-green-50);
+  --qs-success-border: var(--qs-green-200);
+  --qs-danger: var(--qs-red-600);
+  --qs-danger-hover: var(--qs-red-700);
+  --qs-danger-strong: var(--qs-red-700);     /* NEW */
+  --qs-danger-soft: var(--qs-red-50);
+  --qs-danger-border: var(--qs-red-200);
+  --qs-warning: var(--qs-amber-600);
+  --qs-warning-strong: var(--qs-amber-700);  /* NEW */
+  --qs-warning-soft: var(--qs-amber-50);
+  --qs-warning-border: var(--qs-amber-200);
+  --qs-info: var(--qs-blue-600);
+  --qs-info-strong: var(--qs-blue-700);      /* NEW */
+  --qs-info-soft: var(--qs-blue-50);
+  --qs-info-border: var(--qs-blue-200);
+
+  /* Focus: 2px accent outline offset 2px on :focus-visible; inputs use border + soft ring */
+  --qs-focus-ring: 0 0 0 3px rgb(36 86 230 / 20%);
+  --qs-focus-ring-danger: 0 0 0 3px rgb(196 48 43 / 18%);   /* NEW: invalid input focused */
+  --qs-focus-outline: 2px solid var(--qs-blue-600);
+  --qs-focus-offset: 2px;
+
+  /* Tooltip — NEW */
+  --qs-tooltip-bg: var(--qs-gray-950);
+  --qs-tooltip-text: #ffffff;
+
+  /* Skeleton — NEW */
+  --qs-skeleton-base: var(--qs-gray-100);
+  --qs-skeleton-highlight: var(--qs-gray-50);
+
+  /* Selection highlight — NEW */
+  --qs-selection-bg: rgb(36 86 230 / 16%);
+
+  /* Signature ink colours offered in "Adopt signature" (pen colours, not brand; unchanged) */
+  --qs-sig-ink-black: #111318;
+  --qs-sig-ink-blue: #1c3aa9;
+
+  /* ===================================================================
+   * 3. COMPONENT TOKENS
+   * =================================================================== */
+
+  /* Envelope status badges: fg / bg / border. Always icon + label + colour (DESIGN §3.2). */
+  --qs-status-draft-fg: var(--qs-gray-800);
+  --qs-status-draft-bg: var(--qs-gray-100);
+  --qs-status-draft-border: var(--qs-gray-200);
+
+  --qs-status-sent-fg: var(--qs-blue-700);        /* "Waiting for others" */
+  --qs-status-sent-bg: var(--qs-blue-100);
+  --qs-status-sent-border: var(--qs-blue-200);
+
+  --qs-status-action-fg: #ffffff;                 /* "Needs your signature": the only solid badge */
+  --qs-status-action-bg: var(--qs-blue-600);
+  --qs-status-action-border: var(--qs-blue-600);
+
+  --qs-status-completed-fg: var(--qs-green-700);
+  --qs-status-completed-bg: var(--qs-green-50);
+  --qs-status-completed-border: var(--qs-green-200);
+
+  --qs-status-declined-fg: var(--qs-red-700);
+  --qs-status-declined-bg: var(--qs-red-50);
+  --qs-status-declined-border: var(--qs-red-200);
+
+  --qs-status-expired-fg: var(--qs-amber-700);
+  --qs-status-expired-bg: var(--qs-amber-50);
+  --qs-status-expired-border: var(--qs-amber-200);
+
+  --qs-status-voided-fg: var(--qs-gray-700);
+  --qs-status-voided-bg: transparent;
+  --qs-status-voided-border: var(--qs-gray-300);
+
+  /*
+   * Recipient colours (8 slots, by stored color_index 0-7 -> slot 1-8; cycles with dashed border).
+   * Tuned for WHITE pages: -fg >= 5.1:1 on white and >= 4.6:1 on its own -bg; white initials on
+   * -fg >= 5.1:1. Blue is deliberately NOT a recipient colour: blue = selected / you / current.
+   */
+  --qs-recipient-1-fg: #a65a00;  --qs-recipient-1-bg: #fdf2e1;  /* amber */
+  --qs-recipient-2-fg: #0b7268;  --qs-recipient-2-bg: #def5f1;  /* teal */
+  --qs-recipient-3-fg: #7340c8;  --qs-recipient-3-bg: #f1ebfd;  /* violet */
+  --qs-recipient-4-fg: #45751c;  --qs-recipient-4-bg: #ebf4e1;  /* leaf */
+  --qs-recipient-5-fg: #bb1f63;  --qs-recipient-5-bg: #fce8f0;  /* magenta */
+  --qs-recipient-6-fg: #0a6e8c;  --qs-recipient-6-bg: #dff2f8;  /* cyan */
+  --qs-recipient-7-fg: #b2421c;  --qs-recipient-7-bg: #fdebe4;  /* vermilion */
+  --qs-recipient-8-fg: #4b5870;  --qs-recipient-8-bg: #edf0f4;  /* slate */
+
+  /* Placed fields on the PDF page */
+  --qs-field-radius: 3px;
+  --qs-field-border-width: 1.5px;
+  --qs-field-required-marker: var(--qs-red-600);
+  --qs-field-active-outline: 2px solid var(--qs-blue-600);  /* signer: the "current" field */
+  --qs-field-done-fg: var(--qs-green-600);                   /* signer: completed field tick */
+
+  /* ===================================================================
+   * TYPOGRAPHY — Inter for everything (variable, opsz auto)
+   * =================================================================== */
+
+  --qs-font-sans: 'Inter', 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --qs-font-display: var(--qs-font-sans);  /* v1 name kept: headings are Inter now, not a serif */
+  --qs-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* NEW: cv05 = lowercase l with tail (tells l / I / 1 apart in names, emails, IDs). */
+  --qs-font-features: 'cv05' 1;
+
+  --qs-weight-regular: 400;
+  --qs-weight-medium: 500;
+  --qs-weight-semibold: 600;
+  --qs-weight-bold: 700;        /* NEW: rare; numbers in stat tiles only */
+  --qs-weight-display: 600;     /* NEW: every display / heading size */
+
+  /* Display: Inter 600, tight tracking. No italic, no accent-coloured words. */
+  --qs-text-display-xl: clamp(40px, 5.2vw, 64px); --qs-leading-display-xl: 1.05; --qs-tracking-display-xl: -0.032em; /* NEW tracking */
+  --qs-text-display-l: clamp(32px, 3.8vw, 44px);  --qs-leading-display-l: 1.1;   --qs-tracking-display-l: -0.028em;
+  --qs-text-display-m: 28px;                      --qs-leading-display-m: 1.2;   --qs-tracking-display-m: -0.022em;
+  --qs-text-display-s: 24px;                      --qs-leading-display-s: 1.25;  --qs-tracking-display-s: -0.019em;
+  --qs-tracking-display: -0.022em; /* v1 name kept: generic display tracking when the size is not known */
+
+  /* UI */
+  --qs-text-heading-l: 18px;  --qs-leading-heading-l: 1.4;   --qs-tracking-heading-l: -0.014em;  /* 600 */
+  --qs-text-heading-m: 16px;  --qs-leading-heading-m: 1.45;  --qs-tracking-heading-m: -0.011em;  /* 600 */
+  --qs-text-heading-s: 14px;  --qs-leading-heading-s: 1.45;  --qs-tracking-heading-s: -0.006em;  /* 600 */
+  --qs-text-body-l: 17px;     --qs-leading-body-l: 1.6;      --qs-tracking-body-l: -0.012em;     /* ledes */
+  --qs-text-body: 15px;       --qs-leading-body: 1.6;        --qs-tracking-body: -0.009em;       /* reading text */
+  --qs-text-ui: 14px;         --qs-leading-ui: 1.43;         --qs-tracking-ui: -0.006em;         /* controls, cells */
+  --qs-text-small: 13px;      --qs-leading-small: 1.45;      --qs-tracking-small: -0.003em;      /* hints, meta */
+  --qs-text-caption: 12px;    --qs-leading-caption: 1.4;     --qs-tracking-caption: 0em;         /* timestamps */
+  --qs-text-overline: 11px;   --qs-tracking-overline: 0.06em;  /* uppercase, 600, muted */
+  --qs-leading-overline: 1.4;                                   /* NEW */
+
+  /* ===================================================================
+   * SPACING (4px grid; 0-5 and 1-5 are the only half steps, for icon gaps)
+   * =================================================================== */
+
+  --qs-space-0: 0;
+  --qs-space-0-5: 2px;
+  --qs-space-1: 4px;
+  --qs-space-1-5: 6px;
+  --qs-space-2: 8px;
+  --qs-space-3: 12px;
+  --qs-space-4: 16px;
+  --qs-space-5: 20px;
+  --qs-space-6: 24px;
+  --qs-space-7: 28px;   /* NEW */
+  --qs-space-8: 32px;
+  --qs-space-10: 40px;
+  --qs-space-12: 48px;
+  --qs-space-14: 56px;  /* NEW */
+  --qs-space-16: 64px;
+  --qs-space-20: 80px;
+  --qs-space-24: 96px;
+  --qs-space-32: 128px; /* NEW: marketing section rhythm on wide screens */
+
+  /* Layout */
+  --qs-topbar-height: 56px;
+  --qs-sidebar-width: 272px;          /* Quick Sign tool sidebar, builder left panel */
+  --qs-nav-width: 240px;              /* app navigation rail */
+  --qs-nav-width-collapsed: 64px;     /* NEW: rail between md and lg (icons + tooltips) */
+  --qs-inspector-width: 300px;        /* builder right panel */
+  --qs-content-max: 1200px;           /* dashboard / settings / marketing content */
+  --qs-prose-max: 680px;              /* reading width */
+  --qs-form-max: 400px;               /* auth card & single-column forms */
+  --qs-control-height-sm: 32px;
+  --qs-control-height-md: 36px;
+  --qs-control-height-lg: 44px;       /* min touch target on signer mobile */
+  --qs-row-height: 52px;              /* NEW: table row (two-line cells) */
+  --qs-badge-height: 22px;            /* NEW: StatusBadge md; sm = 20px */
+
+  /* ===================================================================
+   * RADIUS — crisp: 6 controls, 8 containers, 12 overlays
+   * =================================================================== */
+
+  --qs-radius-xs: 4px;    /* resize handles, kbd, initials chip on fields */
+  --qs-radius-sm: 6px;    /* icon buttons, badges, menu items, tags */
+  --qs-radius-md: 6px;    /* buttons, inputs, selects, notices */
+  --qs-radius-lg: 8px;    /* cards, tables, menus, popovers, toasts, tool tiles */
+  --qs-radius-xl: 10px;   /* dropzone, signature pad */
+  --qs-radius-2xl: 12px;  /* modals, sheets */
+  --qs-radius-pill: 999px;
+
+  /* ===================================================================
+   * ELEVATION — layered, cool (navy-tinted), low opacity.
+   * Cards at rest = 1px border + shadow-xs. Never shadow without a border in light mode.
+   * =================================================================== */
+
+  --qs-shadow-xs: 0 1px 2px rgb(13 21 38 / 5%);
+  --qs-shadow-sm: 0 1px 2px rgb(13 21 38 / 5%), 0 1px 3px rgb(13 21 38 / 7%);                       /* hover-lift cards, buttons(secondary) */
+  --qs-shadow-md: 0 2px 4px -1px rgb(13 21 38 / 6%), 0 8px 16px -4px rgb(13 21 38 / 10%);           /* menus, popovers, toasts */
+  --qs-shadow-lg: 0 4px 8px -2px rgb(13 21 38 / 6%), 0 20px 40px -8px rgb(13 21 38 / 18%);          /* modals, sheets */
+  --qs-shadow-xl: 0 8px 16px -4px rgb(13 21 38 / 8%), 0 32px 64px -12px rgb(13 21 38 / 22%);        /* NEW: marketing hero product shot */
+  --qs-shadow-page: 0 0 0 1px rgb(13 21 38 / 6%), 0 1px 3px rgb(13 21 38 / 8%), 0 8px 24px -8px rgb(13 21 38 / 14%); /* PDF pages */
+  --qs-shadow-handle: 0 1px 3px rgb(13 21 38 / 24%);                                                 /* field handles */
+  --qs-shadow-inset: inset 0 1px 1px rgb(13 21 38 / 4%);                                             /* NEW: inputs, segmented track */
+
+  /* ===================================================================
+   * MOTION — short, calm, never bouncy
+   * =================================================================== */
+
+  --qs-duration-instant: 50ms;   /* press */
+  --qs-duration-fast: 120ms;     /* hover, colour */
+  --qs-duration-base: 180ms;     /* modal rise, toast in, menu */
+  --qs-duration-slow: 240ms;     /* sheets, field-to-field scroll highlight */
+  --qs-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --qs-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --qs-ease-in: cubic-bezier(0.4, 0, 1, 1);      /* NEW: exits */
+
+  /* ===================================================================
+   * Z-INDEX (unchanged)
+   * =================================================================== */
+
+  --qs-z-page-fields: 1;
+  --qs-z-field-handles: 2;
+  --qs-z-sticky: 10;      /* topbar, sticky table header, signer action bar */
+  --qs-z-dropdown: 20;
+  --qs-z-busy: 30;
+  --qs-z-modal: 40;
+  --qs-z-toast: 50;
+  --qs-z-tooltip: 60;
+
+  /*
+   * Breakpoints (CSS vars can't be used in @media; use these literal values):
+   *   sm 480px · md 760px · lg 1024px · xl 1280px
+   */
+
+  /* ===================================================================
+   * DEPRECATED v1 PRIMITIVE NAMES — still referenced by some feature CSS.
+   * Remapped to the v2 palette so nothing breaks; redesign tasks replace them with
+   * semantic tokens. Do not use in new code.
+   * =================================================================== */
+
+  --qs-paper-0: var(--qs-gray-0);
+  --qs-paper-50: var(--qs-gray-0);
+  --qs-paper-100: var(--qs-gray-50);
+  --qs-paper-200: var(--qs-gray-100);
+  --qs-paper-300: var(--qs-gray-200);
+  --qs-paper-400: var(--qs-gray-300);
+  --qs-paper-500: var(--qs-gray-400);
+  --qs-stone-500: var(--qs-gray-600);
+  --qs-stone-600: var(--qs-gray-700);
+  --qs-stone-700: var(--qs-gray-800);
+  --qs-stone-800: var(--qs-gray-900);
+  --qs-stone-900: var(--qs-gray-950);
+  --qs-ink-50: var(--qs-blue-50);
+  --qs-ink-100: var(--qs-blue-100);
+  --qs-ink-200: var(--qs-blue-200);
+  --qs-ink-300: var(--qs-blue-300);
+  --qs-ink-400: var(--qs-blue-400);
+  --qs-ink-500: var(--qs-blue-500);
+  --qs-ink-600: var(--qs-blue-600);
+  --qs-ink-700: var(--qs-blue-700);
+  --qs-ink-800: var(--qs-blue-800);
+}
+
+/* =====================================================================
+ * DARK THEME (optional second theme) — app chrome only. PDF pages stay white.
+ * Applied with data-theme="dark" on <html> (theme-init.js resolves "System").
+ * ===================================================================== */
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --qs-bg: #0a0e15;
+  --qs-bg-sunken: #070a10;
+  --qs-surface: #121822;
+  --qs-surface-raised: #1a212d;
+  --qs-surface-hover: #1e2530;
+  --qs-surface-pressed: #262e3b;
+  --qs-surface-selected: #16223f;
+  --qs-surface-subtle: #0f141d;
+  --qs-topbar-bg: rgb(18 24 34 / 84%);
+  --qs-overlay: rgb(0 0 0 / 60%);
+  --qs-busy-overlay: rgb(10 14 21 / 76%);
+
+  --qs-inverse-bg: #e9edf4;
+  --qs-inverse-surface: #dfe3e9;
+  --qs-inverse-border: #c6ccd6;
+  --qs-inverse-text: #0d1526;
+  --qs-inverse-text-muted: #4f5a6d;
+  --qs-inverse-accent: #1c45c4;
+
+  --qs-border: #232b38;
+  --qs-border-strong: #313a49;
+  --qs-border-input: #3a4454;
+  --qs-border-input-hover: #4c5768;
+  --qs-border-control: #6f7a8d;   /* 3.7:1 on raised */
+  --qs-divider: #1e2530;
+
+  --qs-text: #e9edf4;
+  --qs-text-muted: #9ba5b6;
+  --qs-text-subtle: #7d879a;
+  --qs-text-on-accent: #06122e;   /* dark text on the light-blue primary (7.3:1) */
+  --qs-text-link: #7aa0ff;
+  --qs-text-link-hover: #96b4ff;
+
+  --qs-accent: #7aa0ff;
+  --qs-accent-hover: #96b4ff;
+  --qs-accent-active: #6890f5;
+  --qs-accent-soft: #1a2544;
+  --qs-accent-softer: #141c33;
+  --qs-accent-border: #2c3d6e;
+  --qs-accent-strong: #9db8ff;
+
+  --qs-success: #5ccf98;   --qs-success-strong: #5ccf98;  --qs-success-soft: #0f2a1f;  --qs-success-border: #1e4d37;
+  --qs-danger: #ff8f86;    --qs-danger-hover: #ffaaa3;    --qs-danger-strong: #ff8f86; --qs-danger-soft: #33171a;   --qs-danger-border: #5c2a2c;
+  --qs-warning: #f2bf5e;   --qs-warning-strong: #f2bf5e;  --qs-warning-soft: #2e2413;  --qs-warning-border: #57431c;
+  --qs-info: #7aa0ff;      --qs-info-strong: #9db8ff;     --qs-info-soft: #141c33;     --qs-info-border: #2c3d6e;
+
+  --qs-focus-ring: 0 0 0 3px rgb(122 160 255 / 28%);
+  --qs-focus-ring-danger: 0 0 0 3px rgb(255 143 134 / 26%);
+  --qs-focus-outline: 2px solid #7aa0ff;
+
+  --qs-tooltip-bg: #e9edf4;
+  --qs-tooltip-text: #0d1526;
+  --qs-skeleton-base: #1a212d;
+  --qs-skeleton-highlight: #232b38;
+  --qs-selection-bg: rgb(122 160 255 / 26%);
+
+  --qs-status-draft-fg: #c6cdd9;      --qs-status-draft-bg: #1e2530;      --qs-status-draft-border: #313a49;
+  --qs-status-sent-fg: #9db8ff;       --qs-status-sent-bg: #1a2544;       --qs-status-sent-border: #2c3d6e;
+  --qs-status-action-fg: #06122e;     --qs-status-action-bg: #7aa0ff;     --qs-status-action-border: #7aa0ff;
+  --qs-status-completed-fg: #5ccf98;  --qs-status-completed-bg: #0f2a1f;  --qs-status-completed-border: #1e4d37;
+  --qs-status-declined-fg: #ff8f86;   --qs-status-declined-bg: #33171a;   --qs-status-declined-border: #5c2a2c;
+  --qs-status-expired-fg: #f2bf5e;    --qs-status-expired-bg: #2e2413;    --qs-status-expired-border: #57431c;
+  --qs-status-voided-fg: #9ba5b6;     --qs-status-voided-bg: transparent; --qs-status-voided-border: #313a49;
+
+  /* Recipient -fg lifted for dark chrome (chips, lists; all >= 6.8:1 on surface).
+     On the white PDF page the light values return: see .qs-on-page below. */
+  --qs-recipient-1-fg: #e0a24a;
+  --qs-recipient-2-fg: #3fc3b4;
+  --qs-recipient-3-fg: #b393f5;
+  --qs-recipient-4-fg: #8fc65a;
+  --qs-recipient-5-fg: #f27aa9;
+  --qs-recipient-6-fg: #4fbfe0;
+  --qs-recipient-7-fg: #f08a62;
+  --qs-recipient-8-fg: #a5b1c6;
+
+  --qs-shadow-xs: 0 1px 2px rgb(0 0 0 / 40%);
+  --qs-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%), 0 1px 3px rgb(0 0 0 / 30%);
+  --qs-shadow-md: 0 0 0 1px rgb(255 255 255 / 4%), 0 8px 16px -4px rgb(0 0 0 / 60%);
+  --qs-shadow-lg: 0 0 0 1px rgb(255 255 255 / 5%), 0 20px 40px -8px rgb(0 0 0 / 70%);
+  --qs-shadow-xl: 0 0 0 1px rgb(255 255 255 / 5%), 0 32px 64px -12px rgb(0 0 0 / 75%);
+  --qs-shadow-page: 0 0 0 1px rgb(0 0 0 / 40%), 0 8px 24px -8px rgb(0 0 0 / 70%);
+  --qs-shadow-inset: inset 0 1px 1px rgb(0 0 0 / 30%);
+}
+
+/* Anything drawn ON a PDF page (fields, recipient labels, signer tags) uses light-theme
+   values regardless of the app theme, because the page itself is always white. */
+.qs-on-page {
+  --qs-recipient-1-fg: #a65a00;
+  --qs-recipient-2-fg: #0b7268;
+  --qs-recipient-3-fg: #7340c8;
+  --qs-recipient-4-fg: #45751c;
+  --qs-recipient-5-fg: #bb1f63;
+  --qs-recipient-6-fg: #0a6e8c;
+  --qs-recipient-7-fg: #b2421c;
+  --qs-recipient-8-fg: #4b5870;
+  --qs-accent: #2456e6;
+  --qs-text-on-accent: #ffffff;
+  --qs-text: #0d1526;
+  --qs-text-muted: #4f5a6d;
+  --qs-success: #0e7a4d;
+  --qs-field-active-outline: 2px solid #2456e6;
+  color-scheme: light;
+}
+
+/* Respect reduced motion everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --qs-duration-instant: 0ms;
+    --qs-duration-fast: 0ms;
+    --qs-duration-base: 0ms;
+    --qs-duration-slow: 0ms;
+  }
+}
+
+/* =====================================================================
+ * MVP ALIASES — Quick Sign stylesheet (styles/mvp.css) still uses these.
+ * New code uses --qs-* names. Do not add new aliases.
+ * ===================================================================== */
+
+:root {
+  --paper: var(--qs-bg);
+  --paper-2: var(--qs-bg-sunken);
+  --card: var(--qs-surface);
+  --line: var(--qs-border);
+  --text: var(--qs-text);
+  --muted: var(--qs-text-muted);
+  --ink: var(--qs-accent);
+  --ink-2: var(--qs-accent-hover);
+  --ink-soft: var(--qs-accent-soft);
+  --danger: var(--qs-danger);
+  --ok: var(--qs-success);
+  --radius: var(--qs-radius-lg);
+  --shadow: var(--qs-shadow-sm);
+}

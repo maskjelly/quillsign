@@ -23,7 +23,10 @@ export function uploadDocument(id: string, file: Blob, filename: string) {
 export const updateDocument = (id: string, docId: string, body: UpdateDocumentRequest) =>
   api.patch<Envelope>(`${base(id)}/documents/${seg(docId)}`, body)
 export const deleteDocument = (id: string, docId: string) => api.del<Envelope>(`${base(id)}/documents/${seg(docId)}`)
+/** The original as a download: audited as document.downloaded once the envelope is sent. Use for Download links only. */
 export const documentFileUrl = (id: string, docId: string) => buildUrl(`${base(id)}/documents/${seg(docId)}/file`)
+/** The original for on-screen rendering (page thumbnails): same authz, never audited. */
+export const documentPreviewUrl = (id: string, docId: string) => buildUrl(`${base(id)}/documents/${seg(docId)}/preview`)
 
 export const putRecipients = (id: string, body: PutRecipientsRequest) => api.put<Envelope>(`${base(id)}/recipients`, body)
 export const putFields = (id: string, body: PutFieldsRequest) => api.put<Envelope>(`${base(id)}/fields`, body)

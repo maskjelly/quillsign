@@ -4,9 +4,9 @@ import path from 'node:path'
 import { signupAndLogin, type SignedInUser } from '../../testing/auth'
 import { createTestApp, type TestApp } from '../../testing/index'
 import { readyDraft, send } from '../envelopes/test-support'
-import { renderEmail } from './layout'
+import { EMAIL_THEME, renderEmail } from './layout'
 
-// Email layout (DESIGN.md §5.13) and workspace branding in signer emails (task #48).
+// Email layout (DESIGN.md §5.14) and workspace branding in signer emails (task #48).
 
 describe('renderEmail', () => {
   it('escapes user content and renders a plain-text twin with the raw link', () => {
@@ -22,7 +22,7 @@ describe('renderEmail', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;')
     expect(html).toContain('Line &lt;b&gt;2&lt;/b&gt;')
     expect(html).toContain('href="http://localhost:5173/sign/abc?x=1&amp;y=2"')
-    expect(html).toContain('#1c2f8f')
+    expect(html).toContain('#2456e6')
     expect(html).toContain('Secured by Quillsign')
     expect(text).toContain('Review and sign: http://localhost:5173/sign/abc?x=1&y=2')
     expect(text).toContain('> Line 1')
@@ -34,9 +34,35 @@ describe('renderEmail', () => {
       button: { label: 'Go', url: 'http://x' },
       branding: { accentColor: 'red;background:url(x)', logoUrl: 'javascript:alert(1)' },
     })
-    expect(html).toContain('#1c2f8f')
+    expect(html).toContain('#2456e6')
     expect(html).not.toContain('javascript:')
     expect(html).not.toContain('url(x)')
+  })
+
+  it('renders the v2 layout: one sans stack, 8px card, 6px button, no serif', () => {
+    const { html } = renderEmail({
+      preheader: 'p', headline: 'h', paragraphs: ['b'], footer: ['f'],
+      quote: { author: 'Alex', text: 'Thanks' },
+      button: { label: 'Go', url: 'http://x' },
+    })
+    expect(html).toContain(`font-family:${EMAIL_THEME.font}`)
+    expect(html).toContain(`background:${EMAIL_THEME.bg}`)
+    expect(html).toContain('border-radius:8px')
+    expect(html).toContain('border-radius:6px')
+    expect(html).toContain('font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-0.3px')
+    expect(html).toContain(`border-left:2px solid ${EMAIL_THEME.quoteBorder}`)
+    expect(html).toContain('prefers-color-scheme:dark')
+    expect(html).not.toMatch(/Georgia|serif'|Instrument/)
+  })
+
+  it('falls back to the default accent when a brand accent fails the white-text contrast guard', () => {
+    const { html } = renderEmail({
+      preheader: '', headline: 'h', paragraphs: [], footer: [],
+      button: { label: 'Go', url: 'http://x' },
+      branding: { accentColor: '#ffe066', logoUrl: null },
+    })
+    expect(html).toContain('background:#2456e6')
+    expect(html).not.toContain('#ffe066')
   })
 })
 
@@ -63,9 +89,9 @@ describe('branding in signer emails', () => {
     return readFile(path.join(t.dataDir, 'outbox', match), 'utf8')
   }
 
-  it('uses the default ink accent and wordmark without branding', async () => {
+  it('uses the default blue accent and wordmark without branding', async () => {
     const html = await inviteHtml()
-    expect(html).toContain('background:#1c2f8f')
+    expect(html).toContain('background:#2456e6')
     expect(html).not.toContain('<img')
   })
 
@@ -79,6 +105,6 @@ describe('branding in signer emails', () => {
     expect(seen).toContain(dana.workspaceId)
     expect(html).toContain('background:#0a5c36')
     expect(html).toContain('<img src="http://localhost:5173/api/branding/ws/logo?v=abc"')
-    expect(html).not.toContain('background:#1c2f8f')
+    expect(html).not.toContain('background:#2456e6')
   })
 })

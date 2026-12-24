@@ -31,19 +31,18 @@ function SenderMessage({ text, name }: { text: string; name: string }) {
   }, [text, open])
   return (
     <figure className="qs-sg-message">
-      <blockquote>
+      <blockquote aria-label={`Message from ${name}`}>
         <p ref={ref} className={open ? '' : 'clamped'}>
           {text}
         </p>
       </blockquote>
-      <figcaption>
-        <span>{name}</span>
-        {overflows && (
+      {overflows && (
+        <figcaption>
           <button type="button" className="qs-sg-textlink" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
             {open ? 'Show less' : 'Show more'}
           </button>
-        )}
-      </figcaption>
+        </figcaption>
+      )}
     </figure>
   )
 }

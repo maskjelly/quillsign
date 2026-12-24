@@ -1,0 +1,12 @@
+// e2e helpers barrel. See docs/TESTING.md.
+export { ApiClient, ApiError, SignedInClient, signup, login, uniqueEmail, DEFAULT_PASSWORD } from './api.ts'
+export type { RequestOptions, SignupInput } from './api.ts'
+export { signInBrowser } from './browser.ts'
+export { createEnvelope, uploadDocument, defaultSignatureBox } from './envelopes.ts'
+export type { EnvelopeSpec, FieldSpec, PdfSpec, RecipientSpec } from './envelopes.ts'
+export { instanceInfo, requireDataDir } from './instance.ts'
+export type { InstanceInfo } from './instance.ts'
+export { readOutbox, waitForMail, signingLink, tokenFromLink, pathOf } from './outbox.ts'
+export type { MailFilter, MailKind, OutboxMail } from './outbox.ts'
+export { fixturePath, fixtureBytes, fixtureFile, E2E_FIXTURES, CORE_FIXTURES } from './pdfs.ts'
+export type { FixtureName } from './pdfs.ts'

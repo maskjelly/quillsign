@@ -2,16 +2,18 @@ import type { ReactNode } from 'react'
 import { cx } from './cx'
 
 export interface EmptyStateProps {
-  /** 44px line icon (e.g. <FileText size={44} />). */
+  /** Line icon, shown 24px in a 48px well (e.g. <FileText />). */
   icon?: ReactNode
   title: ReactNode
   description?: ReactNode
+  /** Primary action (Button / LinkButton). */
   action?: ReactNode
+  /** Quiet follow-up link: a plain <a> / <Link> / <button> is styled as a link (or pass a LinkButton). */
   secondary?: ReactNode
   className?: string
 }
 
-/** Centred, calm, specific copy; one primary action (DESIGN.md §4.4). */
+/** Centred, calm, specific copy; icon well, one primary action, optional link (DESIGN.md §4.4). */
 export function EmptyState({ icon, title, description, action, secondary, className }: EmptyStateProps) {
   return (
     <div className={cx('qs-empty', className)}>

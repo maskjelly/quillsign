@@ -1,6 +1,6 @@
 import type { FieldKind } from '@quillsign/core'
 
-/** Field-type icons: the MVP's own tool icons + matching strokes for the new kinds (24px grid, 1.8 stroke). */
+/** Field-type icons: the MVP's own tool icons + matching strokes for the new kinds (24px grid, 1.75 stroke like Lucide). */
 const PATHS: Record<FieldKind, React.ReactNode> = {
   signature: <path d="M3 17c3-1 4-9 7-9s0 9 3 9 3-5 5-5 1 4 3 4" />,
   initials: <path d="M5 18V6l5 12 5-12v12" />,
@@ -40,7 +40,7 @@ export function FieldKindIcon({ kind, size = 20, className }: { kind: FieldKind;
       className={className}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden

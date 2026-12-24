@@ -1,8 +1,10 @@
 import type { SignerField } from '@quillsign/core'
-import { Check, X } from 'lucide-react'
+import { Check, PenLine, X } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { TEXT_FONT, TEXT_PAD } from '../../../lib/text'
-import { fieldName, isAutoFilled, isComplete, isMarkKind, isRequiredStep, KIND_LABEL, tagText, valueOf, type SigningDraft } from '../model'
+import {
+  fieldName, isAutoFilled, isComplete, isMarkKind, isPrefilled, isRequiredStep, KIND_LABEL, tagText, valueOf, type SigningDraft,
+} from '../model'
 
 interface Props {
   field: SignerField
@@ -19,16 +21,23 @@ interface Props {
   onFocusField: (f: SignerField) => void
   onText: (f: SignerField, value: string) => void
   onClear: (f: SignerField) => void
+  /** Enter in a text field: move on to the next field (checkout-style). */
+  onEnter: (f: SignerField) => void
+  /** Shown as the tooltip of values the sender filled in before sending. */
+  senderName: string
 }
 
 const CHECK_PATH = 'M17 52 L39 73 L81 23'
 
 /**
- * One field on a page in signer mode (DESIGN.md §4.7 FieldBox `signer`): own fields tinted and focusable in reading
- * order; the current field gets a 2px ink outline and a label tag; completed fields a green tick; other people's
- * fields faded and unfocusable; auto-filled values dimmed.
+ * One field on a page in signer mode (DESIGN.md §4.7 FieldBox `signer`): own fields tinted in the accent ("you") and
+ * focusable in reading order; the current field gets a 2px accent outline and an arrow-less label tag; completed
+ * fields a green tick; other people's fields at 40% and unfocusable; auto-filled values dimmed; values the sender
+ * prefilled shown pre-entered (task #131) and editable.
  */
-export function SignerFieldBox({ field: f, scale, pageWidth, draft, current, arrival, sheetInput, onActivate, onFocusField, onText, onClear }: Props) {
+export function SignerFieldBox({
+  field: f, scale, pageWidth, draft, current, arrival, sheetInput, onActivate, onFocusField, onText, onClear, onEnter, senderName,
+}: Props) {
   const box: CSSProperties = { left: f.x * scale, top: f.y * scale, width: f.w * scale, height: f.h * scale }
   const fontPx = (f.fontSize ?? 11) * scale
   const textStyle: CSSProperties = { fontSize: fontPx, paddingLeft: TEXT_PAD * scale, fontFamily: TEXT_FONT, lineHeight: `${f.h * scale}px` }
@@ -65,10 +74,12 @@ export function SignerFieldBox({ field: f, scale, pageWidth, draft, current, arr
   const required = isRequiredStep(f)
   const value = valueOf(f, draft)
   const auto = isAutoFilled(f) && draft.values[f.id] === undefined
+  const prefilled = isPrefilled(f) && draft.values[f.id] === undefined
   const cls = [
-    'qs-sg-f', 'qs-sg-f-mine', `qs-sg-f-${f.kind}`,
-    current && 'is-current', complete && 'is-complete', auto && 'is-auto', required && !complete && 'is-required',
+    'qs-sg-f', 'qs-sg-f-mine', `qs-sg-f--${f.kind}`,
+    current && 'is-current', complete && 'is-complete', auto && 'is-auto', prefilled && 'is-prefilled', required && !complete && 'is-required',
   ].filter(Boolean).join(' ')
+  const hint = auto ? 'Auto-filled. You can change it.' : prefilled ? `Filled in by ${senderName}. You can change it.` : undefined
   const label = `${fieldName(f)}${required ? ', required' : ', optional'}${complete ? ', completed' : ''}`
   const pulseKey = current ? arrival : 0
 
@@ -79,21 +90,25 @@ export function SignerFieldBox({ field: f, scale, pageWidth, draft, current, arr
       <button type="button" className="qs-sg-f-control" data-field-id={f.id} aria-label={label}
         onFocus={() => onFocusField(f)} onClick={() => onActivate(f)}>
         {mark ? <img src={mark.dataUrl} alt="" draggable={false} /> : (
-          <span className="qs-sg-f-placeholder">{f.kind === 'signature' ? 'Sign' : 'Initial'}</span>
+          <span className="qs-sg-f-placeholder">
+            {f.h * scale >= 22 && <PenLine size={Math.min(14, f.h * scale * 0.4)} aria-hidden />}
+            {f.kind === 'signature' ? 'Sign' : 'Initial'}
+          </span>
         )}
       </button>
     )
   } else if (f.kind === 'checkbox') {
     control = (
       <button type="button" role="checkbox" aria-checked={value === 'true'} className="qs-sg-f-control" data-field-id={f.id}
-        aria-label={fieldName(f) + (required ? ', required' : ', optional')} onFocus={() => onFocusField(f)} onClick={() => onActivate(f)}>
+        aria-label={fieldName(f) + (required ? ', required' : ', optional')} title={hint}
+        onFocus={() => onFocusField(f)} onClick={() => onActivate(f)}>
         {value === 'true' && <CheckSvg />}
       </button>
     )
   } else if (sheetInput) {
     control = (
       <button type="button" className="qs-sg-f-control" data-field-id={f.id} aria-label={`${label}${value ? `: ${value}` : ''}`}
-        onFocus={() => onFocusField(f)} onClick={() => onActivate(f)}>
+        title={hint} onFocus={() => onFocusField(f)} onClick={() => onActivate(f)}>
         <span className="qs-sg-f-text" style={textStyle}>{value}</span>
       </button>
     )
@@ -101,8 +116,14 @@ export function SignerFieldBox({ field: f, scale, pageWidth, draft, current, arr
     control = (
       <input className="qs-sg-f-control qs-sg-f-input" data-field-id={f.id} aria-label={label} value={value}
         maxLength={1000} spellCheck={false} autoComplete={f.kind === 'name' ? 'name' : 'off'} style={textStyle}
-        title={auto ? 'Auto-filled. You can change it.' : undefined}
-        onFocus={() => onFocusField(f)} onChange={(e) => onText(f, e.target.value)} />
+        title={hint} enterKeyHint="next"
+        onFocus={() => onFocusField(f)} onChange={(e) => onText(f, e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            onEnter(f)
+          }
+        }} />
     )
   }
 
@@ -112,7 +133,7 @@ export function SignerFieldBox({ field: f, scale, pageWidth, draft, current, arr
     <div className={cls} style={box}>
       <span key={pulseKey} className={current ? 'qs-sg-f-ring pulse' : 'qs-sg-f-ring'} aria-hidden />
       {control}
-      {complete && !current && f.kind !== 'checkbox' && (
+      {complete && !current && !auto && f.kind !== 'checkbox' && (
         <span className="qs-sg-f-done" aria-hidden>
           <Check size={10} strokeWidth={3} />
         </span>
@@ -134,7 +155,7 @@ export function SignerFieldBox({ field: f, scale, pageWidth, draft, current, arr
 function CheckSvg() {
   return (
     <svg viewBox="0 0 96 96" className="qs-sg-f-check" aria-hidden>
-      <path d={CHECK_PATH} fill="none" stroke="#111" strokeWidth="12.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={CHECK_PATH} fill="none" stroke="currentColor" strokeWidth="12.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

@@ -68,21 +68,39 @@ export function guardAccent(hex: string): string | null {
   return toHex(rgb)
 }
 
-/** CSS custom properties for a branded signer page, or undefined to keep Quillsign ink. */
+/**
+ * CSS custom properties for a branded signer page (DESIGN.md §6), or undefined to keep Quill blue. Set on the signer
+ * wrapper only, never on the sender app or Quick Sign.
+ *
+ * Fields on the PDF page sit inside .qs-on-page, which pins light values because pages are always white. The brand
+ * reaches them through --qs-brand-accent(-hover), which .qs-on-page reads (decision with v2-pdf, #138): the colour is
+ * contrast-guarded against white, so it is valid on the page in both themes.
+ */
 export function brandStyle(branding: Branding | null): CSSProperties | undefined {
   const accent = branding?.accentColor ? guardAccent(branding.accentColor) : null
   if (!accent) return undefined
   const rgb = hexToRgb(accent)!
+  const strong = toHex(withLightness(rgb, -0.12))
+  // Text-coloured uses need a lifted tint on the dark theme; light-dark() follows color-scheme, which the theme sets.
+  const lifted = `color-mix(in oklab, ${accent} 55%, white)`
+  const onTheme = (light: string) => `light-dark(${light}, ${lifted})`
   return {
     '--qs-accent': accent,
     '--qs-accent-hover': toHex(withLightness(rgb, -0.05)),
     '--qs-accent-active': toHex(withLightness(rgb, -0.09)),
+    '--qs-accent-strong': onTheme(strong),
     '--qs-accent-soft': `color-mix(in srgb, ${accent} 12%, var(--qs-surface))`,
     '--qs-accent-softer': `color-mix(in srgb, ${accent} 6%, var(--qs-surface))`,
     '--qs-accent-border': `color-mix(in srgb, ${accent} 40%, var(--qs-border))`,
     '--qs-text-on-accent': '#ffffff',
-    '--qs-focus-outline': `2px solid ${accent}`,
+    '--qs-text-link': onTheme(accent),
+    '--qs-text-link-hover': onTheme(strong),
+    '--qs-focus-outline': `2px solid ${onTheme(accent)}`,
+    '--qs-focus-ring': `0 0 0 3px color-mix(in srgb, ${accent} 22%, transparent)`,
+    '--qs-selection-bg': `color-mix(in srgb, ${accent} 16%, transparent)`,
     '--qs-field-active-outline': `2px solid ${accent}`,
-    '--qs-sg-brand-accent': accent,
+    // Read by .qs-on-page (styles/tokens.css), which otherwise pins the light default on the always-white page.
+    '--qs-brand-accent': accent,
+    '--qs-brand-accent-hover': toHex(withLightness(rgb, -0.05)),
   } as CSSProperties
 }

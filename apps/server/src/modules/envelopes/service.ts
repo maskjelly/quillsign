@@ -1,12 +1,14 @@
 import { newId, type JsonValue, type SendProblem } from '@quillsign/core'
-import { and, eq, lte } from 'drizzle-orm'
+import { and, eq, exists, lte, sql, type SQL } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { AuthContext, Deps } from '../../platform/context'
-import type { Tx } from '../../platform/db'
-import { AppError, invalidState } from '../../platform/errors'
+import type { Db, Tx } from '../../platform/db'
+import { invalidState } from '../../platform/errors'
 import { recordEvent, runInTx, userActor, SYSTEM_ACTOR, NO_REQUEST, type RequestMeta } from '../audit/service'
 import { deleteFiles } from '../files/service'
+import { assertNotOnLegalHold } from '../retention/service'
 import { notifyExpired, notifyVoided } from '../notifications/notify'
+import { sendBlocked, sendersEmailVerified } from './eligibility'
 import { getEnvelopeRow, loadAggregate, type EnvelopeRow } from './load'
 import { assertCanSend, entitlementsFor } from '../entitlements/index'
 import type { createEnvelopeRequestSchema, sendEnvelopeRequestSchema, updateEnvelopeRequestSchema } from '@quillsign/core/api/schemas'
@@ -22,6 +24,20 @@ const FREE_MAX_TOTAL_PAGES = 100
 
 export function assertDraft(env: EnvelopeRow): void {
   if (env.status !== 'draft') throw invalidState('Only draft envelopes can be changed.')
+}
+
+/**
+ * SQL: the envelope (outer `envelopes` row) still has a signer who has not signed. Expiry and void require it:
+ * once every signer signed on time the envelope is owed completion, even while the PDF renders or waits for a
+ * retry, so neither may take it to a terminal state in that window (task #65).
+ */
+export function signerStillToSign(db: Db | Tx): SQL {
+  return exists(
+    db
+      .select({ one: sql`1` })
+      .from(recipients)
+      .where(and(eq(recipients.envelopeId, envelopes.id), eq(recipients.role, 'signer'), sql`${recipients.status} <> 'signed'`)),
+  )
 }
 
 export function envelopeUrl(deps: Pick<Deps, 'config'>, envelopeId: string): string {
@@ -79,6 +95,7 @@ export async function updateEnvelope(deps: Deps, env: EnvelopeRow, input: z.outp
 export async function deleteEnvelope(deps: Deps, env: EnvelopeRow): Promise<void> {
   assertDraft(env)
   const fileIds = await runInTx(deps.db, async (tx) => {
+    await assertNotOnLegalHold(deps, env.id, tx) // 409 legal_hold (ee legal hold, task #100)
     const docs = await tx.select({ fileId: documents.fileId }).from(documents).where(eq(documents.envelopeId, env.id))
     const gone = await tx
       .delete(envelopes)
@@ -113,9 +130,11 @@ export async function sendEnvelope(
       recipients: agg.recipients,
       fields: agg.fields,
       limits: { maxPages: ent.plan === 'free' ? FREE_MAX_TOTAL_PAGES : null },
-      emailVerified: deps.config.mode === 'cloud' ? agg.sender.emailVerified : undefined,
+      // Security #95 / #123: cloud mode needs a verified email for the acting user (session or API-key owner),
+      // not just the draft's creator (whose name the invitations carry): else 422 send_blocked email_not_verified.
+      emailVerified: await sendersEmailVerified(deps, tx, [agg.sender.id, auth.userId]),
     })
-    if (problems.length) throw new AppError('send_blocked', 'This envelope is not ready to send yet.', problems)
+    if (problems.length) throw sendBlocked(problems)
     // Plan quota (envelopes_per_month, signers_per_envelope) -> 402 quota_exceeded; the envelope stays a draft.
     await assertCanSend(deps, current.workspaceId, { signerCount: agg.recipients.filter((r) => r.role === 'signer').length })
 
@@ -161,9 +180,13 @@ export async function voidEnvelope(deps: Deps, auth: AuthContext, meta: RequestM
     const [envelope] = await tx
       .update(envelopes)
       .set({ status: 'voided', voidedAt: now, voidReason: reason, updatedAt: now })
-      .where(and(eq(envelopes.id, env.id), eq(envelopes.status, 'sent')))
+      .where(and(eq(envelopes.id, env.id), eq(envelopes.status, 'sent'), signerStillToSign(tx)))
       .returning()
-    if (!envelope) throw invalidState('Only envelopes that are out for signature can be voided.')
+    if (!envelope) {
+      const current = await getEnvelopeRow(tx, env.id)
+      if (current.status === 'sent') throw invalidState('Everyone has already signed; this envelope is being completed and can no longer be voided.')
+      throw invalidState('Only envelopes that are out for signature can be voided.')
+    }
     await recordEvent(deps, tx, { envelopeId: env.id, type: 'envelope.voided', actor: userActor(auth), meta, data: { reason } })
     const agg = await loadAggregate(tx, envelope)
     const invited = agg.recipients.filter((r) => r.role === 'signer' && (r.status === 'sent' || r.status === 'viewed' || r.status === 'signed'))
@@ -176,7 +199,8 @@ export async function voidEnvelope(deps: Deps, auth: AuthContext, meta: RequestM
 }
 
 /**
- * Lazy + sweep expiry (§4.1): a `sent` envelope past expires_at becomes `expired`, audits envelope.expired
+ * Lazy + sweep expiry (§4.1): a `sent` envelope past expires_at with a signer still to sign (never one whose
+ * signers all signed in time: it is owed completion, #65) becomes `expired`, audits envelope.expired
  * and mails the sender. Returns the current row (expired or unchanged). Safe to call concurrently.
  */
 export async function expireIfDue(deps: Deps, env: EnvelopeRow): Promise<EnvelopeRow> {
@@ -186,7 +210,7 @@ export async function expireIfDue(deps: Deps, env: EnvelopeRow): Promise<Envelop
     const [expired] = await tx
       .update(envelopes)
       .set({ status: 'expired', expiredAt: now, updatedAt: now })
-      .where(and(eq(envelopes.id, env.id), eq(envelopes.status, 'sent')))
+      .where(and(eq(envelopes.id, env.id), eq(envelopes.status, 'sent'), signerStillToSign(tx)))
       .returning()
     if (!expired) return null
     await recordEvent(deps, tx, {
@@ -216,7 +240,7 @@ export async function expireDueEnvelopes(deps: Deps): Promise<number> {
   const due = await deps.db
     .select()
     .from(envelopes)
-    .where(and(eq(envelopes.status, 'sent'), lte(envelopes.expiresAt, deps.clock())))
+    .where(and(eq(envelopes.status, 'sent'), lte(envelopes.expiresAt, deps.clock()), signerStillToSign(deps.db)))
     .limit(200)
   for (const env of due) await expireIfDue(deps, env)
   return due.length

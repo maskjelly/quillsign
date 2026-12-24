@@ -1,5 +1,5 @@
 import { PDFDocument, rgb, type PDFImage } from 'pdf-lib'
-import type { CertificateInput } from '../api/certificate'
+import type { CertificateAuthMethod, CertificateInput } from '../api/certificate'
 import type { PageInfo } from '../api/common'
 import { verifyChain } from '../audit'
 import { actorName, describeAuditEvent } from '../audit-text'
@@ -8,8 +8,8 @@ import { hashLines, isoUtc, localTime, plural, summarizeUserAgent } from './form
 import { Flow, Painter, leadingOf, textWidth, wrapText, type Row, type Style } from './layout'
 import { Typography } from './typography'
 
-// Certificate of completion (PRODUCT.md §3.4, DESIGN.md §5.12, ARCHITECTURE §6.5). Black-and-white safe:
-// no meaning carried by colour or tints; one ink rule under the title.
+// Certificate of completion (PRODUCT.md §3.4, DESIGN.md v2 §5.13, ARCHITECTURE §6.5). Black-and-white safe:
+// no meaning carried by colour or tints; the short accent bar under the title is the only use of blue.
 
 export interface CertificateOptions {
   fonts: FontSet
@@ -38,18 +38,22 @@ export function certificatePageSizeFor(first: Pick<PageInfo, 'width' | 'height'>
   return Math.abs(a - 595.28) <= 2 && Math.abs(b - 841.89) <= 2 ? 'a4' : 'letter'
 }
 
+const hex = (h: number) => rgb(((h >> 16) & 0xff) / 255, ((h >> 8) & 0xff) / 255, (h & 0xff) / 255)
+
+/** design-tokens-v2: --qs-text, --qs-text-muted, --qs-border, --qs-border-strong, --qs-accent. */
 const C = {
-  text: rgb(0x1b / 255, 0x1c / 255, 0x22 / 255),
-  muted: rgb(0x62 / 255, 0x61 / 255, 0x5d / 255),
-  rule: rgb(0xc9 / 255, 0xc2 / 255, 0xb3 / 255),
-  ink: rgb(0x1c / 255, 0x2f / 255, 0x8f / 255),
+  text: hex(0x0d1526),
+  muted: hex(0x4f5a6d),
+  rule: hex(0xdfe3e9),
+  ruleStrong: hex(0xc6ccd6),
+  accent: hex(0x2456e6),
   white: rgb(1, 1, 1),
 }
 
 const S = {
-  title: { role: 'display', size: 24, color: C.text, leading: 28 },
-  wordmark: { role: 'display', size: 15, color: C.text, leading: 18 },
-  overline: { role: 'uiMedium', size: 8, color: C.muted, leading: 12, tracking: 0.64, upper: true },
+  title: { role: 'display', size: 22, color: C.text, leading: 26, tracking: -0.44 },
+  wordmark: { role: 'uiMedium', size: 14, color: C.text, leading: 18, tracking: -0.28 },
+  overline: { role: 'uiMedium', size: 7.5, color: C.muted, leading: 11, tracking: 0.45, upper: true },
   label: { role: 'uiMedium', size: 8.5, color: C.muted, leading: 13 },
   body: { role: 'ui', size: 9.5, color: C.text, leading: 13 },
   bodyMedium: { role: 'uiMedium', size: 9.5, color: C.text, leading: 13 },
@@ -61,7 +65,7 @@ const S = {
   small: { role: 'ui', size: 8, color: C.muted, leading: 11 },
 } satisfies Record<string, Style>
 
-/** Quillsign mark (apps/web/public/favicon.svg), 32-unit grid. */
+/** Quillsign mark (apps/web/public/favicon.svg), 32-unit grid; navy variant for print (DESIGN.md §2). */
 const MARK_WAVE = 'M7 21c3-1 4-9 7-9s0 9 3 9 3-5 5-5 1 4 3 4'
 
 type Line = { text: string; style: Style }
@@ -169,9 +173,9 @@ function pairs(ctx: Ctx, items: Pair[], labelWidth: number, gap = 3) {
 
 function sectionTitle(ctx: Ctx, title: string, keep = 60) {
   const { flow } = ctx
-  flow.space(14)
-  flow.keepWithNext(leadingOf(S.overline) + 6 + keep)
-  flow.add({ height: leadingOf(S.overline) + 6, draw: (p, top) => p.text(flow.left, top, title, S.overline) })
+  flow.space(16)
+  flow.keepWithNext(leadingOf(S.overline) + 8 + keep)
+  flow.add({ height: leadingOf(S.overline) + 8, draw: (p, top) => p.text(flow.left, top, title, S.overline) })
 }
 
 function header(ctx: Ctx, logo: PDFImage | null) {
@@ -183,7 +187,7 @@ function header(ctx: Ctx, logo: PDFImage | null) {
         const k = Math.min(160 / logo.width, 28 / logo.height)
         p.image(logo, flow.left, top, logo.width * k, logo.height * k)
       } else {
-        p.rect(flow.left, top + 3, 20, 20, { color: C.ink, radius: 5 })
+        p.rect(flow.left, top + 3, 20, 20, { color: C.text, radius: 4.4 })
         p.svg(MARK_WAVE, flow.left, top + 3, 20 / 32, { borderColor: C.white, borderWidth: 1.5 })
         p.text(flow.left + 27, top + 4, 'Quillsign', S.wordmark)
       }
@@ -191,11 +195,11 @@ function header(ctx: Ctx, logo: PDFImage | null) {
       p.text(flow.right, top + 15, input.envelope.id, S.mono, 'right')
     },
   })
-  flow.space(14)
+  flow.space(20)
   flow.add({ height: leadingOf(S.title), draw: (p, top) => p.text(flow.left, top, 'Certificate of completion', S.title) })
+  flow.space(10)
+  flow.add({ height: 2, draw: (p, top) => p.rule(flow.left, flow.left + 64, top + 1, 2, C.accent) })
   flow.space(8)
-  flow.add({ height: 2, draw: (p, top) => p.rule(flow.left, flow.right, top + 1, 2, C.ink) })
-  flow.space(4)
 }
 
 function summary(ctx: Ctx) {
@@ -270,7 +274,7 @@ function documents(ctx: Ctx) {
   }
 }
 
-const AUTH_LABEL = { email_link: 'Email link', access_code: 'Access code' } as const
+const AUTH_LABEL: Record<CertificateAuthMethod, string> = { email_link: 'Email link', access_code: 'Access code', sms_code: 'SMS code' }
 
 function recipients(ctx: Ctx) {
   const { flow, input } = ctx
@@ -329,7 +333,7 @@ function recipients(ctx: Ctx) {
         kv.draw(p, flow.left + 12, top)
         if (!isSigner) return
         const bx = flow.right - boxW
-        p.rect(bx, top, boxW, boxH, { borderColor: C.rule, borderWidth: 0.5 })
+        p.rect(bx, top, boxW, boxH, { borderColor: C.ruleStrong, borderWidth: 0.5, radius: 3 })
         if (r.declinedAt) p.text(bx + boxW / 2 - textWidth(ctx.typo, S.bodyMedium, 'Declined') / 2, top + boxH / 2 - 6.5, 'Declined', S.bodyMedium)
         else if (mark) p.image(mark, bx + 4, top + 4, boxW - 8, boxH - 8)
         else p.text(bx + 8, top + boxH / 2 - 6, 'No signature image', S.muted)
@@ -358,7 +362,7 @@ function eventLog(ctx: Ctx) {
       p.text(x.event, top, 'Event', S.overline)
       p.text(x.actor, top, 'Actor', S.overline)
       p.text(x.ip, top, 'IP address', S.overline)
-      p.rule(flow.left, flow.right, top + leadingOf(S.overline) + 3.5, 0.5, C.rule)
+      p.rule(flow.left, flow.right, top + leadingOf(S.overline) + 3.5, 1, C.ruleStrong)
     },
   }
   flow.add(headerRow)
@@ -426,7 +430,7 @@ function decorate(ctx: Ctx) {
     const pageLabel = `Page ${i + 1} of ${count}`
     if (i > 0) {
       p.text(flow.left, m - 2, `Certificate of completion · Envelope ${input.envelope.id} · ${pageLabel}`, S.small)
-      p.rule(flow.left, flow.right, m + 14, 0.5, C.rule)
+      p.rule(flow.left, flow.right, m + 14, 1, C.ruleStrong)
     }
     const footTop = pageH - m - 14
     p.rule(flow.left, flow.right, footTop, 0.5, C.rule)

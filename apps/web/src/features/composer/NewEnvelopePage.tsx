@@ -1,14 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { FileText, Lock } from 'lucide-react'
+import { ArrowRight, FileText, LayoutTemplate, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { editEnvelopePath } from '../../app/routes'
-import { createEnvelope, deleteEnvelope, documentFileUrl, isApiClientError } from '../../lib/api'
+import { createEnvelope, deleteEnvelope, documentPreviewUrl, isApiClientError } from '../../lib/api'
 import { openPdf } from '../../lib/pdf'
 import { Button, Card, Dropzone, Notice, Stepper } from '../../ui'
 import { envelopeKey } from '../envelope/queries'
+import { TemplatePicker } from '../templates/TemplatePicker'
 import { STEPS } from './validation'
 import { ComposerBar } from './ComposerBar'
+import { ComposerFooter } from './ComposerFooter'
+import { StepHead } from './steps/StepHead'
 import { peekDocument, takeDocument, type HandoffDocument } from './handoff'
 import { checkFile, rebuildLockedPdf, titleFromFilename, UploadError, uploadPdf } from './upload'
 import './composer.css'
@@ -25,6 +28,7 @@ export default function NewEnvelopePage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<UploadError | null>(null)
   const [locked, setLocked] = useState<{ filename: string; bytes: Uint8Array } | null>(null)
+  const [pickTemplate, setPickTemplate] = useState(false)
 
   const start = async (docs: { filename: string; bytes: Uint8Array }[]) => {
     setBusy(true)
@@ -38,7 +42,7 @@ export default function NewEnvelopePage() {
       for (const d of docs) {
         const info = await uploadPdf(env.id, d.bytes, d.filename)
         uploaded++
-        void openPdf(d.bytes).then((pdf) => queryClient.setQueryData(['pdf', documentFileUrl(env.id, info.id)], pdf), () => undefined)
+        void openPdf(d.bytes).then((pdf) => queryClient.setQueryData(['pdf', documentPreviewUrl(env.id, info.id)], pdf), () => undefined)
       }
       await queryClient.invalidateQueries({ queryKey: envelopeKey(env.id) })
       void queryClient.invalidateQueries({ queryKey: ['envelopes'] })
@@ -85,18 +89,15 @@ export default function NewEnvelopePage() {
   return (
     <div className="qsc-composer">
       <ComposerBar
-        title="New envelope"
+        title="Untitled envelope"
         status={null}
         onBack={() => navigate('/dashboard')}
         stepper={<Stepper label="Envelope steps" steps={STEPS.map((s, i) => ({ label: s.label, state: i === 0 ? 'current' : 'upcoming' }))} />}
-        actions={
-          <Button variant="primary" disabled>
-            Next
-          </Button>
-        }
       />
       <div className="qsc-body step-documents">
-        <div className="qsc-step-page qsc-documents">
+        <div className="qsc-flow">
+          <div className="qsc-flow-main">
+            <div className="qsc-step-page qsc-documents">
           {handoff ? (
             <Card className="qsc-handoff" padding="lg" aria-labelledby="qsc-handoff-title">
               <div>
@@ -139,10 +140,7 @@ export default function NewEnvelopePage() {
             </Card>
           ) : (
             <>
-              <div className="qsc-step-head">
-                <h1>Add the documents to sign</h1>
-                <p>Upload one or more PDFs. Next you’ll add the people who sign them.</p>
-              </div>
+              <StepHead index={0} title="Add the documents to sign" lede="Upload one or more PDFs. Next you’ll add the people who sign them." />
               <Dropzone
                 variant="panel"
                 multiple
@@ -166,10 +164,58 @@ export default function NewEnvelopePage() {
                   {error.message}
                 </Notice>
               )}
+              <div className="qst-new-from-template">
+                <Button variant="subtle" leadingIcon={<LayoutTemplate size={16} aria-hidden />} disabled={busy} onClick={() => setPickTemplate(true)}>
+                  Use a template
+                </Button>
+              </div>
+              <TemplatePicker open={pickTemplate} onClose={() => setPickTemplate(false)} />
             </>
           )}
+            </div>
+          </div>
+          <div className="qsc-flow-aside">
+            <NextSteps />
+          </div>
         </div>
       </div>
+      <ComposerFooter
+        hint={busy ? 'Uploading…' : 'Add a PDF to continue'}
+        primary={
+          <Button variant="primary" disabled loading={busy} trailingIcon={<ArrowRight size={16} aria-hidden />}>
+            Continue
+          </Button>
+        }
+      />
     </div>
   )
+}
+
+/** Right rail before a draft exists: the four steps ahead. */
+function NextSteps() {
+  return (
+    <aside className="qsc-summary-panel" aria-label="How sending works">
+      <div className="qsc-summary-head">
+        <h2>How it works</h2>
+      </div>
+      <ol className="qsc-howto">
+        {STEPS.map((s, i) => (
+          <li key={s.id}>
+            <span className="qsc-howto-num qs-tabular">{i + 1}</span>
+            <span>
+              <strong>{s.label}</strong>
+              <span>{HOWTO[s.id]}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </aside>
+  )
+}
+
+const HOWTO: Record<(typeof STEPS)[number]['id'], string> = {
+  documents: 'Upload the PDFs to sign.',
+  recipients: 'Add signers and people who get a copy.',
+  fields: 'Show each signer where to sign.',
+  review: 'Check everything and send.',
 }

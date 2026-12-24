@@ -1,57 +1,255 @@
-/* Account screens (DESIGN.md §5.3). Owner: frontend-shell (#17). */
+/* Account screens: sign in, sign up, reset, verify email, invitation, server setup.
+   DESIGN.md v2 §5.3 + §1.4 (Stripe-grade craft: focused card on a quiet background, checkout-quality forms).
+   Owner: v2-auth. Tokens only; kit components are never restyled here. */
+
 .qs-auth {
+  --_grid-line: color-mix(in srgb, var(--qs-border) 60%, transparent);
+  --_wash: color-mix(in srgb, var(--qs-accent) 9%, transparent);
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: clamp(32px, 9vh, 96px) var(--qs-space-4) var(--qs-space-10);
+  padding: clamp(40px, 10vh, 112px) var(--qs-space-4) 0;
   background: var(--qs-bg);
   color: var(--qs-text);
 }
-.qs-auth__logo { color: inherit; text-decoration: none; margin-bottom: var(--qs-space-6); border-radius: var(--qs-radius-sm); }
-.qs-auth__logo:focus-visible { outline: var(--qs-focus-outline); outline-offset: 4px; }
-.qs-auth__logo .brand { font-family: var(--qs-font-display); font-size: 26px; }
-.qs-auth__card {
-  width: 100%;
-  max-width: var(--qs-form-max);
-  padding: var(--qs-space-8);
-  border: 1px solid var(--qs-border);
-  border-radius: var(--qs-radius-2xl);
-  background: var(--qs-surface);
-  box-shadow: var(--qs-shadow-sm);
+
+/* Quiet background, used once: hairline grid fading out from the top + a soft wash of our blue. */
+.qs-auth::before,
+.qs-auth::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(720px, 90vh);
+  pointer-events: none;
+  z-index: -1;
 }
+.qs-auth::before {
+  background-image:
+    linear-gradient(to right, var(--_grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--_grid-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: center top;
+  mask-image: radial-gradient(ellipse 60% 70% at 50% 0%, black 20%, transparent 72%);
+}
+.qs-auth::after {
+  background: radial-gradient(ellipse 50% 60% at 50% 0%, var(--_wash), transparent 70%);
+}
+
+.qs-auth__column { width: 100%; max-width: var(--qs-form-max); display: flex; flex-direction: column; }
+
+/* Logo: 28px mark + 19px wordmark (DESIGN.md §2, marketing size). */
+.qs-auth__logo {
+  align-self: center;
+  margin-bottom: var(--qs-space-8);
+  color: var(--qs-text);
+  text-decoration: none;
+  border-radius: var(--qs-radius-sm);
+}
+.qs-auth__logo:focus-visible { outline: var(--qs-focus-outline); outline-offset: 6px; }
+.qs-auth__logo .brand {
+  gap: 10px;
+  font-family: var(--qs-font-sans);
+  font-weight: var(--qs-weight-semibold);
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.qs-auth__logo .brand svg { width: 28px; height: 28px; }
+
+/* The card: white, 8px radius, hairline ring + soft layered shadow (§1.4 principle 4). */
+.qs-auth__card {
+  overflow: hidden;
+  border-radius: var(--qs-radius-lg);
+  background: var(--qs-surface);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--qs-text) 8%, transparent),
+    var(--qs-shadow-sm),
+    0 12px 32px -12px color-mix(in srgb, var(--qs-text) 14%, transparent);
+}
+.qs-auth__body { padding: var(--qs-space-8); }
+.qs-auth__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--qs-space-5);
+  border-radius: var(--qs-radius-lg);
+  background: var(--qs-surface-subtle);
+  box-shadow: 0 0 0 1px var(--qs-border), var(--qs-shadow-xs);
+  color: var(--qs-text-muted);
+}
+.qs-auth__icon--success { color: var(--qs-success); background: var(--qs-success-soft); box-shadow: 0 0 0 1px var(--qs-success-border); }
+.qs-auth__icon--warning { color: var(--qs-warning); background: var(--qs-warning-soft); box-shadow: 0 0 0 1px var(--qs-warning-border); }
+.qs-auth__icon--danger { color: var(--qs-danger); background: var(--qs-danger-soft); box-shadow: 0 0 0 1px var(--qs-danger-border); }
+.qs-auth__icon--accent { color: var(--qs-accent); background: var(--qs-accent-softer); box-shadow: 0 0 0 1px var(--qs-accent-border); }
+
 .qs-auth__title {
   margin: 0;
-  font-family: var(--qs-font-display);
-  font-weight: 400;
-  font-size: var(--qs-text-display-s);
-  line-height: var(--qs-leading-display-s);
-  letter-spacing: var(--qs-tracking-display);
+  font: var(--qs-weight-display) var(--qs-text-display-s) / var(--qs-leading-display-s) var(--qs-font-display);
+  letter-spacing: var(--qs-tracking-display-s);
+  text-wrap: pretty;
 }
-.qs-auth__lede { margin: 8px 0 0; color: var(--qs-text-muted); font-size: var(--qs-text-ui); line-height: var(--qs-leading-body); }
-.qs-auth__form { display: flex; flex-direction: column; gap: var(--qs-space-4); margin-top: var(--qs-space-6); }
-.qs-auth__form > .qs-btn { margin-top: var(--qs-space-2); }
+.qs-auth__lede {
+  margin: var(--qs-space-2) 0 0;
+  color: var(--qs-text-muted);
+  font-size: var(--qs-text-ui);
+  line-height: var(--qs-leading-body);
+  text-wrap: pretty;
+}
+.qs-auth__lede strong { color: var(--qs-text); font-weight: var(--qs-weight-medium); }
+
+.qs-auth__form { display: flex; flex-direction: column; gap: var(--qs-space-5); margin-top: var(--qs-space-6); }
+.qs-auth__form > .qs-btn--block { margin-top: var(--qs-space-1); }
+.qs-auth__stack { display: flex; flex-direction: column; gap: var(--qs-space-3); margin-top: var(--qs-space-6); }
+
+/* Card footer strip ("New to Quillsign? Create an account"). */
 .qs-auth__footer {
-  margin: var(--qs-space-6) 0 0;
-  padding-top: var(--qs-space-5);
+  margin: 0;
+  padding: var(--qs-space-4) var(--qs-space-8);
   border-top: 1px solid var(--qs-divider);
-  font-size: var(--qs-text-small);
+  background: var(--qs-surface-subtle);
+  font-size: var(--qs-text-ui);
   color: var(--qs-text-muted);
   text-align: center;
 }
+
+.qs-auth a.qs-auth__link,
 .qs-auth__footer a,
 .qs-auth__aside a,
-.qs-auth__aside-link { color: var(--qs-text-link); font-weight: var(--qs-weight-medium); }
-.qs-auth__aside-link { font-size: var(--qs-text-small); text-decoration: none; }
-.qs-auth__aside-link:hover { text-decoration: underline; }
-.qs-auth__aside { margin: var(--qs-space-6) 0 0; font-size: var(--qs-text-small); color: var(--qs-text-muted); text-align: center; }
-.qs-auth__terms { display: flex; flex-direction: column; gap: 6px; }
-.qs-auth__terms .qs-check { font-size: var(--qs-text-small); color: var(--qs-text-muted); }
-.qs-auth__muted { margin: 0; font-size: var(--qs-text-small); color: var(--qs-text-muted); line-height: var(--qs-leading-body); }
-.qs-auth__status { display: flex; align-items: center; gap: 10px; margin: var(--qs-space-5) 0 0; font-size: var(--qs-text-body); }
-.qs-auth__status .qs-spinner { color: var(--qs-accent); }
-.qs-auth__ok { color: var(--qs-success); }
-@media (max-width: 479.98px) {
-  .qs-auth { padding-top: var(--qs-space-8); }
-  .qs-auth__card { padding: var(--qs-space-6) var(--qs-space-5); border-radius: var(--qs-radius-xl); }
+.qs-auth__legal a,
+.qs-auth__muted a,
+.qs-auth__terms a {
+  color: var(--qs-text-link);
+  font-weight: var(--qs-weight-medium);
+  text-decoration: none;
+  text-underline-offset: 3px;
 }
+.qs-auth a.qs-auth__link:hover,
+.qs-auth__footer a:hover,
+.qs-auth__aside a:hover,
+.qs-auth__legal a:hover,
+.qs-auth__muted a:hover,
+.qs-auth__terms a:hover { color: var(--qs-text-link-hover); text-decoration: underline; }
+.qs-auth__link--small { font-size: var(--qs-text-small); }
+
+/* "or" divider between password and SSO. */
+.qs-auth__divider {
+  display: flex;
+  align-items: center;
+  gap: var(--qs-space-3);
+  margin: calc(var(--qs-space-1) * -1) 0;
+  color: var(--qs-text-subtle);
+  font-size: var(--qs-text-caption);
+  line-height: var(--qs-leading-caption);
+}
+.qs-auth__divider::before,
+.qs-auth__divider::after { content: ''; flex: 1; height: 1px; background: var(--qs-divider); }
+
+.qs-auth__terms { display: flex; flex-direction: column; gap: 6px; }
+.qs-auth__terms .qs-check { font-size: var(--qs-text-small); color: var(--qs-text-muted); line-height: var(--qs-leading-small); }
+
+.qs-auth__muted { margin: 0; font-size: var(--qs-text-small); color: var(--qs-text-muted); line-height: var(--qs-leading-body); text-wrap: pretty; }
+.qs-auth__center { text-align: center; }
+
+.qs-auth__status { display: flex; align-items: center; gap: 10px; margin: var(--qs-space-6) 0 0; font-size: var(--qs-text-ui); color: var(--qs-text-muted); }
+.qs-auth__status .qs-spinner { color: var(--qs-accent); }
+
+/* Progressive disclosure ("Setting up this server?"). */
+.qs-auth__disclosure { border-radius: var(--qs-radius-md); }
+.qs-auth__disclosure > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--qs-radius-sm);
+  color: var(--qs-text-muted);
+  font-size: var(--qs-text-small);
+  font-weight: var(--qs-weight-medium);
+  transition: color var(--qs-duration-fast) var(--qs-ease-out);
+}
+.qs-auth__disclosure > summary::-webkit-details-marker { display: none; }
+.qs-auth__disclosure > summary:hover { color: var(--qs-text); }
+.qs-auth__disclosure > summary:focus-visible { outline: var(--qs-focus-outline); outline-offset: 2px; }
+.qs-auth__disclosure > summary svg { transition: transform var(--qs-duration-fast) var(--qs-ease-out); }
+.qs-auth__disclosure[open] > summary svg { transform: rotate(90deg); }
+.qs-auth__disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qs-space-3);
+  margin-top: var(--qs-space-3);
+  padding: var(--qs-space-4);
+  border-radius: var(--qs-radius-md);
+  background: var(--qs-surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--qs-divider);
+}
+.qs-auth__mono input { font-family: var(--qs-font-mono); font-size: var(--qs-text-small); letter-spacing: 0; }
+
+/* Key facts (invitation): label left, value right, hairlines between. */
+.qs-auth__facts {
+  margin: var(--qs-space-6) 0 0;
+  border-radius: var(--qs-radius-md);
+  box-shadow: inset 0 0 0 1px var(--qs-divider);
+  background: var(--qs-surface-subtle);
+}
+.qs-auth__fact { display: flex; justify-content: space-between; gap: var(--qs-space-4); padding: 10px var(--qs-space-4); font-size: var(--qs-text-ui); }
+.qs-auth__fact + .qs-auth__fact { border-top: 1px solid var(--qs-divider); }
+.qs-auth__fact dt { color: var(--qs-text-muted); }
+.qs-auth__fact dd { margin: 0; min-width: 0; overflow-wrap: anywhere; text-align: right; font-weight: var(--qs-weight-medium); }
+.qs-auth__fact-sub { display: block; color: var(--qs-text-muted); font-size: var(--qs-text-small); font-weight: 400; }
+
+/* Workspace monogram for invitations (neutral, never accent). */
+.qs-auth__monogram {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--qs-space-5);
+  border-radius: 10px;
+  background: var(--qs-inverse-bg);
+  color: var(--qs-inverse-text);
+  font-weight: var(--qs-weight-semibold);
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+/* Under the card. */
+.qs-auth__aside {
+  align-self: center;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--qs-space-4));
+  margin: var(--qs-space-6) 0 0;
+  font-size: var(--qs-text-small);
+  color: var(--qs-text-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+.qs-auth__aside a { white-space: nowrap; }
+
+.qs-auth__legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--qs-space-1) var(--qs-space-5);
+  margin-top: auto;
+  padding: var(--qs-space-12) 0 var(--qs-space-6);
+  font-size: var(--qs-text-caption);
+  color: var(--qs-text-subtle);
+}
+.qs-auth__legal a { color: var(--qs-text-muted); font-weight: var(--qs-weight-regular); }
+
+@media (max-width: 479.98px) {
+  .qs-auth { padding-top: var(--qs-space-10); }
+  .qs-auth__logo { margin-bottom: var(--qs-space-6); }
+  .qs-auth__body { padding: var(--qs-space-6) var(--qs-space-5); }
+  .qs-auth__footer { padding: var(--qs-space-4) var(--qs-space-5); }
+}
+
+.qs-auth__back { align-self: center; }
+.qs-auth__optional { color: var(--qs-text-muted); font-weight: var(--qs-weight-regular); }
+.qs-auth__skeleton-badge { display: block; margin-bottom: var(--qs-space-5); }
+.qs-auth__title .qs-skeleton { display: block; }
+.qs-auth__muted code { font-family: var(--qs-font-mono); font-size: 0.92em; color: var(--qs-text); }

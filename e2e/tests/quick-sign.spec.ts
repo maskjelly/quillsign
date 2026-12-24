@@ -62,3 +62,42 @@ test('signs a PDF entirely in the browser', async ({ page }) => {
   }
   expect(requests.filter((r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api'))).toHaveLength(0)
 })
+
+test('stamps non-Latin text as real text with the bundled font, still client-only', async ({ page }) => {
+  const requests: Request[] = []
+  page.on('request', (r) => requests.push(r))
+
+  await page.goto('/')
+  await page.locator('input[type=file]').first().setInputFiles({ name: FILE_NAME, mimeType: 'application/pdf', buffer: readFileSync(fixture) })
+  const pageEl = page.locator('.page').first()
+  await expect(pageEl).toBeVisible()
+
+  // Latin text alone never fetches the unicode font.
+  await page.getByRole('button', { name: /^Text/ }).click()
+  await pageEl.click({ position: { x: 120, y: 100 } })
+  await page.keyboard.type('Ada Lovelace')
+  await page.keyboard.press('Escape')
+  let download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /^Download/ }).click()
+  await download
+  expect(requests.some((r) => /NotoSans/i.test(r.url()))).toBe(false)
+
+  // Greek + Cyrillic: Noto Sans is fetched once from this site and embedded.
+  await page.getByRole('button', { name: /^Text/ }).click()
+  await pageEl.click({ position: { x: 120, y: 160 } })
+  await page.keyboard.type('Αθήνα Москва')
+  await page.keyboard.press('Escape')
+  download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /^Download/ }).click()
+  const bytes = readFileSync((await (await download).path())!)
+  expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-')
+  const fontRequests = requests.filter((r) => /NotoSans/i.test(r.url()))
+  expect(fontRequests).toHaveLength(1)
+  expect(fontRequests[0]!.method()).toBe('GET')
+  expect(new URL(fontRequests[0]!.url()).origin).toBe(new URL(page.url()).origin)
+
+  for (const r of requests) {
+    expect(r.url()).not.toContain('qs-e2e-private-lease')
+    expect(r.postDataBuffer()?.includes('%PDF') ?? false).toBe(false)
+  }
+})

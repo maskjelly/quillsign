@@ -15,6 +15,7 @@ export const storageKeys = {
   completed: (envelopeId: string) => `completed/${envelopeId}.pdf`,
   certificate: (envelopeId: string) => `certificates/${envelopeId}.pdf`,
   signature: (envelopeId: string, signatureId: string) => `signatures/${envelopeId}/${signatureId}.png`,
-  brandingLogo: (workspaceId: string, ext: 'png' | 'jpg') => `branding/${workspaceId}/logo.${ext}`,
+  /** One immutable key per logo revision (never overwritten; superseded revisions are deleted). */
+  brandingLogo: (workspaceId: string, revision: string, ext: 'png' | 'jpg') => `branding/${workspaceId}/logo-${revision}.${ext}`,
   templateDocument: (templateId: string, documentId: string) => `templates/${templateId}/${documentId}.pdf`,
 }

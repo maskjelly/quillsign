@@ -1,7 +1,9 @@
-import type { EnvelopeStatus, VerifyResult } from '@quillsign/core'
+import type { EnvelopeStatus, VerifyResult, VerifySummary } from '@quillsign/core'
 import { and, eq, ne } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
-import { documents, envelopes } from '../envelopes/schema'
+import { documents, envelopes, recipients } from '../envelopes/schema'
+import { filesPurgedAt } from '../retention/service'
+import { auditTrail } from './service'
 
 // Public document verification (docs/ARCHITECTURE.md §6.4, §10.6; task #8). Receives only a hash, never bytes.
 // Drafts are never matched: a document only becomes verifiable once it was sent.
@@ -14,7 +16,36 @@ function result(match: 'original' | 'completed' | 'certificate', hit: Hit): Veri
   return { match, envelopeId: hit.id, title: hit.title, status: hit.status, completedAt: hit.completedAt?.toISOString() ?? null }
 }
 
+/**
+ * The match plus, when retention purged the envelope's files, when that happened (task #100), and an evidence
+ * summary (task #167). No match stays exactly { match: 'none' }.
+ */
 export async function verifyHash(db: Db, sha256: string): Promise<VerifyResult> {
+  const res = await matchHash(db, sha256)
+  if (res.match === 'none') return res
+  const [purgedAt, summary] = await Promise.all([filesPurgedAt(db, res.envelopeId), evidenceSummary(db, res.envelopeId)])
+  return { ...res, ...(purgedAt ? { filesPurgedAt: purgedAt.toISOString() } : {}), summary }
+}
+
+/**
+ * Counts and timestamps only: this endpoint is public, so no names, emails, IPs or event details leave here.
+ * chainValid is a fresh check of the trail against its recorded head, the same verdict the audit API gives.
+ */
+export async function evidenceSummary(db: Db, envelopeId: string): Promise<VerifySummary> {
+  const [[envelope], signerRows, trail] = await Promise.all([
+    db.select({ sentAt: envelopes.sentAt }).from(envelopes).where(eq(envelopes.id, envelopeId)).limit(1),
+    db.select({ status: recipients.status }).from(recipients).where(and(eq(recipients.envelopeId, envelopeId), eq(recipients.role, 'signer'))),
+    auditTrail(db, envelopeId),
+  ])
+  return {
+    sentAt: envelope?.sentAt?.toISOString() ?? null,
+    signers: { total: signerRows.length, signed: signerRows.filter((r) => r.status === 'signed').length },
+    auditEvents: trail.events.length,
+    chainValid: trail.chain.valid,
+  }
+}
+
+async function matchHash(db: Db, sha256: string): Promise<VerifyResult> {
   const [completed] = await db
     .select(envelopeCols)
     .from(envelopes)

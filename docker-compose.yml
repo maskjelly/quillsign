@@ -1,0 +1,81 @@
+# Quillsign self-hosting example. Full guide: docs/SELF_HOSTING.md
+#
+#   1. Put your settings in a .env file next to this file (at least APP_URL and SMTP_URL, see below).
+#   2. docker compose up -d --build
+#   3. docker compose logs quillsign   -> copy the one-time setup token, then sign up as the first administrator.
+#
+# Try it locally without a real mail server (Mailpit catches every email; web UI on http://localhost:8025):
+#   SMTP_URL=smtp://mailpit:1025 docker compose --profile mailtest up -d --build
+#
+# Compose fills ${VAR} from your shell and from the .env file in this directory. Only the variables listed
+# under `environment:` reach the container.
+
+name: quillsign
+
+services:
+  quillsign:
+    build:
+      context: .
+      args:
+        # full = community + commercial features (locked until a license key is set); community = no ee/ code.
+        QUILLSIGN_EDITION: ${QUILLSIGN_EDITION:-full}
+    image: quillsign:${QUILLSIGN_EDITION:-full}
+    restart: unless-stopped
+    ports:
+      # Published on loopback only: put a TLS reverse proxy in front (docs/SELF_HOSTING.md, "Reverse proxy").
+      # Use "8080:8080" to expose it directly on all interfaces.
+      - "${QUILLSIGN_BIND:-127.0.0.1}:${QUILLSIGN_PORT:-8080}:8080"
+    environment:
+      # Public URL people open (scheme + host [+ port], no path). Used in email links, cookies and CSRF checks.
+      # https:// makes session cookies Secure.
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      # Outgoing mail. smtp://user:pass@host:587 (STARTTLS) or smtps://user:pass@host:465 (implicit TLS).
+      # URL-encode special characters in the user name and password.
+      MAIL_DRIVER: smtp
+      SMTP_URL: ${SMTP_URL:?Set SMTP_URL in .env, e.g. smtp://user:pass@smtp.example.com:587 (see docs/SELF_HOSTING.md)}
+      MAIL_FROM: ${MAIL_FROM:-Quillsign <no-reply@example.com>}
+      # Number of reverse proxies in front of the container (1 for one nginx/Caddy/Traefik), or their addresses.
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      # Optional: a fixed setup token (>= 24 chars) for the first administrator instead of the logged one.
+      ADMIN_BOOTSTRAP_TOKEN: ${ADMIN_BOOTSTRAP_TOKEN:-}
+      # Optional: Enterprise license key (qsl1....). Empty = Community features.
+      QUILLSIGN_LICENSE_KEY: ${QUILLSIGN_LICENSE_KEY:-}
+      # 1 = run as Community edition even though the image contains ee/ code.
+      QUILLSIGN_DISABLE_EE: ${QUILLSIGN_DISABLE_EE:-0}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Already set by the image: NODE_ENV=production, PORT=8080, HOST=0.0.0.0, DATA_DIR=/data,
+      # QUILLSIGN_MODE=selfhost, DB_AUTO_PUSH=1.
+    volumes:
+      # The SQLite database and every stored PDF. Back this up (docs/SELF_HOSTING.md, "Backups").
+      - quillsign-data:/data
+    # Hardening: nothing outside /data is writable, no extra privileges.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # Local mail catcher for trying Quillsign out. Only started with `--profile mailtest`.
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: ["mailtest"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  quillsign-data:

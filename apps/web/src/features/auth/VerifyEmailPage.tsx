@@ -40,7 +40,7 @@ export default function VerifyEmailPage() {
 
   if (state.kind === 'checking')
     return (
-      <AuthLayout title="Verifying your email" hideQuickSign>
+      <AuthLayout title="Verifying your email" lede="Checking the link from your inbox." hideQuickSign>
         <p className="qs-auth__status" role="status">
           <Spinner /> One moment…
         </p>
@@ -49,11 +49,14 @@ export default function VerifyEmailPage() {
 
   if (state.kind === 'verified')
     return (
-      <AuthLayout title="Email verified" hideQuickSign>
-        <div className="qs-auth__form">
-          <p className="qs-auth__status">
-            <CircleCheck size={20} aria-hidden className="qs-auth__ok" /> You can now send envelopes for signature.
-          </p>
+      <AuthLayout
+        icon={<CircleCheck size={20} />}
+        iconTone="success"
+        title="Email verified"
+        lede="Thanks for confirming. You can now send envelopes for signature."
+        hideQuickSign
+      >
+        <div className="qs-auth__stack">
           <LinkButton to={session ? '/dashboard' : '/login'} variant="primary" size="lg" block>
             {session ? 'Go to envelopes' : 'Sign in'}
           </LinkButton>
@@ -62,11 +65,14 @@ export default function VerifyEmailPage() {
     )
 
   return (
-    <AuthLayout title="We couldn’t verify your email" hideQuickSign>
-      <div className="qs-auth__form">
-        <p className="qs-auth__status">
-          <MailWarning size={20} aria-hidden /> {state.message}
-        </p>
+    <AuthLayout
+      icon={<MailWarning size={20} />}
+      iconTone="warning"
+      title="We couldn’t verify your email"
+      lede={state.message}
+      hideQuickSign
+    >
+      <div className="qs-auth__stack">
         {session ? <ResendButton /> : (
           <LinkButton to="/login?next=%2Fsettings%2Fprofile" variant="primary" size="lg" block>
             Sign in to get a new link

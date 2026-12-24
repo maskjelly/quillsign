@@ -11,7 +11,7 @@ import { recipientActor, recordEvent, requestMeta, runInTx } from '../audit/serv
 import { derivedFilename, findDocument, pdfResponse } from '../envelopes/documents'
 import { getEnvelopeRow } from '../envelopes/load'
 import { readFileById } from '../files/service'
-import { assertSignScope, assertUnlocked, closedMessage, resolveSignerToken, startSignerSession, type SignerContext } from './resolve'
+import { assertSignScope, assertUnlocked, closedMessage, resolveSignerToken, setSignerCookie, withAccessCode, type SignerContext } from './resolve'
 import { checkAccessCode, declineSigning, giveConsent, markViewed, submitSigning } from './service'
 import { buildSignerView } from './view'
 
@@ -29,7 +29,7 @@ async function viewJson(c: Context<AppEnv>, ctx: SignerContext) {
 
 /** Reload the envelope + recipients after a state change, keeping the token and unlock state. */
 async function refresh(c: Context<AppEnv>, ctx: SignerContext): Promise<SignerContext> {
-  return { ...(await resolveSignerToken(c, c.req.param('token') ?? '')), unlocked: ctx.unlocked }
+  return withAccessCode(await resolveSignerToken(c, c.req.param('token') ?? ''), ctx.accessCodePassed)
 }
 
 export function signingRoutes() {
@@ -59,8 +59,8 @@ export function signingRoutes() {
         if (outcome.attemptsLeft === 0) throw new AppError('access_code_locked', 'Too many wrong access codes. Ask the sender to unlock this link.')
         throw new AppError('access_code_required', 'That access code is not correct.', { attemptsLeft: outcome.attemptsLeft })
       }
-      if (ctx.recipient.accessCodeHash) await startSignerSession(c, deps, ctx.recipient.id)
-      const unlocked = { ...ctx, unlocked: true }
+      if (outcome.session) setSignerCookie(c, deps, outcome.session) // created in the same transaction as the pass (#91)
+      const unlocked = withAccessCode(ctx, true) // still locked while an SMS code is pending (ee)
       await markViewed(deps, unlocked, requestMeta(c))
       return viewJson(c, unlocked)
     },
@@ -89,6 +89,11 @@ export function signingRoutes() {
   r.post('/:token/submit', async (c) => {
     const deps = c.get('deps')
     const ctx = await ctxFor(c)
+    if (ctx.scope !== 'sign' && ctx.recipient.status === 'signed') {
+      // A retried submit (e.g. the final response was lost and the link now has download scope): §10.5 says 409.
+      assertUnlocked(ctx)
+      throw new AppError('invalid_state', 'You have already finished this document.')
+    }
     assertSignScope(ctx)
     assertUnlocked(ctx)
     const input = await parseJson(c, submitSigningRequestSchema)

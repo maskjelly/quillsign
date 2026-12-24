@@ -7,12 +7,16 @@ import type { FontSet } from './pdf/fonts'
 // Node-only helpers (the single core file allowed to touch node:*; decision arch:layout). Import it as
 // '@quillsign/core/fonts-node' from the server and tests, never from browser code.
 
-/** Bundled fonts (SIL OFL 1.1, licence files alongside in packages/core/assets/fonts). */
+/**
+ * Bundled fonts (SIL OFL 1.1, licence files alongside in packages/core/assets/fonts). Design v2 (DESIGN.md
+ * §5.13): Inter Display SemiBold title, Inter Regular/SemiBold text, Geist Mono for ids and hashes, Noto Sans
+ * for scripts Inter does not cover.
+ */
 export const FONT_FILES = {
   unicode: ['NotoSans-Regular.ttf'],
-  display: 'InstrumentSerif-Regular.ttf',
-  ui: 'Geist-Regular.ttf',
-  uiMedium: 'Geist-Medium.ttf',
+  display: 'InterDisplay-SemiBold.ttf',
+  ui: 'Inter-Regular.ttf',
+  uiMedium: 'Inter-SemiBold.ttf',
   mono: 'GeistMono-Regular.ttf',
 } as const
 

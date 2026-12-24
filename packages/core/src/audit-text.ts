@@ -37,6 +37,18 @@ const SENTENCES: Record<AuditEventType, (e: Pick<AuditEvent, 'actor' | 'data'>) 
   'recipient.consented': (e) => `${who(e)} agreed to use electronic records and signatures.`,
   'recipient.access_code_passed': (e) => `${who(e)} entered the correct access code.`,
   'recipient.access_code_failed': (e) => `${who(e)} entered a wrong access code.`,
+  'recipient.sms_sent': (e) => {
+    const phone = str(e.data.phoneMasked)
+    return phone ? `A verification code was texted to ${who(e)} at ${phone}.` : `A verification code was texted to ${who(e)}.`
+  },
+  'recipient.embedded_session': (e) => {
+    const key = str(e.data.apiKeyName)
+    const app = key ? `${actorName(e.actor.label)}'s app (API key “${key}”)` : `${actorName(e.actor.label)}'s app`
+    return `${app} confirmed the identity of ${who(e)} and opened an embedded signing session.`
+  },
+  'recipient.sms_verified': (e) => `${who(e)} entered the correct text-message code.`,
+  'recipient.sms_failed': (e) =>
+    e.data.reason === 'delivery_failed' ? `The verification text to ${who(e)} could not be delivered.` : `${who(e)} entered a wrong text-message code.`,
   'recipient.signed': (e) => `${who(e)} signed.`,
   'recipient.declined': (e) => withReason(`${who(e)} declined to sign.`, e.data.reason),
   'recipient.reminded': (e) => `${actorName(e.actor.label)} sent a reminder to ${str(e.data.recipientName) ?? str(e.data.email) ?? 'a recipient'}.`,
@@ -53,6 +65,9 @@ const SENTENCES: Record<AuditEventType, (e: Pick<AuditEvent, 'actor' | 'data'>) 
     const file = str(e.data.filename)
     return file ? `${actorName(e.actor.label)} downloaded ${file}.` : `${actorName(e.actor.label)} downloaded the document.`
   },
+  'envelope.files_purged': () => 'The stored files were deleted under the retention policy. Their fingerprints (SHA-256) and this audit trail are kept.',
+  'envelope.legal_hold_placed': (e) => withReason(`${actorName(e.actor.label)} placed the envelope on legal hold.`, e.data.reason),
+  'envelope.legal_hold_released': (e) => withReason(`${actorName(e.actor.label)} released the legal hold.`, e.data.reason),
 }
 
 /** One plain-language sentence for an audit event, e.g. "Dana Okafor signed." */

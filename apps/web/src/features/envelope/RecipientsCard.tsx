@@ -1,24 +1,46 @@
-import type { Envelope, Recipient } from '@quillsign/core'
-import { Bell, Lock, Mail, Pencil } from 'lucide-react'
-import { Button, Card, plural, ProgressMeter, RecipientAvatar, RecipientStatusChip, signerProgress } from '../../ui'
-import { canCorrect, canRemind } from './eligibility'
+import type { Envelope, Recipient, RecipientReminderState } from '@quillsign/core'
+import { AppWindow, Bell, BellRing, Lock, Mail, Pencil } from 'lucide-react'
+import { Button, Card, formatDateTime, plural, ProgressMeter, RecipientAvatar, RecipientStatusChip, signerProgress, Tooltip } from '../../ui'
+import { canCorrect, canRemind, isEmbedded } from './eligibility'
 import { shortDate } from './kit'
 
 function statusDate(r: Recipient): string | null {
-  if (r.signedAt) return shortDate(r.signedAt)
-  if (r.declinedAt) return shortDate(r.declinedAt)
-  if (r.viewedAt) return shortDate(r.viewedAt)
-  if (r.invitedAt) return shortDate(r.invitedAt)
+  if (r.signedAt) return r.signedAt
+  if (r.declinedAt) return r.declinedAt
+  if (r.viewedAt) return r.viewedAt
+  if (r.invitedAt) return r.invitedAt
   return null
 }
 
-/** Recipients in routing order with status and per-row actions (DESIGN.md §5.10). */
+/** "Next reminder 27 Dec" / "2 automatic reminders sent" for a waiting signer (task #111). */
+function ReminderLine({ state }: { state: RecipientReminderState | undefined }) {
+  if (!state || (state.nextReminderAt == null && state.automaticSent === 0)) return null
+  const sent = state.automaticSent > 0 ? `${plural(state.automaticSent, 'automatic reminder')} sent` : null
+  return (
+    <span className="qsd-reminder">
+      <BellRing size={13} aria-hidden />
+      {state.nextReminderAt ? (
+        <span>
+          Next reminder <time dateTime={state.nextReminderAt} title={formatDateTime(state.nextReminderAt)}>{shortDate(state.nextReminderAt)}</time>
+          {sent && ` · ${sent}`}
+        </span>
+      ) : (
+        <span>{sent}</span>
+      )}
+    </span>
+  )
+}
+
+/** Recipients in routing order with status, progress and per-row actions (DESIGN.md §5.10, §1.4.6). */
 export function RecipientsCard({
   envelope,
+  reminders,
   onRemind,
   onCorrect,
 }: {
   envelope: Envelope
+  /** Per-signer automatic reminder state (sent envelopes). */
+  reminders?: RecipientReminderState[]
   onRemind: (r: Recipient) => void
   onCorrect: (r: Recipient) => void
 }) {
@@ -27,14 +49,22 @@ export function RecipientsCard({
   const draft = envelope.status === 'draft'
   const fieldCount = (id: string) => envelope.fields.filter((f) => f.recipientId === id).length
   const progress = signerProgress(envelope.recipients)
+  const reminderFor = (id: string) => reminders?.find((s) => s.recipientId === id)
   return (
-    <Card title="Recipients" className="qsd-recipients" actions={!draft && progress.total > 0 ? <ProgressMeter {...progress} /> : undefined}>
+    <Card
+      title="Recipients"
+      description={sequential ? 'Signing in order' : envelope.recipients.length > 1 ? 'Signing in any order' : undefined}
+      className="qsd-recipients"
+      actions={!draft && progress.total > 0 ? <ProgressMeter {...progress} /> : undefined}
+    >
       {ordered.length === 0 && <p className="qsx-hint">No recipients yet.</p>}
-      <ol className="qsd-people">
+      <ol className={ordered.some((r) => canRemind(envelope, r) || canCorrect(envelope, r)) ? 'qsd-people has-actions' : 'qsd-people'}>
         {ordered.map((r) => {
           const remindable = canRemind(envelope, r)
           const correctable = canCorrect(envelope, r)
           const when = statusDate(r)
+          const embedded = isEmbedded(r)
+          const waiting = envelope.status === 'sent' && r.role === 'signer' && (r.status === 'sent' || r.status === 'viewed')
           return (
             <li key={r.id} className="qsd-person">
               <span className="qsd-order" aria-hidden>
@@ -48,28 +78,43 @@ export function RecipientsCard({
                 </span>
               )}
               <div className="qsd-person-text">
-                <strong>
-                  {r.name}
-                  {r.hasAccessCode && <Lock size={13} aria-label="Access code required" className="qsd-lock" />}
-                </strong>
-                <span>{r.email}</span>
+                <span className="qsd-person-name">
+                  <strong>{r.name}</strong>
+                  {r.hasAccessCode && (
+                    <Tooltip content="Access code required">
+                      <Lock size={13} aria-label="Access code required" className="qsd-lock" />
+                    </Tooltip>
+                  )}
+                  {embedded && (
+                    <span className="qsd-tag" title="Signs inside your app (embedded). Never emailed a signing link.">
+                      <AppWindow size={12} aria-hidden />
+                      Embedded
+                    </span>
+                  )}
+                </span>
+                <span className="qsd-person-sub">
+                  {r.email}
+                  {r.role === 'signer' ? ` · ${plural(fieldCount(r.id), 'field')}` : ''}
+                </span>
                 {r.status === 'declined' && r.declineReason && <span className="qsd-decline">“{r.declineReason}”</span>}
+                {waiting && !embedded && <ReminderLine state={reminderFor(r.id)} />}
               </div>
               <div className="qsd-person-status">
-                {r.role === 'signer' && <span className="qsd-role">Signer · {plural(fieldCount(r.id), 'field')}</span>}
-                <span className="qsd-chip-line">
-                  {draft && r.role === 'signer' ? (
-                    <span className="qsd-not-sent">Not sent yet</span>
-                  ) : (
-                    <RecipientStatusChip status={r.status} role={r.role} />
-                  )}
-                  {when && r.role === 'signer' && !draft && <span className="qsd-when">{when}</span>}
-                </span>
+                {draft && r.role === 'signer' ? (
+                  <span className="qsd-not-sent">Not sent yet</span>
+                ) : (
+                  <RecipientStatusChip status={r.status} role={r.role} />
+                )}
+                {when && r.role === 'signer' && !draft && (
+                  <time className="qsd-when" dateTime={when} title={formatDateTime(when)}>
+                    {shortDate(when)}
+                  </time>
+                )}
               </div>
               {(remindable || correctable) && (
                 <div className="qsd-person-actions">
                   {remindable && (
-                    <Button size="sm" leadingIcon={<Bell size={14} aria-hidden />} onClick={() => onRemind(r)}>
+                    <Button size="sm" leadingIcon={<Bell size={14} aria-hidden />} onClick={() => onRemind(r)} aria-label={`Remind ${r.name}`}>
                       Remind
                     </Button>
                   )}

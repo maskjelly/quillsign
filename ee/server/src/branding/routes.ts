@@ -4,6 +4,7 @@ import {
   createRouter,
   notFound,
   parseJson,
+  recordOrgEventFor,
   requireAuth,
   requireFeature,
   validationFailed,
@@ -40,7 +41,7 @@ export function brandingRoutes(deps: Deps) {
     const { accentColor } = await parseJson(c, updateSchema)
     if (accentColor !== null) {
       if (!HEX_COLOR_RE.test(accentColor)) {
-        throw validationFailed([{ path: 'accentColor', message: 'Use a hex colour like #1c2f8f.' }])
+        throw validationFailed([{ path: 'accentColor', message: 'Use a hex colour like #2456e6.' }])
       }
       if (contrastWithWhite(accentColor) < MIN_CONTRAST_ON_WHITE) {
         const suggestion = suggestAccessibleAccent(accentColor)
@@ -51,6 +52,7 @@ export function brandingRoutes(deps: Deps) {
       }
     }
     const row = await setAccentColor(deps, auth.workspaceId, accentColor)
+    await recordOrgEventFor(c, { type: 'branding.updated', data: { accentColor } })
     return c.json<Branding>(toBranding(deps.config, row))
   })
 
@@ -69,13 +71,16 @@ export function brandingRoutes(deps: Deps) {
     const type = sniffImageType(bytes)
     if (!type) throw new AppError('unsupported_media_type', 'Logos must be PNG or JPEG images (SVG is not accepted).')
     const row = await setLogo(deps, auth.workspaceId, bytes, type)
+    await recordOrgEventFor(c, { type: 'branding.updated', data: { logo: 'uploaded', contentType: type, sizeBytes: bytes.byteLength } })
     return c.json<Branding>(toBranding(deps.config, row))
   })
 
   r.delete('/logo', requireFeature('branding'), async (c) => {
     const auth = requireAuth(c)
     assertCanEdit(auth)
-    return c.json<Branding>(toBranding(deps.config, await deleteLogo(deps, auth.workspaceId)))
+    const row = await deleteLogo(deps, auth.workspaceId)
+    await recordOrgEventFor(c, { type: 'branding.updated', data: { logo: 'removed' } })
+    return c.json<Branding>(toBranding(deps.config, row))
   })
 
   return r

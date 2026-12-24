@@ -4,19 +4,25 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Plus, RotateCw } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { editEnvelopePath, envelopePath, ROUTES } from '../../app/routes'
-import { deleteEnvelope, getSignLink, isApiClientError, listEnvelopes, voidEnvelope } from '../../lib/api'
+import { deleteEnvelope, isApiClientError, listEnvelopes, voidEnvelope } from '../../lib/api'
 import { useEntitlements } from '../../lib/session'
 import {
-  AvatarGroup, Button, plural, ConfirmDialog, formatDate, formatDateTime, formatRelative, LinkButton, Notice, Pagination,
-  ProgressMeter, SearchField, signerProgress, StatusBadge, Table, Tabs, useToast, type Column,
+  AvatarGroup, Button, plural, ConfirmDialog, CopyableId, FilterChip, formatDate, formatDateTime, formatRelative, LinkButton, Notice, Pagination,
+  ProgressMeter, SearchField, signerProgress, StatusBadge, Table, Tabs, Tooltip, useHotkey, useToast, type Column,
 } from '../../ui'
 import { EmptyEnvelopes } from './EmptyEnvelopes'
 import { EnvelopeRowMenu, type RowAction } from './EnvelopeRowMenu'
-import { FILTERS, isFilter, PAGE_SIZE, viewOf, type FilterValue } from './filters'
+import {
+  DATE_RANGES, FILTERS, isDateRange, isFilter, isSender, PAGE_SIZE, rangeStart, SENDERS, viewOf,
+  type ChipFilters, type FilterValue,
+} from './filters'
+import { OverviewTiles } from './OverviewTiles'
 import { envelopeListKey, envelopesKey, useEnvelopeCount } from './queries'
+import { SignNowNotice } from './SignNowNotice'
+import { useSignNow } from './signNow'
 import './dashboard.css'
 
-/** Envelopes list (DESIGN.md §5.5). Owner: frontend-shell (#16, list part). */
+/** Envelopes list (DESIGN.md §5.5 + §1.4). Owner: v2-dashboard (#140). */
 export default function DashboardPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
@@ -24,37 +30,54 @@ export default function DashboardPage() {
   const { toast } = useToast()
   const action = useEnvelopeCount('action_required')
   const waiting = useEnvelopeCount('waiting')
+  const { signNow, signingId, problem, dismiss } = useSignNow()
 
   const statusParam = params.get('status')
   const q = params.get('q') ?? ''
   // Default view: Action required if non-empty, else All (decided once the count is known).
   const filter: FilterValue | null = isFilter(statusParam) ? statusParam : action.isLoading ? null : action.count ? 'action' : 'all'
+  const sentParam = params.get('sent')
+  const senderParam = params.get('sender')
+  const chips: ChipFilters = { sent: isDateRange(sentParam) ? sentParam : null, sender: isSender(senderParam) ? senderParam : null }
+  const chipsActive = !!(chips.sent || chips.sender)
+
+  const setParam = (key: string, value: string | null, replace = false) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p)
+        if (value) next.set(key, value)
+        else next.delete(key)
+        return next
+      },
+      { replace },
+    )
 
   const [search, setSearch] = useState(q)
   useEffect(() => setSearch(q), [q])
   useEffect(() => {
     if (search.trim() === q) return
-    const t = window.setTimeout(() => {
-      setParams(
-        (p) => {
-          const next = new URLSearchParams(p)
-          if (search.trim()) next.set('q', search.trim())
-          else next.delete('q')
-          return next
-        },
-        { replace: true },
-      )
-    }, 250)
+    const t = window.setTimeout(() => setParam('q', search.trim() || null, true), 250)
     return () => window.clearTimeout(t)
-  }, [search, q, setParams])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setParam is recreated each render; q/search drive this
+  }, [search, q])
 
-  // Cursor stack for Previous/Next; reset whenever the filter or search changes.
+  // "n" opens the composer (DESIGN.md §1.4.11); "/" is handled by the SearchField.
+  useHotkey('n', () => navigate(ROUTES.newEnvelope))
+
+  // Cursor stack for Previous/Next; reset whenever the filter, search or chips change.
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined])
-  useEffect(() => setCursors([undefined]), [filter, q])
+  useEffect(() => setCursors([undefined]), [filter, q, chips.sent, chips.sender])
   const page = cursors.length - 1
 
   const query: ListEnvelopesQuery | null = filter
-    ? { view: viewOf(filter), q: q || undefined, cursor: cursors[page], limit: PAGE_SIZE }
+    ? {
+        view: viewOf(filter),
+        q: q || undefined,
+        cursor: cursors[page],
+        limit: PAGE_SIZE,
+        ...(chips.sent && { sentAfter: rangeStart(chips.sent).toISOString() }),
+        ...(chips.sender && { sender: chips.sender }),
+      }
     : null
   const list = useQuery({
     queryKey: envelopeListKey(query ?? {}),
@@ -63,30 +86,9 @@ export default function DashboardPage() {
     placeholderData: keepPreviousData,
   })
 
-  const setFilter = (value: FilterValue) =>
-    setParams((p) => {
-      const next = new URLSearchParams(p)
-      next.set('status', value)
-      return next
-    })
+  const setFilter = (value: FilterValue) => setParam('status', value)
 
   const [pending, setPending] = useState<{ kind: RowAction; envelope: EnvelopeSummary } | null>(null)
-  const [signingId, setSigningId] = useState<string | null>(null)
-
-  const signNow = async (e: EnvelopeSummary) => {
-    setSigningId(e.id)
-    try {
-      const { url } = await getSignLink(e.id)
-      window.location.assign(url)
-    } catch (err) {
-      setSigningId(null)
-      toast({
-        tone: 'error',
-        message: isApiClientError(err, 'not_your_turn') ? 'It isn’t your turn to sign this one yet.' : 'Couldn’t open the signing page. Try again.',
-      })
-      void client.invalidateQueries({ queryKey: envelopesKey })
-    }
-  }
 
   const confirmAction = async (reason: string) => {
     if (!pending) return
@@ -99,119 +101,186 @@ export default function DashboardPage() {
   }
 
   const columns: Column<EnvelopeSummary>[] = [
-      {
-        key: 'title',
-        header: 'Title',
-        mobile: 'primary',
-        cell: (e) => (
-          <div className="qs-envs__title-cell">
-            <Link to={e.status === 'draft' ? editEnvelopePath(e.id) : envelopePath(e.id)} className="qs-envs__title">
-              {e.title || 'Untitled envelope'}
-            </Link>
-            <span className="qs-envs__to">{recipientLine(e)}</span>
+    {
+      key: 'title',
+      header: 'Envelope',
+      mobile: 'primary',
+      className: 'qs-envs__c-title',
+      cell: (e) => (
+        <div className="qs-envs__title-cell">
+          <Link to={e.status === 'draft' ? editEnvelopePath(e.id) : envelopePath(e.id)} className="qs-envs__title" title={e.title || undefined}>
+            {e.title || 'Untitled envelope'}
+          </Link>
+          <span className="qs-envs__to">{recipientLine(e)}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      width: '292px',
+      mobile: 'secondary',
+      className: 'qs-envs__c-status',
+      cell: (e) => (
+        <div className="qs-envs__status">
+          <StatusBadge status={e.status} actionRequired={e.actionRequired} />
+          {e.status === 'sent' && e.actionRequired && (
+            <Button size="sm" variant="secondary" loading={signingId === e.id} onClick={() => void signNow(e.id)}>
+              Sign now
+            </Button>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'recipients',
+      header: 'Recipients',
+      width: '172px',
+      mobile: 'meta',
+      className: 'qs-envs__c-recipients',
+      cell: (e) => {
+        const p = signerProgress(e.recipients)
+        if (e.recipients.length === 0) return <span className="qs-envs__none">None yet</span>
+        return (
+          <div className="qs-envs__recipients">
+            <AvatarGroup people={[...e.recipients].sort((a, b) => a.routingOrder - b.routingOrder)} max={3} />
+            {p.total > 0 && e.status !== 'draft' && <ProgressMeter done={p.done} total={p.total} label={`${p.done}/${p.total} signed`} />}
           </div>
-        ),
+        )
       },
-      {
-        key: 'status',
-        header: 'Status',
-        width: '210px',
-        mobile: 'secondary',
-        cell: (e) => (
-          <div className="qs-envs__status">
-            <StatusBadge status={e.status} actionRequired={e.actionRequired} />
-            {e.status === 'sent' && e.actionRequired && (
-              <Button size="sm" variant="secondary" loading={signingId === e.id} onClick={() => void signNow(e)}>
-                Sign now
-              </Button>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: 'recipients',
-        header: 'Recipients',
-        width: '190px',
-        cell: (e) => {
-          const p = signerProgress(e.recipients)
-          if (e.recipients.length === 0) return <span className="qs-envs__none">None yet</span>
-          return (
-            <div className="qs-envs__recipients">
-              <AvatarGroup people={[...e.recipients].sort((a, b) => a.routingOrder - b.routingOrder)} />
-              {p.total > 0 && e.status !== 'draft' && <ProgressMeter done={p.done} total={p.total} />}
-            </div>
-          )
-        },
-      },
-      {
-        key: 'updated',
-        header: 'Updated',
-        width: '120px',
-        cell: (e) => (
-          <time dateTime={e.updatedAt} title={formatDateTime(e.updatedAt)} className="qs-envs__time">
+    },
+    {
+      key: 'id',
+      header: 'ID',
+      width: '164px',
+      mobile: 'hidden',
+      className: 'qs-envs__c-id',
+      cell: (e) => <CopyableId value={e.id} label="envelope ID" head={8} tail={4} size="sm" className="qs-envs__id" />,
+    },
+    {
+      key: 'updated',
+      header: 'Updated',
+      width: '92px',
+      align: 'end',
+      mobile: 'meta',
+      className: 'qs-envs__c-updated',
+      cell: (e) => (
+        <Tooltip content={formatDateTime(e.updatedAt)}>
+          <time dateTime={e.updatedAt} className="qs-envs__time">
             {formatRelative(e.updatedAt)}
           </time>
-        ),
-      },
-      {
-        key: 'menu',
-        header: <span className="qs-visually-hidden">Actions</span>,
-        width: '52px',
-        align: 'end',
-        mobile: 'secondary',
-        cell: (e) => <EnvelopeRowMenu envelope={e} onAction={(kind, envelope) => setPending({ kind, envelope })} />,
-      },
+        </Tooltip>
+      ),
+    },
+    {
+      key: 'menu',
+      header: <span className="qs-visually-hidden">Actions</span>,
+      width: '48px',
+      align: 'end',
+      mobile: 'secondary',
+      className: 'qs-envs__c-menu',
+      cell: (e) => <EnvelopeRowMenu envelope={e} onAction={(kind, envelope) => setPending({ kind, envelope })} />,
+    },
   ]
 
   const items = list.data?.items ?? []
   const start = page * PAGE_SIZE + 1
   const hasNext = !!list.data?.nextCursor
+  const loading = !filter || list.isPending
+  // Nothing at all yet: the empty state teaches; metrics, tabs and filters would only be noise.
+  const firstRun = filter === 'all' && !q && !search && !chipsActive && !loading && !list.isError && items.length === 0 && page === 0
+  const resultLabel = loading || items.length === 0
+    ? null
+    : page === 0 && !hasNext
+      ? plural(items.length, 'result')
+      : `${start}–${start + items.length - 1}${hasNext ? '' : ` of ${start + items.length - 1}`}`
 
   return (
     <div className="qs-page qs-envs">
-      <header className="qs-page__head">
-        <h1 className="qs-page__title">Envelopes</h1>
-        <LinkButton to={ROUTES.newEnvelope} variant="primary" leadingIcon={<Plus aria-hidden />} className="qs-envs__new">
-          New envelope
-        </LinkButton>
+      <header className="qs-page__head qs-envs__head">
+        <div>
+          <h1 className="qs-page__title">Envelopes</h1>
+          <p className="qs-page__lede">Send PDFs for signature and track every step.</p>
+        </div>
+        {!firstRun && (
+          <LinkButton to={ROUTES.newEnvelope} variant="primary" leadingIcon={<Plus aria-hidden />} className="qs-envs__new" title="New envelope (N)">
+            New envelope
+          </LinkButton>
+        )}
       </header>
 
       <QuotaNotice />
+      {problem && <SignNowNotice problem={problem} onDismiss={dismiss} onRetry={() => void signNow(problem.envelopeId)} className="qs-envs__notice" />}
 
-      <div className="qs-envs__toolbar">
-        <Tabs
-          variant="pills"
-          label="Filter envelopes"
-          controls="envelope-list"
-          value={filter ?? 'all'}
-          onChange={setFilter}
-          items={FILTERS.map((f) => ({
-            value: f.value,
-            label: f.label,
-            count: f.value === 'action' ? action.label : f.value === 'waiting' ? waiting.label : undefined,
-          }))}
-        />
-        <SearchField
-          className="qs-envs__search"
-          value={search}
-          onValueChange={setSearch}
-          label="Search envelopes"
-          placeholder="Search by title or recipient"
-          shortcut
-        />
-      </div>
+      {!firstRun && <OverviewTiles onSelect={setFilter} />}
 
-      <div id="envelope-list" role="tabpanel" aria-label={FILTERS.find((f) => f.value === filter)?.label ?? 'Envelopes'}>
+      {!firstRun && (
+        <div className="qs-envs__controls">
+          <div className="qs-envs__tabs">
+            <Tabs
+              variant="pills"
+              label="Filter envelopes by status"
+              controls="envelope-list"
+              value={filter ?? 'all'}
+              onChange={setFilter}
+              items={FILTERS.map((f) => ({
+                value: f.value,
+                label: f.label,
+                count: f.value === 'action' ? action.label : f.value === 'waiting' ? waiting.label : undefined,
+              }))}
+            />
+          </div>
+
+          <div className="qs-envs__toolbar">
+            <SearchField
+              className="qs-envs__search"
+              value={search}
+              onValueChange={setSearch}
+              label="Search envelopes"
+              placeholder="Search by title or recipient"
+              shortcut
+            />
+            <div className="qs-envs__chips" role="group" aria-label="Filters">
+              <FilterChip label="Date sent" options={[...DATE_RANGES]} value={chips.sent} onChange={(v) => setParam('sent', v)} />
+              <FilterChip label="Sender" options={[...SENDERS]} value={chips.sender} onChange={(v) => setParam('sender', v)} />
+              {chipsActive && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  onClick={() =>
+                    setParams((p) => {
+                      const next = new URLSearchParams(p)
+                      next.delete('sent')
+                      next.delete('sender')
+                      return next
+                    })
+                  }
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+            {resultLabel && (
+              <span className="qs-envs__count" aria-live="polite">
+                {resultLabel}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div id="envelope-list" role={firstRun ? undefined : 'tabpanel'} aria-label={FILTERS.find((f) => f.value === filter)?.label ?? 'Envelopes'}>
         {list.isError ? (
           <Notice
             tone="error"
+            title="We couldn’t load your envelopes"
             action={
               <Button size="sm" leadingIcon={<RotateCw aria-hidden />} onClick={() => void list.refetch()}>
                 Try again
               </Button>
             }
           >
-            We couldn’t load your envelopes. {isApiClientError(list.error) && list.error.status === 0 ? list.error.message : 'Try again in a moment.'}
+            {isApiClientError(list.error) && list.error.status === 0 ? list.error.message : 'Try again in a moment.'}
           </Notice>
         ) : (
           <Table
@@ -219,20 +288,32 @@ export default function DashboardPage() {
             columns={columns}
             rows={items}
             rowKey={(e) => e.id}
-            loading={!filter || list.isPending}
+            loading={loading}
+            skeletonRows={6}
             onRowClick={(e) => navigate(e.status === 'draft' ? editEnvelopePath(e.id) : envelopePath(e.id))}
-            empty={<EmptyEnvelopes filter={filter ?? 'all'} query={q} onClearSearch={() => setSearch('')} />}
-            className={list.isPlaceholderData ? 'is-stale' : undefined}
+            empty={
+              <EmptyEnvelopes
+                filter={filter ?? 'all'}
+                query={q}
+                filtered={chipsActive}
+                onClearSearch={() => setSearch('')}
+                onClearFilters={() => {
+                  setParam('sent', null)
+                  setParam('sender', null)
+                }}
+              />
+            }
+            className={list.isPlaceholderData ? 'qs-envs__table is-stale' : 'qs-envs__table'}
           />
         )}
-        {items.length > 0 && (
+        {items.length > 0 && (page > 0 || hasNext) && (
           <div className="qs-envs__footer">
             <Pagination
               hasPrevious={page > 0}
               hasNext={hasNext}
               onPrevious={() => setCursors((c) => c.slice(0, -1))}
               onNext={() => list.data?.nextCursor && setCursors((c) => [...c, list.data!.nextCursor!])}
-              rangeLabel={page === 0 && !hasNext ? plural(items.length, 'envelope') : `${start}–${start + items.length - 1}${hasNext ? '' : ` of ${start + items.length - 1}`}`}
+              rangeLabel={resultLabel ?? ''}
             />
           </div>
         )}
@@ -262,7 +343,7 @@ export default function DashboardPage() {
 function recipientLine(e: EnvelopeSummary): string {
   if (e.recipients.length === 0) return 'No recipients yet'
   const names = [...e.recipients].sort((a, b) => a.routingOrder - b.routingOrder).map((r) => r.name || r.email)
-  return `to ${names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')}`
+  return `to ${names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ')}`
 }
 
 /** Free-plan soft limit (DESIGN.md §5.5). Never blocks viewing. */
@@ -277,7 +358,8 @@ function QuotaNotice() {
   return (
     <Notice
       tone="warning"
-      className="qs-envs__quota"
+      title="You’ve reached this month’s envelope limit"
+      className="qs-envs__notice"
       action={
         <LinkButton to="/pricing" size="sm">
           See plans

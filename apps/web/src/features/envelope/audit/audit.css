@@ -1,18 +1,44 @@
-/* Audit trail layout bits around the shared ui Timeline (DESIGN.md §5.11). Prefix qsa-. */
+/* Event log layout bits around the shared ui Timeline (DESIGN.md §1.4.7, §5.11). Prefix qsa-. */
 
-.qsa-day + .qsa-day { margin-top: 20px; }
+.qsa-day + .qsa-day { margin-top: var(--qs-space-5); }
+.qsa-day > .qsx-overline { margin-bottom: var(--qs-space-3); }
 .qsa-title { display: inline-flex; flex-direction: column; gap: 2px; }
-.qsa-title strong { font-weight: 600; }
-.qsa-extra { font-size: var(--qs-text-small); color: var(--qs-text-muted); font-weight: 400; }
+.qsa-title strong { font-weight: var(--qs-weight-semibold); }
+.qsa-extra { font-size: var(--qs-text-small); color: var(--qs-text-muted); font-weight: var(--qs-weight-regular); }
+.qsa-extra--icon { display: inline-flex; align-items: center; gap: 5px; }
 .qsa-sig {
   display: block;
   max-width: 180px;
   max-height: 48px;
-  margin-top: 4px;
-  padding: 4px 8px;
+  margin-top: var(--qs-space-1);
+  padding: var(--qs-space-1) var(--qs-space-2);
   background: var(--qs-page);
   border: 1px solid var(--qs-border);
   border-radius: var(--qs-radius-sm);
 }
-.qsa-mono { font-family: var(--qs-font-mono); font-size: var(--qs-text-small); }
+.qsa-mono { font-family: var(--qs-font-mono); font-size: var(--qs-text-caption); font-variant-numeric: tabular-nums; }
+.qsa-details { display: flex; flex-direction: column; gap: var(--qs-space-3); }
 .qsa-details dd { overflow-wrap: anywhere; }
+.qsa-raw summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: var(--qs-text-small);
+  font-weight: var(--qs-weight-medium);
+  color: var(--qs-text-link);
+  border-radius: var(--qs-radius-xs);
+}
+.qsa-raw summary:focus-visible { outline: var(--qs-focus-outline); outline-offset: var(--qs-focus-offset); }
+.qsa-raw pre {
+  margin: var(--qs-space-2) 0 0;
+  padding: var(--qs-space-3);
+  max-height: 280px;
+  overflow: auto;
+  background: var(--qs-surface);
+  border: 1px solid var(--qs-border);
+  border-radius: var(--qs-radius-md);
+  font: var(--qs-text-caption) / 1.55 var(--qs-font-mono);
+  color: var(--qs-text);
+  white-space: pre;
+  tab-size: 2;
+}
+.qsa-more { margin-top: var(--qs-space-2); }

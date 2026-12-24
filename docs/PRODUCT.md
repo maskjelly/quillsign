@@ -139,14 +139,17 @@ On completion the server, in a single idempotent job:
 3. Computes the SHA-256 of the completed PDF and records it in the audit trail.
 4. Emails all recipients and the sender: "Completed: *Document*" with a download link
    (authenticated for the sender; token-scoped, time-limited for recipients) and, under a
-   size threshold, the completed PDF attached.
+   size threshold, the completed PDF attached. Recipients protected by an access code or any
+   extra verification (SMS code, future ID checks) never get the attachment: only the link,
+   which asks for it again. Completion mail is durable: it is
+   queued with the completion and retried until delivered.
 
 **The certificate of completion contains:**
 - Envelope ID, document title(s), page count(s).
 - SHA-256 of each original document and of the completed document.
 - Sender name and email; envelope created, sent and completed timestamps (UTC, ISO 8601).
 - For each recipient: name, email, role, routing order, authentication used (email link,
-  access code), consent timestamp and disclosure version, first viewed, signed or declined
+  access code, SMS code when the signer entered one), consent timestamp and disclosure version, first viewed, signed or declined
   timestamp, IP address, user agent summary, and an image of the adopted signature.
 - The full event list (audit trail) in chronological order, and the head hash of the audit chain.
 - A verification note: how to check the hash (self-hosted instances expose a verify page).

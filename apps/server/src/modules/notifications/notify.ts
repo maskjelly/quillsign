@@ -3,7 +3,7 @@ import type { Deps } from '../../platform/context'
 import type { MailKind, MailMessage } from '../../platform/mail/index'
 import { renderEmail, type EmailContent } from './layout'
 
-// notify.*: one function per envelope MailKind (DESIGN.md §5.13 subject/headline/button table).
+// notify.*: one function per envelope MailKind (DESIGN.md §5.14 subject/headline/button table).
 // Every URL in a mail is also in meta.links so tests and agents never parse HTML. Failures are logged and
 // reported as `false`; callers decide whether to audit recipient.email_failed. Never throws.
 

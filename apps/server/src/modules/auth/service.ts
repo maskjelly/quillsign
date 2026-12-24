@@ -5,12 +5,14 @@ import { burnPasswordCheck, hashPassword, sha256HexSync, verifyPassword } from '
 import type { Db, Tx } from '../../platform/db'
 import { AppError, validationFailed } from '../../platform/errors'
 import { createWorkspace, defaultWorkspaceFor, getMembershipRole, listWorkspacesForUser, personalWorkspaceName } from '../workspaces/service'
+import { assertBootstrapAllowed, consumeBootstrapToken } from './bootstrap'
 import { passwordResetMail, verifyEmailMail } from './mail'
 import { emailVerificationTokens, passwordResetTokens, sessions, users } from './schema'
 
 // Accounts, sessions and emailed tokens (docs/ARCHITECTURE.md §8, §10.2). No Hono types here.
 
-export type AuthDeps = Pick<Deps, 'db' | 'config' | 'clock' | 'mailer' | 'log'>
+// `hooks` is optional so callers with partial deps keep working; when present, hooks.passwordAuthPolicy applies.
+export type AuthDeps = Pick<Deps, 'db' | 'config' | 'clock' | 'mailer' | 'log'> & Partial<Pick<Deps, 'hooks'>>
 export type UserRow = typeof users.$inferSelect
 export type SessionRow = typeof sessions.$inferSelect
 
@@ -96,6 +98,49 @@ async function startSession(db: Db | Tx, deps: AuthDeps, user: UserRow, meta: Cl
   return { token, session, authSession: await buildAuthSession(db, user, ws.id, session.csrfToken) }
 }
 
+/**
+ * Start a session for a member in a given workspace (ee SSO callback, task #99). The caller has already
+ * authenticated the user; set the cookie with setSessionCookie(c, issued.token).
+ */
+export async function issueSession(deps: AuthDeps, userId: string, workspaceId: string, meta: ClientMeta): Promise<IssuedSession> {
+  const user = await getUser(deps.db, userId)
+  if (!(await getMembershipRole(deps.db, userId, workspaceId))) throw new AppError('not_found', 'Workspace not found.')
+  const { token, session } = await insertSession(deps.db, deps, { userId, workspaceId, meta })
+  return { token, session, authSession: await buildAuthSession(deps.db, user, workspaceId, session.csrfToken) }
+}
+
+/**
+ * Create an account that signs in through an identity provider (ee SSO just-in-time provisioning, task #99):
+ * confirmed email, an unusable random password (a reset can set one unless SSO is enforced) and a personal
+ * workspace, like every account. Runs in the caller's transaction. Throws email_taken on a duplicate email.
+ */
+export async function createExternalUser(tx: Db | Tx, input: { email: string; name: string; now: Date }): Promise<UserRow> {
+  const user: UserRow = {
+    id: newId('usr'),
+    email: input.email,
+    name: input.name,
+    passwordHash: await hashPassword(randomToken()),
+    emailVerifiedAt: input.now,
+    isInstanceAdmin: false,
+    createdAt: input.now,
+    updatedAt: input.now,
+  }
+  try {
+    await tx.insert(users).values(user)
+  } catch (err) {
+    if (isUniqueViolation(err)) throw emailTaken()
+    throw err
+  }
+  await createWorkspace(tx, { userId: user.id, name: personalWorkspaceName(user.name), kind: 'personal', now: input.now })
+  return user
+}
+
+/** 403 forbidden {reason:'sso_required', ssoStartPath} when the ee SSO policy requires SSO for this email. */
+async function assertPasswordAuthAllowed(deps: AuthDeps, email: string): Promise<void> {
+  const block = await deps.hooks?.passwordAuthPolicy?.(email)
+  if (block) throw new AppError('forbidden', block.message, { reason: 'sso_required', ssoStartPath: block.ssoStartPath })
+}
+
 export interface ResolvedSession {
   session: SessionRow
   user: UserRow
@@ -152,6 +197,14 @@ export async function authSessionFor(deps: AuthDeps, userId: string, workspaceId
   return buildAuthSession(deps.db, await getUser(deps.db, userId), workspaceId, csrfToken)
 }
 
+/**
+ * An API key is bound to one workspace (task #90): it must not reveal the creator's other memberships.
+ * Session callers get every workspace; key callers get only the bound one.
+ */
+export function scopeWorkspacesForCaller<T extends { id: string }>(items: T[], caller: { apiKeyId: string | null; workspaceId: string }): T[] {
+  return caller.apiKeyId ? items.filter((w) => w.id === caller.workspaceId) : items
+}
+
 /** Switch a session's active workspace. Not a member => 404 (foreign ids never leak). */
 export async function activateWorkspace(deps: AuthDeps, sessionId: string, userId: string, workspaceId: string) {
   const role = await getMembershipRole(deps.db, userId, workspaceId)
@@ -163,10 +216,13 @@ export async function activateWorkspace(deps: AuthDeps, sessionId: string, userI
 
 export async function signup(
   deps: AuthDeps,
-  input: { name: string; email: string; password: string },
+  input: { name: string; email: string; password: string; adminBootstrapToken?: string },
   meta: ClientMeta,
 ): Promise<IssuedSession> {
   samePassword(input.password, input.email)
+  await assertPasswordAuthAllowed(deps, input.email)
+  // A supplied setup token must be valid: fail fast rather than create a plain account the operator didn't mean.
+  if (input.adminBootstrapToken !== undefined) await assertBootstrapAllowed(deps, deps.db, input.adminBootstrapToken)
   const [existing] = await deps.db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
   if (existing) throw emailTaken()
   const passwordHash = await hashPassword(input.password)
@@ -176,15 +232,17 @@ export async function signup(
   let issued: IssuedSession
   try {
     issued = await deps.db.transaction(async (tx) => {
-      const [anyUser] = await tx.select({ id: users.id }).from(users).limit(1)
+      // Self-host: only an operator-provisioned setup token makes an account instance admin (task #94);
+      // re-checked inside the write transaction so two redemptions cannot both win.
+      const makeAdmin = input.adminBootstrapToken !== undefined
+      if (makeAdmin) await assertBootstrapAllowed(deps, tx, input.adminBootstrapToken!)
       const user: UserRow = {
         id: newId('usr'),
         email: input.email,
         name: input.name,
         passwordHash,
         emailVerifiedAt: null,
-        // Self-host: the first account on the instance administers it (docs/ARCHITECTURE.md §8).
-        isInstanceAdmin: deps.config.mode === 'selfhost' && !anyUser,
+        isInstanceAdmin: makeAdmin,
         createdAt: now,
         updatedAt: now,
       }
@@ -205,11 +263,16 @@ export async function signup(
   }
 
   const u = issued.authSession.user
+  if (u.isInstanceAdmin) {
+    consumeBootstrapToken(deps)
+    deps.log.info('instance administrator created', { userId: u.id })
+  }
   await sendSafely(deps, verifyEmailMail(deps.config, { userId: u.id, email: u.email, name: u.name }, verifyToken))
   return issued
 }
 
 export async function login(deps: AuthDeps, input: { email: string; password: string }, meta: ClientMeta): Promise<IssuedSession> {
+  await assertPasswordAuthAllowed(deps, input.email)
   const [user] = await deps.db.select().from(users).where(eq(users.email, input.email)).limit(1)
   if (!user) {
     await burnPasswordCheck(input.password)
@@ -223,6 +286,7 @@ export async function login(deps: AuthDeps, input: { email: string; password: st
 
 /** Always resolves (no account enumeration). Sends a reset link when the account exists. */
 export async function requestPasswordReset(deps: AuthDeps, email: string): Promise<void> {
+  await assertPasswordAuthAllowed(deps, email)
   const [user] = await deps.db.select().from(users).where(eq(users.email, email)).limit(1)
   if (!user) return
   const now = deps.clock()
@@ -246,6 +310,7 @@ export async function confirmPasswordReset(
   const now = deps.clock()
   const tokenRow = await findEmailToken(deps.db, passwordResetTokens, input.token, now, 'This reset link is not valid. Request a new one.')
   const user = await getUser(deps.db, tokenRow.userId)
+  await assertPasswordAuthAllowed(deps, user.email)
   samePassword(input.password, user.email)
   const passwordHash = await hashPassword(input.password)
 

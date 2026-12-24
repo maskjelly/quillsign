@@ -5,6 +5,7 @@ import type { SavedMark } from '../../../components/pdf/types'
 import { isApiClientError } from '../../../lib/api'
 import { BusyOverlay, Button, Menu, Notice, plural, type MenuItem } from '../../../ui'
 import { BrandMark } from '../components/BrandMark'
+import { useEmbedded } from '../embedded'
 import { SignerFooter } from '../components/SignerFooter'
 import { FinishDialog } from '../dialogs/FinishDialog'
 import {
@@ -30,6 +31,10 @@ interface Props {
   onDecline: () => void
   onDisclosure: () => void
   onHelp: () => void
+  /** The documents are loaded and the signer can act (embedded 'ready'). */
+  onReady?: () => void
+  /** Loading or submitting failed (embedded 'error'). */
+  onError?: (err: unknown) => void
 }
 
 function submitError(err: unknown): string {
@@ -40,8 +45,10 @@ function submitError(err: unknown): string {
 }
 
 /** The document + guided signing screen (task #15 + #28, DESIGN.md §5.8.3–5.8.5). */
-export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onDisclosure, onHelp }: Props) {
+export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onDisclosure, onHelp, onReady, onError }: Props) {
   const phone = useMediaQuery(PHONE_QUERY)
+  const embedded = useEmbedded()
+  const primaryRef = useRef<HTMLButtonElement>(null)
   const wellRef = useRef<HTMLElement>(null)
   const [draft, setDraft] = useState<SigningDraft>(emptyDraft)
   const [currentId, setCurrentId] = useState<string | null>(null)
@@ -60,6 +67,14 @@ export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onD
   const scale = useFitScale(wellRef, maxPageWidth)
   const nav = useGuidedNav(view.fields, view.documents, draft, currentId, started)
   const byId = useMemo(() => new Map(view.fields.map((f) => [f.id, f])), [view.fields])
+
+  // Embedded host events: 'ready' once every document is loaded, 'error' (load_failed) if one cannot be.
+  const loaded = docs.length > 0 && docs.every((d) => d.pdf)
+  const loadError = docs.find((d) => d.error)?.error
+  useEffect(() => {
+    if (loaded) onReady?.()
+    else if (loadError) onError?.(loadError)
+  }, [loaded, loadError, onReady, onError])
 
   // Unsaved entries: warn before leaving (nothing is saved until "Finish signing").
   const dirty = Object.keys(draft.values).length > 0 || Object.keys(draft.applied).length > 0
@@ -163,6 +178,13 @@ export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onD
     }
   }
 
+  /** Enter in a text field: on to the next field still to do, else to "Finish signing". */
+  const onEnter = (f: SignerField) => {
+    const next = nextAfter(f)
+    if (next) goTo(next)
+    else requestAnimationFrame(() => primaryRef.current?.focus())
+  }
+
   const finishFromTopbar = () => {
     if (nav.phase === 'finish' || (!nav.incomplete.length && started)) {
       setFinishError(null)
@@ -192,6 +214,7 @@ export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onD
     } catch (err) {
       setFinishing(false)
       setFinishError(submitError(err))
+      onError?.(err)
     }
   }
 
@@ -220,8 +243,8 @@ export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onD
 
   return (
     <div className="qs-sg-workspace">
-      <header className="qs-sg-topbar is-doc">
-        <BrandMark branding={view.branding} senderName={view.sender.name} compact={phone} />
+      <header className={`qs-sg-topbar is-doc${embedded ? ' is-embedded' : ''}${view.branding?.accentColor ? ' is-branded' : ''}`}>
+        {!embedded && <BrandMark branding={view.branding} senderName={view.sender.name} compact={phone} />}
         <div className="qs-sg-topbar-title">
           <span className="qs-sg-topbar-doc" title={view.envelope.title}>{view.envelope.title}</span>
           <span className="qs-sg-topbar-from">From {view.sender.name}</span>
@@ -251,6 +274,8 @@ export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onD
           onFocusField={onFocusField}
           onText={setValue}
           onClear={clear}
+          onEnter={onEnter}
+          senderName={view.sender.name}
         />
         <SignerFooter onDisclosure={onDisclosure} onHelp={onHelp} />
       </main>
@@ -274,6 +299,7 @@ export function SigningWorkspace({ view, api, token, onSubmitted, onDecline, onD
         onPrimary={primary}
         onPrevious={() => nav.previous && goTo(nav.previous)}
         onReviewOptional={() => nav.optionalLeft[0] && goTo(nav.optionalLeft[0])}
+        primaryRef={primaryRef}
       />
 
       <div className="qs-sg-sr-only" aria-live="polite" role="status">

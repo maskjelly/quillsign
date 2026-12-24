@@ -1,6 +1,7 @@
 import type { Branding } from '@quillsign/core'
-import { entitlementsFor, sha256HexSync, storageKeys, type Deps } from '@quillsign/server/plugin-api'
-import { eq } from 'drizzle-orm'
+import { AppError, entitlementsFor, sha256HexSync, storageKeys, type Deps } from '@quillsign/server/plugin-api'
+import { randomBytes } from 'node:crypto'
+import { and, eq, isNull } from 'drizzle-orm'
 import { branding } from './schema'
 
 // Custom branding (task #11, decision design:branding): logo + accent colour on signer pages and emails.
@@ -61,29 +62,78 @@ export function sniffImageType(bytes: Uint8Array): { contentType: 'image/png'; e
   return null
 }
 
+type LogoColumns = Pick<Row, 'logoStorageKey' | 'logoContentType' | 'logoSha256' | 'logoSizeBytes'>
+/** Bounded so a pathological stream of concurrent writers cannot spin a request forever. */
+const MAX_SWAP_ATTEMPTS = 20
+const NO_LOGO: LogoColumns = { logoStorageKey: null, logoContentType: null, logoSha256: null, logoSizeBytes: null }
+
+/**
+ * Atomic reference swap: point the row at `next` only if it still references `expected` (null = no logo).
+ * Returns the updated row, or null when another update got there first.
+ */
+async function swapLogo(deps: BrandingDeps, workspaceId: string, expected: string | null, next: LogoColumns): Promise<Row | null> {
+  const [row] = await deps.db
+    .update(branding)
+    .set({ ...next, updatedAt: deps.clock() })
+    .where(and(eq(branding.workspaceId, workspaceId), expected === null ? isNull(branding.logoStorageKey) : eq(branding.logoStorageKey, expected)))
+    .returning()
+  return row ?? null
+}
+
+/** Best-effort removal of a superseded revision: nothing references it any more, so failure only leaks a blob. */
+async function deleteRevision(deps: BrandingDeps, key: string): Promise<void> {
+  await deps.storage.delete(key).catch(() => {})
+}
+
+/**
+ * Store a new logo revision and make it current. Concurrency (task #76):
+ * - every upload writes its own immutable key (sha prefix + random nonce), so bytes behind a key never change
+ *   and the public ETag (the row's sha256) always describes the bytes served for that row's key;
+ * - the row is switched with a compare-and-swap on logo_storage_key, retried against whatever revision is
+ *   current, and only the revision this swap replaced is deleted, after the swap committed. A revision key is
+ *   referenced by at most one swap, so no other writer can still be about to publish it.
+ */
 export async function setLogo(
   deps: BrandingDeps,
   workspaceId: string,
   bytes: Uint8Array,
   type: { contentType: 'image/png' | 'image/jpeg'; ext: 'png' | 'jpg' },
 ): Promise<Row> {
-  const key = storageKeys.brandingLogo(workspaceId, type.ext)
-  const previous = await getBrandingRow(deps, workspaceId)
+  const sha256 = sha256HexSync(bytes)
+  const key = storageKeys.brandingLogo(workspaceId, `${sha256.slice(0, 16)}_${randomBytes(8).toString('hex')}`, type.ext)
   await deps.storage.put(key, bytes, type.contentType)
-  const row = await upsert(deps, workspaceId, {
-    logoStorageKey: key,
-    logoContentType: type.contentType,
-    logoSha256: sha256HexSync(bytes),
-    logoSizeBytes: bytes.byteLength,
-  })
-  if (previous?.logoStorageKey && previous.logoStorageKey !== key) await deps.storage.delete(previous.logoStorageKey).catch(() => {})
-  return row
+  const next: LogoColumns = { logoStorageKey: key, logoContentType: type.contentType, logoSha256: sha256, logoSizeBytes: bytes.byteLength }
+  try {
+    for (let attempt = 0; attempt < MAX_SWAP_ATTEMPTS; attempt++) {
+      const current = await getBrandingRow(deps, workspaceId)
+      // Make sure the row exists (no-op when another writer created it first), then compare against it.
+      if (!current) await deps.db.insert(branding).values({ workspaceId, updatedAt: deps.clock() }).onConflictDoNothing()
+      const previous = current?.logoStorageKey ?? null
+      const row = await swapLogo(deps, workspaceId, previous, next)
+      if (!row) continue // another update won this round; compare against the revision it installed
+      if (previous) await deleteRevision(deps, previous)
+      return row
+    }
+    throw new AppError('conflict', 'The logo is being changed by someone else. Try again.')
+  } catch (err) {
+    // Clean up our revision unless the row ended up referencing it (e.g. a swap that committed, then errored).
+    const current = await getBrandingRow(deps, workspaceId).catch(() => undefined)
+    if (current !== undefined && current?.logoStorageKey !== key) await deleteRevision(deps, key)
+    throw err
+  }
 }
 
+/**
+ * Remove the logo the caller saw. If another upload replaced it meanwhile, that newer logo is kept (the delete
+ * is ordered before it) and the current row is returned. The blob is deleted only after the row stopped
+ * referencing it.
+ */
 export async function deleteLogo(deps: BrandingDeps, workspaceId: string): Promise<Row> {
-  const previous = await getBrandingRow(deps, workspaceId)
-  const row = await upsert(deps, workspaceId, { logoStorageKey: null, logoContentType: null, logoSha256: null, logoSizeBytes: null })
-  if (previous?.logoStorageKey) await deps.storage.delete(previous.logoStorageKey).catch(() => {})
+  const current = await getBrandingRow(deps, workspaceId)
+  if (!current?.logoStorageKey) return current ?? upsert(deps, workspaceId, {})
+  const row = await swapLogo(deps, workspaceId, current.logoStorageKey, NO_LOGO)
+  if (!row) return (await getBrandingRow(deps, workspaceId))!
+  await deleteRevision(deps, current.logoStorageKey)
   return row
 }
 
@@ -92,12 +142,18 @@ export async function readPublicLogo(
   deps: Pick<Deps, 'db' | 'clock' | 'hooks' | 'storage'>,
   workspaceId: string,
 ): Promise<{ bytes: Uint8Array; contentType: string; sha256: string } | null> {
-  const row = await getBrandingRow(deps, workspaceId)
-  if (!row?.logoStorageKey || !row.logoContentType || !row.logoSha256) return null
+  let row = await getBrandingRow(deps, workspaceId)
+  if (!row?.logoStorageKey) return null
   if (!(await entitlementsFor(deps, workspaceId)).has('branding')) return null
-  try {
-    return { bytes: await deps.storage.get(row.logoStorageKey), contentType: row.logoContentType, sha256: row.logoSha256 }
-  } catch {
-    return null
+  // A revision may be deleted right after a newer one replaced it: re-read the row and follow the swap.
+  for (let attempt = 0; attempt < 3 && row?.logoStorageKey && row.logoContentType && row.logoSha256; attempt++) {
+    try {
+      return { bytes: await deps.storage.get(row.logoStorageKey), contentType: row.logoContentType, sha256: row.logoSha256 }
+    } catch {
+      const key: string = row.logoStorageKey
+      row = await getBrandingRow(deps, workspaceId)
+      if (row?.logoStorageKey === key) return null // genuinely missing
+    }
   }
+  return null
 }

@@ -5,6 +5,7 @@ import { configureSqlite, createDb, schema, type DbHandle } from './db'
 import type { Hooks } from './hooks'
 import type { Logger } from './logger'
 import { createConsoleMailer, createOutboxMailer, createSmtpMailer, type Mailer } from './mail/index'
+import { noopOrgAudit } from './org-audit'
 import type { QuillsignPlugin } from './plugin-api'
 import { ensureSchema } from './schema-sync'
 import { createFsStorage } from './storage/index'
@@ -37,6 +38,7 @@ export async function buildDeps(
   const hooks: Hooks = {
     entitlementProvider: communityEntitlementProvider({ config, db }),
     branding: async () => null,
+    orgAudit: noopOrgAudit,
   }
 
   const deps: Deps = {

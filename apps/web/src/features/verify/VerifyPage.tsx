@@ -1,113 +1,113 @@
-import { Fingerprint, ListOrdered, ShieldCheck } from 'lucide-react'
+import { Fingerprint, ListChecks, ShieldCheck } from 'lucide-react'
 import { useRef, useState } from 'react'
-import type { VerifyResult } from '@quillsign/core'
-import { sha256Hex } from '@quillsign/core/hash'
 import { isApiClientError, verifyHash } from '../../lib/api'
-import { Button, Dropzone } from '../../ui'
+import { Button, Dropzone, Notice } from '../../ui'
 import { SiteFooter } from '../marketing/SiteFooter'
 import { useDocumentTitle } from '../marketing/useDocumentTitle'
+import { fingerprint, readFileBytes } from './hashFile'
+import type { CheckedFile, VerifyError, VerifyState } from './types'
 import { VerifyOutcome } from './VerifyOutcome'
+import { VerifyProgress, type StepState } from './VerifyProgress'
 import '../marketing/marketing.css'
 import './verify.css'
 
-// /verify (DESIGN.md §5.11, PRODUCT.md §6.2): the PDF is hashed in this browser and only its SHA-256
+// /verify (DESIGN.md §5.12, PRODUCT.md §6.2): the PDF is hashed in this browser and only its SHA-256
 // goes to POST /api/verify. The file itself is never uploaded.
 
-export type VerifyState =
-  | { step: 'idle'; error?: string }
-  | { step: 'hashing'; name: string }
-  | { step: 'checking'; name: string; sha256: string }
-  | { step: 'done'; name: string; sha256: string; result: VerifyResult }
+export type { VerifyState } from './types'
 
 const MAX_BYTES = 200 * 1024 * 1024
+
+const ERRORS = {
+  notPdf: { title: 'That isn’t a PDF.', message: 'Choose the signed PDF or its certificate of completion.' },
+  tooLarge: { title: 'That file is too large to check here.', message: 'Files up to 200 MB can be checked in the browser.' },
+  unreadable: { title: 'Couldn’t read that file.', message: 'Try saving it again and choose the copy.' },
+  rateLimited: {
+    title: 'Too many checks from your network.',
+    message: 'Wait a minute and try again. The fingerprint is kept, so the file isn’t read again.',
+  },
+  offline: {
+    title: 'We couldn’t reach Quillsign.',
+    message: 'Check your connection and try again. The fingerprint is kept, so the file isn’t read again.',
+  },
+} satisfies Record<string, VerifyError>
 
 export default function VerifyPage() {
   const [state, setState] = useState<VerifyState>({ step: 'idle' })
   const run = useRef(0)
   useDocumentTitle('Verify a document · Quillsign')
 
-  const check = async (file: File) => {
-    const id = ++run.current
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setState({ step: 'idle', error: 'That isn’t a PDF. Choose the signed PDF or its certificate of completion.' })
-      return
-    }
-    if (file.size > MAX_BYTES) {
-      setState({ step: 'idle', error: 'That file is too large to check here.' })
-      return
-    }
-    setState({ step: 'hashing', name: file.name })
-    let sha256: string
-    try {
-      sha256 = await sha256Hex(new Uint8Array(await file.arrayBuffer()))
-    } catch {
-      if (id === run.current) setState({ step: 'idle', error: 'Couldn’t read that file. Try saving it again and choose the copy.' })
-      return
-    }
-    if (id !== run.current) return
-    setState({ step: 'checking', name: file.name, sha256 })
+  const lookup = async (id: number, file: CheckedFile, sha256: string) => {
+    setState({ step: 'checking', file, sha256 })
     try {
       const result = await verifyHash({ sha256 })
-      if (id === run.current) setState({ step: 'done', name: file.name, sha256, result })
+      if (id === run.current) setState({ step: 'done', file, sha256, result, checkedAt: new Date().toISOString() })
     } catch (err) {
       if (id !== run.current) return
-      const message = isApiClientError(err, 'rate_limited')
-        ? 'Too many checks from your network in a short time. Wait a minute and try again.'
-        : 'We couldn’t reach Quillsign to check the fingerprint. Check your connection and try again.'
-      setState({ step: 'idle', error: message })
+      setState({ step: 'failed', file, sha256, error: isApiClientError(err, 'rate_limited') ? ERRORS.rateLimited : ERRORS.offline })
     }
   }
 
-  const busy = state.step === 'hashing' || state.step === 'checking'
+  const check = async (picked: File) => {
+    const id = ++run.current
+    if (picked.type !== 'application/pdf' && !picked.name.toLowerCase().endsWith('.pdf')) {
+      setState({ step: 'idle', error: ERRORS.notPdf })
+      return
+    }
+    if (picked.size > MAX_BYTES) {
+      setState({ step: 'idle', error: ERRORS.tooLarge })
+      return
+    }
+    const file: CheckedFile = { name: picked.name, size: picked.size }
+    setState({ step: 'reading', file, loaded: 0 })
+    let sha256: string
+    try {
+      const bytes = await readFileBytes(
+        picked,
+        (loaded) => id === run.current && setState({ step: 'reading', file, loaded }),
+        () => id !== run.current,
+      )
+      if (!bytes || id !== run.current) return
+      setState({ step: 'hashing', file })
+      sha256 = await fingerprint(bytes)
+    } catch {
+      if (id === run.current) setState({ step: 'idle', error: ERRORS.unreadable })
+      return
+    }
+    if (id !== run.current) return
+    await lookup(id, file, sha256)
+  }
+
+  const reset = () => {
+    run.current++
+    setState({ step: 'idle' })
+  }
 
   return (
     <>
       <main className="qs-marketing qs-verify">
         <header className="qs-verify-head">
-          <h1>
-            Verify a <em>signed document</em>
-          </h1>
-          <p className="qs-lede">
-            Check that a PDF is exactly the file that was signed with this Quillsign service, unchanged down to the last
-            byte.
+          <p className="qs-verify-eyebrow">
+            <ShieldCheck size={14} aria-hidden />
+            Document verification
+          </p>
+          <h1>Verify a document</h1>
+          <p className="qs-verify-lede">
+            Drop a completed PDF to check it against our records. It’s hashed in your browser; the file isn’t uploaded.
           </p>
         </header>
 
-        <div className="qs-verify-panel">
-          {state.step === 'done' ? (
-            <>
-              <VerifyOutcome name={state.name} sha256={state.sha256} result={state.result} />
-              <div className="qs-verify-again">
-                <Button variant="secondary" onClick={() => setState({ step: 'idle' })}>
-                  Check another file
-                </Button>
-              </div>
-            </>
-          ) : (
-            <Dropzone
-              variant="hero"
-              disabled={busy}
-              onFiles={(files) => files[0] && void check(files[0])}
-              title={
-                state.step === 'hashing'
-                  ? 'Reading the file on this device…'
-                  : state.step === 'checking'
-                    ? 'Checking the fingerprint…'
-                    : 'Drop a completed PDF to check it'
-              }
-              hint={busy ? state.name : 'or click to choose a file. The file stays on this device.'}
-              error={state.step === 'idle' ? state.error : undefined}
-            />
-          )}
+        <div className="qs-verify-panel" aria-live="polite">
+          <Panel state={state} onFile={(f) => void check(f)} onRetry={retry} onReset={reset} />
         </div>
 
-        <section className="qs-section" aria-labelledby="how-title">
-          <h2 id="how-title" className="qs-section-title">
-            How the check works
-          </h2>
-          <ul className="qs-facts qs-verify-how">
+        <section className="qs-verify-how" aria-labelledby="how-title">
+          <h2 id="how-title">How the check works</h2>
+          <ol>
             <li>
-              <Fingerprint size={20} aria-hidden />
+              <span className="qs-verify-how__icon" aria-hidden>
+                <Fingerprint size={18} />
+              </span>
               <div>
                 <strong>Your browser takes a fingerprint</strong>
                 <span>
@@ -117,14 +117,18 @@ export default function VerifyPage() {
               </div>
             </li>
             <li>
-              <ShieldCheck size={20} aria-hidden />
+              <span className="qs-verify-how__icon" aria-hidden>
+                <ShieldCheck size={18} />
+              </span>
               <div>
                 <strong>Only the fingerprint is sent</strong>
                 <span>The document itself is never uploaded. A fingerprint can’t be turned back into the file.</span>
               </div>
             </li>
             <li>
-              <ListOrdered size={20} aria-hidden />
+              <span className="qs-verify-how__icon" aria-hidden>
+                <ListChecks size={18} />
+              </span>
               <div>
                 <strong>We compare it with our records</strong>
                 <span>
@@ -133,10 +137,97 @@ export default function VerifyPage() {
                 </span>
               </div>
             </li>
-          </ul>
+          </ol>
         </section>
       </main>
       <SiteFooter />
     </>
   )
+
+  function retry() {
+    if (state.step !== 'failed') return
+    void lookup(++run.current, state.file, state.sha256)
+  }
+}
+
+function Panel({
+  state, onFile, onRetry, onReset,
+}: { state: VerifyState; onFile: (f: File) => void; onRetry: () => void; onReset: () => void }) {
+  switch (state.step) {
+    case 'idle':
+      return (
+        <div className="qs-verify-drop">
+          <Dropzone
+            variant="panel"
+            onFiles={(files) => files[0] && onFile(files[0])}
+            title="Drop a completed PDF to check it"
+            hint="or click to choose a file. The file stays on this device."
+          />
+          {state.error && (
+            <Notice tone="error" title={state.error.title}>
+              {state.error.message}
+            </Notice>
+          )}
+          <ul className="qs-verify-assurances">
+            <li>SHA-256, computed on this device</li>
+            <li>The file is never uploaded</li>
+            <li>PDF up to 200 MB</li>
+          </ul>
+        </div>
+      )
+    case 'done':
+      return (
+        <VerifyOutcome
+          file={state.file}
+          sha256={state.sha256}
+          result={state.result}
+          checkedAt={state.checkedAt}
+          actions={
+            <Button variant="secondary" onClick={onReset}>
+              Check another file
+            </Button>
+          }
+        />
+      )
+    default: {
+      const s = steps(state)
+      return (
+        <VerifyProgress
+          file={state.file}
+          loaded={state.step === 'reading' ? state.loaded : state.file.size}
+          sha256={state.step === 'checking' || state.step === 'failed' ? state.sha256 : undefined}
+          {...s}
+        >
+          {state.step === 'failed' && (
+            <div className="qs-verify-progress__error">
+              <Notice tone="error" title={state.error.title}>
+                {state.error.message}
+              </Notice>
+              <div className="qs-verify-progress__actions">
+                <Button variant="secondary" onClick={onReset}>
+                  Choose another file
+                </Button>
+                <Button variant="primary" onClick={onRetry}>
+                  Try again
+                </Button>
+              </div>
+            </div>
+          )}
+        </VerifyProgress>
+      )
+    }
+  }
+}
+
+function steps(state: Exclude<VerifyState, { step: 'idle' | 'done' }>): { reading: StepState; hashing: StepState; checking: StepState } {
+  switch (state.step) {
+    case 'reading':
+      return { reading: 'active', hashing: 'todo', checking: 'todo' }
+    case 'hashing':
+      return { reading: 'done', hashing: 'active', checking: 'todo' }
+    case 'checking':
+      return { reading: 'done', hashing: 'done', checking: 'active' }
+    case 'failed':
+      return { reading: 'done', hashing: 'done', checking: 'failed' }
+  }
 }

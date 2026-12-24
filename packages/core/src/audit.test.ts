@@ -114,7 +114,7 @@ describe('describeAuditEvent', () => {
     expect(describeAuditEvent(ev('envelope.voided', { reason: 'Typo' }, 'Alex <a@x.test>'))).toBe('Alex voided the envelope. Reason: “Typo”.')
     expect(describeAuditEvent(ev('recipient.corrected', { recipientName: 'Sam', oldEmail: 'a@x.test', newEmail: 'b@x.test' }, 'Alex <a@x.test>'))).toBe('Alex corrected the details of Sam (email a@x.test → b@x.test).')
     expect(describeAuditEvent(ev('document.downloaded', { filename: 'Lease.pdf' }))).toBe('Dana Okafor downloaded Lease.pdf.')
-    const all: AuditEvent['type'][] = ['envelope.created', 'envelope.sent', 'recipient.invited', 'recipient.email_failed', 'recipient.viewed', 'recipient.consented', 'recipient.access_code_passed', 'recipient.access_code_failed', 'recipient.signed', 'recipient.declined', 'recipient.reminded', 'recipient.corrected', 'envelope.completed', 'envelope.voided', 'envelope.expired', 'document.downloaded']
+    const all: AuditEvent['type'][] = ['envelope.created', 'envelope.sent', 'recipient.invited', 'recipient.email_failed', 'recipient.viewed', 'recipient.consented', 'recipient.access_code_passed', 'recipient.access_code_failed', 'recipient.signed', 'recipient.declined', 'recipient.reminded', 'recipient.corrected', 'envelope.completed', 'envelope.voided', 'envelope.expired', 'document.downloaded', 'recipient.sms_sent', 'recipient.sms_verified', 'recipient.sms_failed']
     for (const t of all) expect(describeAuditEvent(ev(t))).toMatch(/\.$/)
   })
   it('actorName strips the email', () => {

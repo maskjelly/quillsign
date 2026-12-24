@@ -1,64 +1,67 @@
 import type { AuditTrail, Envelope } from '@quillsign/core'
-import { ShieldCheck, TriangleAlert } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { CircleCheck, CircleX } from 'lucide-react'
 import { Link } from 'react-router'
-import { Card, formatDateTime, formatDateTimeUtc, HashText, KeyValueList, type KeyValueItem } from '../../../ui'
+import { Card, formatDateTimeUtc, HashText, plural, Skeleton } from '../../../ui'
+import { Facts, type Fact } from '../details/Facts'
+import { chainStatus } from './chain'
+
+function Check({ ok, children }: { ok: boolean; children: ReactNode }) {
+  return (
+    <span className={ok ? 'qsd-check ok' : 'qsd-check bad'}>
+      {ok ? <CircleCheck size={14} aria-hidden /> : <CircleX size={14} aria-hidden />}
+      <span>
+        <span className="qs-visually-hidden">{ok ? 'Passed: ' : 'Failed: '}</span>
+        {children}
+      </span>
+    </span>
+  )
+}
 
 /**
- * Evidence card for a completed envelope (DESIGN.md §5.11, task #31): envelope id, document hashes,
- * audit chain head + integrity, completion time in local and UTC, and a link to the public verify page.
+ * Evidence (DESIGN.md §5.11, §1.4.6): document fingerprints, the audit chain head and both integrity
+ * checks (consistent = every event hash-chains to the one before; complete = the history ends at the
+ * independently recorded head), completion time in UTC, and a link to the public verify page.
  */
-export function EvidenceCard({ envelope, trail }: { envelope: Envelope; trail: AuditTrail | undefined }) {
-  const items: KeyValueItem[] = [{ label: 'Envelope ID', value: <HashText value={envelope.id} head={10} tail={6} what="envelope ID" /> }]
-  for (const d of envelope.documents) {
-    items.push({
-      label: envelope.documents.length > 1 ? `Original SHA-256 · ${d.filename}` : 'Original document SHA-256',
-      value: <HashText value={d.sha256} head={10} tail={6} what={`SHA-256 of ${d.filename}`} />,
-    })
-  }
+export function EvidenceCard({ envelope, trail, trailLoading }: { envelope: Envelope; trail: AuditTrail | undefined; trailLoading: boolean }) {
+  const many = envelope.documents.length > 1
+  const items: Fact[] = envelope.documents.map((d) => ({
+    label: many ? `Original SHA-256 · ${d.filename}` : 'Original SHA-256',
+    value: <HashText value={d.sha256} head={12} tail={8} what={`SHA-256 of ${d.filename}`} />,
+  }))
   if (envelope.completedSha256) {
-    items.push({ label: 'Completed document SHA-256', value: <HashText value={envelope.completedSha256} head={10} tail={6} what="completed document SHA-256" /> })
+    items.push({ label: 'Completed PDF SHA-256', value: <HashText value={envelope.completedSha256} head={12} tail={8} what="completed PDF SHA-256" /> })
   }
-  if (trail) {
+  const s = trail ? chainStatus(trail) : null
+  if (s) {
     items.push({
       label: 'Audit chain head',
-      value: (
-        <span className="qsd-stack">
-          <HashText value={trail.chain.headHash} head={10} tail={6} what="audit chain head hash" />
-          {trail.chain.valid ? (
-            <span className="qsd-chain ok">
-              <ShieldCheck size={14} aria-hidden /> {trail.events.length} events, chain intact
-            </span>
-          ) : (
-            <span className="qsd-chain bad">
-              <TriangleAlert size={14} aria-hidden /> Chain broken at event #{trail.chain.brokenAtSeq}
-            </span>
-          )}
+      value: <HashText value={s.headHash} head={12} tail={8} what="audit chain head hash" />,
+      hint: (
+        <span className="qsd-checks">
+          <Check ok={s.consistent}>{s.consistent ? `${plural(s.events, 'event')}, hash chain consistent` : `Chain broken at event #${s.brokenAtSeq ?? '?'}`}</Check>
+          <Check ok={s.complete}>
+            {s.complete ? 'Complete up to the recorded head' : s.recorded != null ? `Incomplete: ${s.recorded} events recorded` : 'Incomplete history'}
+          </Check>
         </span>
       ),
     })
   }
   if (envelope.completedAt) {
-    items.push({
-      label: 'Completed',
-      value: (
-        <span className="qsd-stack">
-          {formatDateTime(envelope.completedAt)}
-          <span className="qsd-utc">{formatDateTimeUtc(envelope.completedAt)}</span>
-        </span>
-      ),
-    })
+    items.push({ label: 'Completed (UTC)', value: <span className="qsd-mono">{formatDateTimeUtc(envelope.completedAt)}</span> })
   }
   return (
     <Card
       title="Evidence"
-      className="qsd-evidence"
+      className="qsd-rail-card"
       actions={
         <Link to="/verify" className="qsd-link">
           Verify a copy
         </Link>
       }
     >
-      <KeyValueList items={items} className="qsd-kv" />
+      <Facts items={items} />
+      {trailLoading && !trail && <Skeleton height={44} />}
     </Card>
   )
 }

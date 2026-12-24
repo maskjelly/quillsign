@@ -1,20 +1,30 @@
-import type { AuditTrail, Envelope, Recipient } from '@quillsign/core'
+import type { Envelope, Recipient } from '@quillsign/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { Ban, ChevronDown, Download, FileDown, FileText, PenLine, Pencil, Trash } from 'lucide-react'
+import { Ban, ChevronDown, Download, FileDown, FileText, LayoutTemplate, PenLine, Pencil, Trash } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { editEnvelopePath } from '../../app/routes'
-import { DocumentPreview } from '../../components/pdf/DocumentPreview'
-import { recipientInitials } from '../../components/pdf/recipients'
-import { certificatePdfUrl, completedPdfUrl, documentFileUrl, getSignLink, isApiClientError } from '../../lib/api'
+import { certificatePdfUrl, completedPdfUrl, documentFileUrl, isApiClientError } from '../../lib/api'
+import { useSignNow } from '../dashboard/signNow'
+import { SignNowNotice } from '../dashboard/SignNowNotice'
+import {
+  Breadcrumb, Button, Card, formatDate, formatDateTime as dateTime, HashText, LinkButton, Menu, Notice, Skeleton, StatusBadge, useToast,
+  type MenuItem,
+} from '../../ui'
 import { CorrectDialog, DeleteDraftDialog, RemindDialog, VoidDialog } from './actions/dialogs'
-import { AuditTimeline, RecentActivity } from './audit/AuditTimeline'
-import { actionFromQuery } from './eligibility'
+import { downloadFile, purgedAtOf } from './api'
+import { AuditTimeline } from './audit/AuditTimeline'
+import { chainProblem, chainStatus } from './audit/chain'
 import { EvidenceCard } from './audit/EvidenceCard'
-import { Breadcrumb, Button, Card, formatDateTime as dateTime, LinkButton, Menu, Notice, plural, Skeleton, StatusBadge, useToast, type MenuItem } from '../../ui'
+import { DetailsCard } from './details/DetailsCard'
+import { DocumentsCard } from './DocumentsCard'
+import { actionFromQuery } from './eligibility'
 import { shortDate } from './kit'
-import { auditKey, envelopeKey, useAuditTrail, useEnvelope } from './queries'
+import { auditKey, envelopeKey, remindersKey, retentionKey, useAuditTrail, useEnvelope, useReminderSchedule, useRetention } from './queries'
 import { RecipientsCard } from './RecipientsCard'
+import { ReminderSettingsDialog } from './reminders/ReminderSettingsDialog'
+import { RetentionCard } from './retention/RetentionCard'
+import { SaveAsTemplateDialog } from '../templates/SaveAsTemplateDialog'
 import './detail.css'
 
 const NO_ACTION_COPY = {
@@ -23,9 +33,9 @@ const NO_ACTION_COPY = {
   void: 'Only envelopes that are out for signature can be voided.',
 } as const
 
-type DialogState = { kind: 'remind' | 'correct'; recipient: Recipient } | { kind: 'void' } | { kind: 'delete' } | null
+type DialogState = { kind: 'remind' | 'correct'; recipient: Recipient } | { kind: 'void' } | { kind: 'delete' } | { kind: 'reminders' } | null
 
-/** /envelopes/:id — status, recipients, document preview, activity and audit trail (DESIGN.md §5.10, §5.11). */
+/** /envelopes/:id — object page (DESIGN.md §1.4.6, §5.10, §5.11): header, main column, Details rail. */
 export default function EnvelopeDetailPage() {
   const { id = '' } = useParams()
   const query = useEnvelope(id)
@@ -49,20 +59,21 @@ function Crumbs({ title }: { title: string }) {
   return <Breadcrumb items={[{ label: 'Envelopes', to: '/dashboard' }, { label: title }]} />
 }
 
-function headerMeta(env: Envelope): string {
+/** The primary fact next to the id: when it went out, finished or expires. */
+function headerFacts(env: Envelope): string[] {
   switch (env.status) {
     case 'draft':
-      return `Draft · created ${shortDate(env.createdAt)}`
+      return [`Created ${shortDate(env.createdAt)}`]
     case 'sent':
-      return [env.sentAt && `Sent ${shortDate(env.sentAt)}`, env.expiresAt && `Expires ${shortDate(env.expiresAt)}`].filter(Boolean).join(' · ')
+      return [env.sentAt && `Sent ${shortDate(env.sentAt)}`, env.expiresAt && `Expires ${shortDate(env.expiresAt)}`].filter((s): s is string => !!s)
     case 'completed':
-      return [env.sentAt && `Sent ${shortDate(env.sentAt)}`, env.completedAt && `Completed ${shortDate(env.completedAt)}`].filter(Boolean).join(' · ')
+      return [env.sentAt && `Sent ${shortDate(env.sentAt)}`, env.completedAt && `Completed ${shortDate(env.completedAt)}`].filter((s): s is string => !!s)
     case 'declined':
-      return env.declinedAt ? `Declined ${shortDate(env.declinedAt)}` : 'Declined'
+      return [env.declinedAt ? `Declined ${shortDate(env.declinedAt)}` : 'Declined']
     case 'voided':
-      return env.voidedAt ? `Voided ${shortDate(env.voidedAt)}` : 'Voided'
+      return [env.voidedAt ? `Voided ${shortDate(env.voidedAt)}` : 'Voided']
     case 'expired':
-      return env.expiredAt ? `Expired ${shortDate(env.expiredAt)}` : 'Expired'
+      return [env.expiredAt ? `Expired ${shortDate(env.expiredAt)}` : 'Expired']
   }
 }
 
@@ -76,14 +87,17 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
   // ?action=remind|correct|void opens the matching dialog once (dashboard row menus link here).
   const [queryAction] = useState(() => actionFromQuery(env, location.search))
   const [dialog, setDialog] = useState<DialogState>(() => (queryAction && queryAction.kind !== 'none' ? queryAction : null))
-  const [signing, setSigning] = useState(false)
-  const [signError, setSignError] = useState<string | null>(null)
+  const [savingTemplate, setSavingTemplate] = useState(false)
+  const { signNow: openSigning, signingId, problem: signProblem, dismiss: dismissSignProblem } = useSignNow()
+  const signing = signingId === env.id
+  const [downloading, setDownloading] = useState<string | null>(null)
   const isDraft = env.status === 'draft'
   const audit = useAuditTrail(env.id, !isDraft)
-  const [showTrail, setShowTrail] = useState(env.status === 'completed')
-  // Reading the original of a sent envelope is audited as a download (ARCHITECTURE §11),
-  // so the page preview only loads when asked for until the server offers an unaudited preview.
-  const [showPages, setShowPages] = useState(env.status === 'draft')
+  const retention = useRetention(env.id, !isDraft)
+  const reminders = useReminderSchedule(env.id, env.status === 'sent')
+  const purgedAt = retention.data?.state === 'purged' ? (retention.data.purgedAt ?? '') : null
+  const chain = audit.data ? chainStatus(audit.data) : null
+  const problem = chain ? chainProblem(chain) : null
 
   // Show the "Sent to N people" flash once, not again on reload or back.
   useEffect(() => {
@@ -107,20 +121,31 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
     void queryClient.invalidateQueries({ queryKey: auditKey(env.id) })
   }
 
-  const signNow = async () => {
-    setSigning(true)
-    setSignError(null)
+  /** Every download goes through fetch so a 410 document_purged becomes a clear message, not a JSON file. */
+  const download = async (url: string, filename: string) => {
+    setDownloading(url)
     try {
-      const { url } = await getSignLink(env.id)
-      window.location.assign(url)
+      await downloadFile(url, filename)
+      void queryClient.invalidateQueries({ queryKey: auditKey(env.id) })
     } catch (err) {
-      setSignError(isApiClientError(err, 'not_your_turn') ? 'It isn’t your turn to sign yet.' : err instanceof Error ? err.message : 'Couldn’t open the signing page.')
-      setSigning(false)
+      const at = purgedAtOf(err)
+      if (at != null) {
+        toast({ message: `This file was removed${at ? ` on ${formatDate(at)}` : ''} under the retention policy.`, tone: 'error' })
+        void queryClient.invalidateQueries({ queryKey: retentionKey(env.id) })
+      } else {
+        toast({ message: err instanceof Error ? err.message : 'Couldn’t download the file.', tone: 'error' })
+      }
+    } finally {
+      setDownloading(null)
     }
   }
 
-  const exportTrail = (trail: AuditTrail) => {
-    const blob = new Blob([JSON.stringify(trail, null, 2)], { type: 'application/json' })
+  // #156: explains 403s (unverified email, viewer, ...) with a next step; shared with the dashboard.
+  const signNow = () => openSigning(env.id)
+
+  const exportTrail = () => {
+    if (!audit.data) return
+    const blob = new Blob([JSON.stringify(audit.data, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -129,24 +154,24 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
     setTimeout(() => URL.revokeObjectURL(url), 30_000)
   }
 
-  const originals: MenuItem[] = env.documents.map((d) => ({
-    label: env.documents.length > 1 ? `Download ${d.filename}` : 'Download original',
-    icon: <FileDown size={15} aria-hidden />,
-    href: documentFileUrl(env.id, d.id),
-    download: true,
-  }))
+  const safeTitle = env.title.replace(/[^\w\- ]+/g, '').trim() || 'envelope'
+  const originals: MenuItem[] =
+    purgedAt != null
+      ? []
+      : env.documents.map((d) => ({
+          label: env.documents.length > 1 ? `Download ${d.filename}` : 'Download original',
+          icon: <FileDown size={15} aria-hidden />,
+          onSelect: () => void download(documentFileUrl(env.id, d.id), d.filename),
+        }))
   const more: MenuItem[] =
     env.status === 'sent'
       ? [...originals, { label: 'Void envelope…', icon: <Ban size={15} aria-hidden />, tone: 'danger', onSelect: () => setDialog({ kind: 'void' }) }]
-      : env.status === 'completed'
-        ? originals
-        : isDraft
-          ? [{ label: 'Delete draft…', icon: <Trash size={15} aria-hidden />, tone: 'danger', onSelect: () => setDialog({ kind: 'delete' }) }]
-          : originals
+      : isDraft
+        ? [{ label: 'Delete draft…', icon: <Trash size={15} aria-hidden />, tone: 'danger', onSelect: () => setDialog({ kind: 'delete' }) }]
+        : originals
 
-  const previewRecipients = env.recipients.map((r) => ({ id: r.id, colorIndex: r.colorIndex, initials: recipientInitials(r.name, r.email) }))
-  const signatureImage = (f: { signatureId: string | null }) => env.signatures.find((s) => s.id === f.signatureId)?.imageDataUrl
   const decliner = env.recipients.find((r) => r.status === 'declined')
+  const completedFiles = env.status === 'completed' && purgedAt == null
 
   return (
     <main className="qsd-page">
@@ -154,10 +179,13 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
 
       <header className="qsd-header">
         <div className="qsd-title-block">
-          <h1>{env.title}</h1>
-          <div className="qsd-title-meta">
+          <div className="qsd-title-row">
+            <h1>{env.title}</h1>
             <StatusBadge status={env.status} actionRequired={env.actionRequired} />
-            <span>{headerMeta(env)}</span>
+          </div>
+          <div className="qsd-title-meta">
+            <HashText value={env.id} head={10} tail={6} what="envelope ID" className="qsd-id" />
+            <span className="qsd-meta-facts">{headerFacts(env).join(' · ')}</span>
           </div>
         </div>
         <div className="qsd-actions">
@@ -171,20 +199,30 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
               Sign now
             </Button>
           )}
-          {env.status === 'completed' && (
+          {completedFiles && (
             <>
-              <LinkButton variant="primary" href={completedPdfUrl(env.id)} download leadingIcon={<Download size={16} aria-hidden />}>
+              <Button
+                variant="primary"
+                loading={downloading === completedPdfUrl(env.id)}
+                leadingIcon={<Download size={16} aria-hidden />}
+                onClick={() => void download(completedPdfUrl(env.id), `${safeTitle} - signed.pdf`)}
+              >
                 Download completed PDF
-              </LinkButton>
-              <LinkButton href={certificatePdfUrl(env.id)} download leadingIcon={<FileText size={16} aria-hidden />}>
+              </Button>
+              <Button
+                loading={downloading === certificatePdfUrl(env.id)}
+                leadingIcon={<FileText size={16} aria-hidden />}
+                onClick={() => void download(certificatePdfUrl(env.id), `${safeTitle} - certificate.pdf`)}
+              >
                 Certificate only
-              </LinkButton>
+              </Button>
             </>
           )}
           {more.length > 0 && (
             <Menu
               label="More actions"
-              items={more}
+              items={[{ label: 'Save as template…', icon: <LayoutTemplate size={15} aria-hidden />, onSelect: () => setSavingTemplate(true) }, ...more]}
+              align="end"
               trigger={
                 <>
                   More
@@ -196,7 +234,21 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
         </div>
       </header>
 
-      {signError && <Notice tone="error" onDismiss={() => setSignError(null)}>{signError}</Notice>}
+      {signProblem && <SignNowNotice problem={signProblem} onDismiss={dismissSignProblem} onRetry={() => void signNow()} />}
+      {purgedAt != null && (
+        <Notice
+          tone="warning"
+          title={`Files removed${purgedAt ? ` on ${formatDate(purgedAt)}` : ''}`}
+          action={
+            <Link className="qsd-link" to="/verify">
+              Verify a copy
+            </Link>
+          }
+        >
+          The documents{env.status === 'completed' ? ', completed PDF and certificate' : ''} were deleted under your workspace’s retention policy. Their
+          fingerprints and the audit trail are kept, so a copy can still be checked.
+        </Notice>
+      )}
       {env.status === 'voided' && (
         <Notice tone="info" title={`Voided${env.voidedAt ? ` on ${dateTime(env.voidedAt)}` : ''}`}>
           {env.voidReason ? `Reason: ${env.voidReason}` : 'Nobody can sign it anymore.'}
@@ -213,94 +265,52 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
         </Notice>
       )}
       {isDraft && <Notice tone="info">This envelope hasn’t been sent yet. Continue editing to add recipients and fields, then send it.</Notice>}
-      {audit.data && !audit.data.chain.valid && (
+      {problem && (
         <Notice tone="error" title="The audit trail failed its integrity check">
-          Event #{audit.data.chain.brokenAtSeq} doesn’t match the hash chain. Contact your Quillsign administrator.
+          {problem} Contact your Quillsign administrator.
         </Notice>
       )}
 
       <div className="qsd-grid">
         <div className="qsd-main">
-          <RecipientsCard envelope={env} onRemind={(r) => setDialog({ kind: 'remind', recipient: r })} onCorrect={(r) => setDialog({ kind: 'correct', recipient: r })} />
+          <DocumentsCard envelope={env} purgedAt={isDraft || env.status === 'sent' || !retention.isPending ? purgedAt : undefined} onDownload={(url, name) => void download(url, name)} />
+
+          <RecipientsCard
+            envelope={env}
+            reminders={reminders.data?.recipients}
+            onRemind={(r) => setDialog({ kind: 'remind', recipient: r })}
+            onCorrect={(r) => setDialog({ kind: 'correct', recipient: r })}
+          />
 
           {!isDraft && (
             <Card
-              className="qsd-activity"
-              title={showTrail ? 'Audit trail' : 'Activity'}
-              description={showTrail ? 'Every event is hash-chained to the one before it, so any change would show.' : undefined}
+              className="qsd-events"
+              title="Events"
+              description="Newest first. Every event is hash-chained to the one before it, so any change would show."
               actions={
-                audit.data && showTrail ? (
-                  <Button variant="link" size="sm" onClick={() => exportTrail(audit.data)}>
-                    Export audit trail (JSON)
+                audit.data ? (
+                  <Button variant="link" size="sm" onClick={exportTrail}>
+                    Export JSON
                   </Button>
                 ) : undefined
               }
             >
-              <div>
-                {audit.isPending && <Skeleton height={120} />}
-                {audit.isError && <Notice tone="error">Couldn’t load the audit trail. {audit.error.message}</Notice>}
-                {audit.data &&
-                  (showTrail ? (
-                    <AuditTimeline events={audit.data.events} envelope={env} />
-                  ) : (
-                    <>
-                      <RecentActivity events={audit.data.events} envelope={env} />
-                      {audit.data.events.length > 0 && (
-                        <Button variant="link" size="sm" className="qsd-trail-link" onClick={() => setShowTrail(true)}>
-                          View full audit trail
-                        </Button>
-                      )}
-                    </>
-                  ))}
-              </div>
+              {audit.isPending && <Skeleton height={160} />}
+              {audit.isError && <Notice tone="error">Couldn’t load the events. {audit.error.message}</Notice>}
+              {audit.data && <AuditTimeline events={audit.data.events} envelope={env} />}
             </Card>
           )}
         </div>
 
-        <aside className="qsd-side">
-          {env.status === 'completed' && <EvidenceCard envelope={env} trail={audit.data} />}
-          <Card
-            className="qsd-preview"
-            title={env.documents.length > 1 ? 'Documents' : 'Document'}
-            actions={
-              env.documents[0] && env.status !== 'completed' && env.documents.length === 1 ? (
-                <a className="qsd-link" href={documentFileUrl(env.id, env.documents[0].id)} download>
-                  Original
-                </a>
-              ) : undefined
-            }
-          >
-            <div className="qsd-preview-body">
-              {env.documents.length && !showPages ? (
-                <div className="qsd-preview-off">
-                  <ul>
-                    {env.documents.map((d) => (
-                      <li key={d.id}>
-                        <span>{d.filename}</span>
-                        <span className="qsx-hint">{plural(d.pageCount, 'page')}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <Button size="sm" onClick={() => setShowPages(true)}>
-                    Show pages
-                  </Button>
-                  <p className="qsx-hint">Opening the pages is recorded in the audit trail as a download.</p>
-                </div>
-              ) : env.documents.length ? (
-                <DocumentPreview
-                  documents={env.documents}
-                  fields={env.fields}
-                  recipients={previewRecipients}
-                  fileUrl={(docId) => documentFileUrl(env.id, docId)}
-                  width={252}
-                  maxPagesPerDocument={3}
-                  values={{ signatureImage }}
-                />
-              ) : (
-                <p className="qsx-hint">No documents yet.</p>
-              )}
-            </div>
-          </Card>
+        <aside className="qsd-side" aria-label="Envelope details">
+          <DetailsCard
+            envelope={env}
+            reminders={reminders.data}
+            remindersLoading={reminders.isPending && env.status === 'sent'}
+            onEditReminders={reminders.data ? () => setDialog({ kind: 'reminders' }) : undefined}
+          />
+          {!isDraft && <RetentionCard envelope={env} retention={retention.data} loading={retention.isPending} />}
+          {!isDraft && <EvidenceCard envelope={env} trail={audit.data} trailLoading={audit.isPending} />}
         </aside>
       </div>
 
@@ -313,6 +323,7 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
             setDialog(null)
             say(text)
             refresh()
+            void queryClient.invalidateQueries({ queryKey: remindersKey(env.id) })
           }}
         />
       )}
@@ -350,6 +361,19 @@ function EnvelopeDetail({ envelope: env }: { envelope: Envelope }) {
           }}
         />
       )}
+      {dialog?.kind === 'reminders' && reminders.data && (
+        <ReminderSettingsDialog
+          envelopeId={env.id}
+          settings={reminders.data.settings}
+          onClose={() => setDialog(null)}
+          onSaved={(next) => {
+            queryClient.setQueryData(remindersKey(env.id), next)
+            setDialog(null)
+            say(next.settings.enabled ? 'Reminder schedule saved' : 'Automatic reminders turned off')
+          }}
+        />
+      )}
+      <SaveAsTemplateDialog envelope={env} open={savingTemplate} onClose={() => setSavingTemplate(false)} />
     </main>
   )
 }
@@ -358,10 +382,16 @@ function DetailSkeleton() {
   return (
     <main className="qsd-page" aria-busy="true" aria-label="Loading envelope">
       <Skeleton width={160} />
-      <Skeleton width="50%" height={36} />
+      <Skeleton width="45%" height={32} />
+      <Skeleton width="30%" height={16} />
       <div className="qsd-grid">
-        <Skeleton height={220} radius={10} />
-        <Skeleton height={320} radius={10} />
+        <div className="qsd-main">
+          <Skeleton height={120} radius={8} />
+          <Skeleton height={220} radius={8} />
+        </div>
+        <div className="qsd-side">
+          <Skeleton height={260} radius={8} />
+        </div>
       </div>
     </main>
   )

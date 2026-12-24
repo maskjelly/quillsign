@@ -15,7 +15,7 @@ ARG NODE_VERSION=26
 ARG PNPM_VERSION=11.5.1
 
 # ---------------------------------------------------------------- deps
-FROM node:${NODE_VERSION}-slim AS deps
+FROM node:${NODE_VERSION}-alpine AS deps
 ARG PNPM_VERSION
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
@@ -62,7 +62,7 @@ RUN set -eu; \
     ls apps/server/dist/assets/fonts/*.ttf >/dev/null
 
 # ---------------------------------------------------------------- runtime
-FROM node:${NODE_VERSION}-slim AS runtime
+FROM node:${NODE_VERSION}-alpine AS runtime
 ARG QUILLSIGN_EDITION=full
 LABEL org.opencontainers.image.title="Quillsign" \
       org.opencontainers.image.description="Open-source electronic signatures (self-hosted)" \

@@ -71,7 +71,14 @@ twin you can open in a browser). Each JSON file has `meta.links` with every link
 ## Self-hosting
 
 `pnpm build && NODE_ENV=production SMTP_URL=smtp://… APP_URL=https://sign.example.com pnpm start`
-serves everything on one port. Back up by copying `DATA_DIR`. A Docker image and a full guide
+serves everything on one port. Back up by copying `DATA_DIR`.
+
+**First administrator.** Signing up never makes an account the instance administrator by itself.
+Prove you operate the server with a setup token: either set `ADMIN_BOOTSTRAP_TOKEN` (at least 24
+characters, e.g. `openssl rand -base64 32`), or leave it unset and copy the one-time `setupToken`
+the server logs at startup while no administrator exists (it changes on every restart until used).
+Enter it as `adminBootstrapToken` when signing up, or `POST /api/auth/admin-bootstrap { "token": "…" }`
+while signed in. Once an administrator exists the token does nothing; remove the variable afterwards. A Docker image and a full guide
 (`docs/SELF_HOSTING.md`) are on the way.
 
 ## Contributing

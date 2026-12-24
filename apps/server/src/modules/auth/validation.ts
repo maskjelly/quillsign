@@ -26,8 +26,11 @@ const tokenSchema = z.string().min(16, 'This link is not valid.').max(128, 'This
 
 const notEmail = (d: { email: string; password: string }) => d.password.trim().toLowerCase() !== d.email
 
+/** Self-host first-administrator setup token (task #94): ADMIN_BOOTSTRAP_TOKEN or the one logged at boot. */
+const setupTokenSchema = z.string().trim().min(1, 'Enter the setup token.').max(256, 'This setup token is not valid.')
+
 export const signupSchema = z
-  .object({ name: nameSchema, email: emailSchema, password: passwordSchema })
+  .object({ name: nameSchema, email: emailSchema, password: passwordSchema, adminBootstrapToken: setupTokenSchema.optional() })
   .refine(notEmail, { path: ['password'], message: 'Your password cannot be your email address.' })
 
 export const loginSchema = z.object({
@@ -44,6 +47,7 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Enter your current password.').max(PASSWORD_MAX * 4),
   newPassword: passwordSchema,
 })
+export const adminBootstrapSchema = z.object({ token: setupTokenSchema })
 export const emptySchema = z.object({}).loose()
 
 export const createWorkspaceSchema = z.object({

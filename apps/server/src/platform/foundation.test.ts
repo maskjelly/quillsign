@@ -21,7 +21,7 @@ describe('server foundation', () => {
   it('serves /api/health', async () => {
     const res = await t.request('/api/health')
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, version: expect.any(String), mode: 'selfhost' })
+    expect(await res.json()).toEqual({ ok: true, version: expect.any(String), mode: 'selfhost', adminSetupRequired: true })
     expect(res.headers.get('x-content-type-options')).toBe('nosniff')
   })
 

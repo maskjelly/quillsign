@@ -3,6 +3,8 @@
 export { cx } from './cx'
 export * from './format'
 export * from './recipient'
+export * from './useClipboard'
+export * from './useHotkey'
 
 // Actions
 export * from './Button'
@@ -11,6 +13,7 @@ export * from './IconButton'
 export * from './Menu'
 export * from './Spinner'
 export * from './Tooltip'
+export * from './ShortcutSheet'
 
 // Inputs
 export * from './FormField'
@@ -23,6 +26,7 @@ export * from './Radio'
 export * from './Switch'
 export * from './SegmentedControl'
 export * from './Dropzone'
+export * from './FilterChip'
 
 // Feedback
 export * from './Notice'
@@ -45,6 +49,8 @@ export * from './Pagination'
 export * from './Breadcrumb'
 export * from './Timeline'
 export * from './HashText'
+export * from './CopyableId'
+export * from './CodeBlock'
 export * from './KeyValueList'
 export * from './PlanBadge'
 export * from './Kbd'

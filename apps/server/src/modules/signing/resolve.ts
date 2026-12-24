@@ -3,11 +3,13 @@ import type { Context } from 'hono'
 import { getCookie, setCookie } from 'hono/cookie'
 import type { AppEnv, Deps } from '../../platform/context'
 import { randomToken, sha256HexSync } from '../../platform/crypto'
+import type { SignerVerificationView } from '@quillsign/core'
+import type { Db, Tx } from '../../platform/db'
 import { AppError } from '../../platform/errors'
 import { getEnvelopeRow, loadRecipients, type EnvelopeRow, type RecipientRow } from '../envelopes/load'
 import { expireIfDue } from '../envelopes/service'
 import { signerSessions, signingTokens } from './schema'
-import { hashToken, TOKEN_RE } from './tokens'
+import { EMBEDDED_SESSION_MS, hashToken, TOKEN_RE } from './tokens'
 
 // Token scope resolution (docs/ARCHITECTURE.md §5): path token -> (envelope, recipient, scope), plus the
 // optional access-code signer session (cookie qs_signer, Path=/api/sign, 12 h, stored hashed).
@@ -29,7 +31,13 @@ export interface SignerContext {
   recipient: RecipientRow
   recipients: RecipientRow[]
   /** Access code passed in this browser (or none configured). */
+  accessCodePassed: boolean
+  /** Extra verification required by a plugin (ee SMS code), null when none. */
+  verification: SignerVerificationView | null
+  /** accessCodePassed and (no verification or verification.verified): may see documents and act. */
   unlocked: boolean
+  /** Opened from an ee embedded signing session: the sender's app authenticated the signer (docs/EMBEDDING.md). */
+  embedded: boolean
 }
 
 const invalid = () => new AppError('token_invalid', 'This signing link is not valid. Ask the sender for a new one.')
@@ -45,6 +53,18 @@ export async function resolveSignerToken(c: Context<AppEnv>, token: string): Pro
   const recipients = await loadRecipients(deps.db, envelope.id)
   const recipient = recipients.find((r) => r.id === row.recipientId)
   if (!recipient) throw invalid()
+
+  const embedded = row.purpose === 'embedded'
+  if (embedded) {
+    // Embedded session links expire in every scope; the first use turns the open-by deadline into the session window.
+    if (now.getTime() > row.expiresAt.getTime()) throw new AppError('token_expired', 'This signing session has expired. Return to the app you came from to start again.')
+    if (!row.lastUsedAt) {
+      const sessionEnd = Math.min(now.getTime() + EMBEDDED_SESSION_MS, envelope.expiresAt?.getTime() ?? Infinity)
+      row.expiresAt = new Date(Math.max(sessionEnd, row.expiresAt.getTime()))
+      row.lastUsedAt = now
+      await deps.db.update(signingTokens).set({ expiresAt: row.expiresAt, lastUsedAt: now }).where(eq(signingTokens.id, row.id))
+    }
+  }
 
   let scope: TokenScope
   if (envelope.status === 'completed') {
@@ -65,7 +85,19 @@ export async function resolveSignerToken(c: Context<AppEnv>, token: string): Pro
     await deps.db.update(signingTokens).set({ lastUsedAt: now }).where(eq(signingTokens.id, row.id))
   }
 
-  return { tokenId: row.id, scope, envelope, recipient, recipients, unlocked: await hasSignerSession(c, recipient) }
+  // An embedded session is authenticated by the sender's app that opened it. Third-party iframes cannot carry
+  // the qs_signer / SMS cookies, so access-code and SMS checks are not asked again (docs/EMBEDDING.md).
+  const accessCodePassed = embedded || (await hasSignerSession(c, recipient))
+  const verification =
+    scope !== 'closed' && !embedded && deps.hooks.signerVerification
+      ? await deps.hooks.signerVerification(c, { envelopeId: envelope.id, workspaceId: envelope.workspaceId, recipientId: recipient.id })
+      : null
+  return withAccessCode({ tokenId: row.id, scope, envelope, recipient, recipients, accessCodePassed, verification, unlocked: false, embedded }, accessCodePassed)
+}
+
+/** Recompute `unlocked` after the access code state changed (e.g. the code was just entered). */
+export function withAccessCode(ctx: SignerContext, accessCodePassed: boolean): SignerContext {
+  return { ...ctx, accessCodePassed, unlocked: accessCodePassed && (!ctx.verification || ctx.verification.verified) }
 }
 
 async function hasSignerSession(c: Context<AppEnv>, recipient: RecipientRow): Promise<boolean> {
@@ -81,16 +113,21 @@ async function hasSignerSession(c: Context<AppEnv>, recipient: RecipientRow): Pr
   return !!s
 }
 
-/** Create a signer session for an access-code recipient and set the qs_signer cookie. */
-export async function startSignerSession(c: Context<AppEnv>, deps: Deps, recipientId: string): Promise<void> {
+/** Insert a signer session row (inside the caller's transaction) and return the raw cookie value. */
+export async function createSignerSession(deps: Pick<Deps, 'clock'>, db: Db | Tx, recipientId: string): Promise<string> {
   const value = randomToken(32)
   const now = deps.clock()
-  await deps.db.insert(signerSessions).values({
+  await db.insert(signerSessions).values({
     id: sha256HexSync(value),
     recipientId,
     createdAt: now,
     expiresAt: new Date(now.getTime() + SIGNER_SESSION_MS),
   })
+  return value
+}
+
+/** Set the qs_signer cookie for a session created by createSignerSession. */
+export function setSignerCookie(c: Context<AppEnv>, deps: Pick<Deps, 'config'>, value: string): void {
   setCookie(c, SIGNER_COOKIE, value, {
     httpOnly: true,
     sameSite: 'Lax',
@@ -100,14 +137,23 @@ export async function startSignerSession(c: Context<AppEnv>, deps: Deps, recipie
   })
 }
 
+/** Create a signer session for an access-code recipient and set the qs_signer cookie. */
+export async function startSignerSession(c: Context<AppEnv>, deps: Deps, recipientId: string): Promise<void> {
+  setSignerCookie(c, deps, await createSignerSession(deps, deps.db, recipientId))
+}
+
 
 /** Every signer endpoint except the initial GET needs the access code passed, when one is set. */
 export function assertUnlocked(ctx: SignerContext): void {
-  if (!ctx.unlocked) {
+  if (ctx.unlocked) return
+  if (!ctx.accessCodePassed) {
     throw new AppError('access_code_required', 'Enter the access code from the sender to continue.', {
       attemptsLeft: Math.max(0, 5 - ctx.recipient.accessCodeFailures),
     })
   }
+  const v = ctx.verification
+  if (v?.locked) throw new AppError('verification_locked', 'Too many wrong codes. Ask the sender to send the document again.', { method: v.method })
+  throw new AppError('verification_required', 'Enter the code we texted you to continue.', { method: v?.method ?? 'sms', attemptsLeft: v?.attemptsLeft ?? 0 })
 }
 
 /** Scope gate for endpoints that act on a document in progress. */

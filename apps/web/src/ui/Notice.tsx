@@ -23,7 +23,7 @@ export function Notice({ tone = 'info', title, children, action, onDismiss, clas
   const Icon = ICONS[tone]
   return (
     <div className={cx('qs-notice', `qs-notice--${tone}`, className)} role={tone === 'error' ? 'alert' : 'status'}>
-      {icon === undefined ? <Icon size={18} aria-hidden className="qs-notice__icon" /> : icon}
+      {icon === undefined ? <Icon size={16} aria-hidden className="qs-notice__icon" /> : icon}
       <div className="qs-notice__body">
         {title && <strong className="qs-notice__title">{title}</strong>}
         {children && <div className="qs-notice__text">{children}</div>}

@@ -5,7 +5,8 @@ import { signupAndLogin, type SignedInUser } from '../../testing/auth'
 import { sha256HexSync } from '../../platform/crypto'
 import { createTestApp, type TestApp } from '../../testing/index'
 import { signingTokens } from '../signing/schema'
-import { createDraft, json, putFields, putRecipients, readyDraft, send, signer, tokenFor, upload, uploadFixture } from './test-support'
+import { addMembership } from '../workspaces/service'
+import { createDraft, json, putFields, putRecipients, readyDraft, send, signer, tokenFor, upload, uploadFixture, verifyEmail } from './test-support'
 
 // Envelope lifecycle API (ARCHITECTURE §4.1, §10.4): drafts, documents, recipients, fields, send, void,
 // remind, correct, list, authz.
@@ -320,11 +321,72 @@ describe('list', () => {
     const percent = await json<Paginated<EnvelopeSummary>>(await dana.request('/api/envelopes?q=%25'), 200)
     expect(percent.items).toEqual([])
 
-    // "Sign now" for the sender who is also a signer.
+    // "Sign now" for the sender who is also a signer (needs a confirmed account email, security #80).
+    await verifyEmail(t, dana.user.id)
     const link = await json<{ url: string }>(await dana.request(`/api/envelopes/${envelope.id}/sign-link`, { method: 'POST', json: {} }), 200)
     expect(link.url).toMatch(/^http:\/\/localhost:5173\/sign\/[A-Za-z0-9_-]{43}$/)
     // Another user's list never shows it.
     const eve = await signupAndLogin(t, { email: 'eve@example.com' })
     expect((await json<Paginated<EnvelopeSummary>>(await eve.request('/api/envelopes'), 200)).items).toEqual([])
+  })
+
+  it('filters by sentAfter and sender server-side, with view, search and pagination, inside the access rules (#168)', async () => {
+    // Max is a member of Dana's workspace.
+    const max = await signupAndLogin(t, { email: 'max@example.com', name: 'Max Member' })
+    await addMembership(t.deps.db, { workspaceId: dana.workspaceId, userId: max.user.id, role: 'member', now: t.clock() })
+    expect((await max.request(`/api/workspaces/${dana.workspaceId}/activate`, { method: 'POST', json: {} })).status).toBe(200)
+    const zed = [{ name: 'Zed Quinn', email: 'zed@example.com', role: 'signer' as const, routingOrder: 1 }]
+
+    const old = await readyDraft(t, dana, zed, { title: 'Old lease' })
+    await send(dana, old.envelope.id) // sent 2026-12-24T10:00Z
+    t.clock.advance(2 * 86_400_000)
+    const cutoff = t.clock().toISOString()
+    const fresh = await readyDraft(t, dana, zed, { title: 'Fresh lease' })
+    await send(dana, fresh.envelope.id)
+    t.clock.advance(1000)
+    const maxSent = await readyDraft(t, max, zed, { title: 'Max NDA' })
+    await send(max, maxSent.envelope.id)
+    t.clock.advance(1000)
+    await createDraft(max, 'Max draft')
+    t.clock.advance(1000)
+    await createDraft(dana, 'Dana draft')
+
+    const titles = async (u: SignedInUser, qs: string) =>
+      (await json<Paginated<EnvelopeSummary>>(await u.request(`/api/envelopes?${qs}`), 200)).items.map((e) => e.title)
+
+    // sentAfter is inclusive and never matches drafts; a date-only value is midnight UTC.
+    expect(await titles(dana, `sentAfter=${encodeURIComponent(cutoff)}`)).toEqual(['Max NDA', 'Fresh lease'])
+    expect(await titles(dana, 'sentAfter=2026-12-24')).toEqual(['Max NDA', 'Fresh lease', 'Old lease'])
+    expect(await titles(dana, 'sentAfter=2027-01-01')).toEqual([])
+    // sender: me / others / a user id; combines with view and q.
+    expect(await titles(dana, 'sender=me')).toEqual(['Dana draft', 'Fresh lease', 'Old lease'])
+    expect(await titles(dana, 'sender=others')).toEqual(['Max draft', 'Max NDA'])
+    expect(await titles(dana, `sender=${max.user.id}&view=drafts`)).toEqual(['Max draft'])
+    expect(await titles(max, 'sender=me&q=nda')).toEqual(['Max NDA'])
+    expect(await titles(dana, `sender=me&sentAfter=${encodeURIComponent(cutoff)}&view=waiting`)).toEqual(['Fresh lease'])
+    // Pages are filled from matching rows only, so counts and nextCursor are exact.
+    const p1 = await json<Paginated<EnvelopeSummary>>(await dana.request('/api/envelopes?sender=me&limit=2'), 200)
+    expect(p1.items.map((e) => e.title)).toEqual(['Dana draft', 'Fresh lease'])
+    expect(p1.nextCursor).toBeTruthy()
+    const p2 = await json<Paginated<EnvelopeSummary>>(await dana.request(`/api/envelopes?sender=me&limit=2&cursor=${p1.nextCursor}`), 200)
+    expect(p2.items.map((e) => e.title)).toEqual(['Old lease'])
+    expect(p2.nextCursor).toBeNull()
+    const exact = await json<Paginated<EnvelopeSummary>>(await dana.request('/api/envelopes?sender=others&limit=2'), 200)
+    expect(exact.items).toHaveLength(2)
+    expect(exact.nextCursor).toBeNull()
+
+    // A member limited to their own envelopes (ee memberEnvelopeAccess 'own') can't widen it with sender.
+    t.deps.hooks.envelopeAccess = async () => ({ seeAll: false, editAll: false })
+    expect(await titles(max, '')).toEqual(['Max draft', 'Max NDA'])
+    expect(await titles(max, `sender=${dana.user.id}`)).toEqual([])
+    expect(await titles(max, 'sender=others')).toEqual([])
+    expect(await titles(max, `sender=${max.user.id}&sentAfter=2026-12-24`)).toEqual(['Max NDA'])
+    // A stranger's id never reveals anything either.
+    const eve = await signupAndLogin(t, { email: 'eve@example.com' })
+    expect(await titles(eve, `sender=${dana.user.id}`)).toEqual([])
+
+    for (const qs of ['sentAfter=yesterday', 'sentAfter=2026-02-30T00:00:00Z', 'sender=everyone', 'sender=usr_%27%20or%201%3D1']) {
+      expect((await dana.request(`/api/envelopes?${qs}`)).status, qs).toBe(422)
+    }
   })
 })

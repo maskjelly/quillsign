@@ -1,12 +1,12 @@
 import type { SignerView } from '@quillsign/core'
-import { Ban, CircleX, Clock, Hourglass, Link2Off, Lock, WifiOff } from 'lucide-react'
+import { Ban, CircleX, Clock, Hourglass, Link2Off, Lock, MessageSquareOff, WifiOff } from 'lucide-react'
 import { Button } from '../../../ui'
 import { StateMessage } from '../components/StateMessage'
 import { firstName } from '../model'
 
 export type EdgeKind =
   | 'not_your_turn' | 'voided' | 'expired' | 'declined_by_other' | 'declined_by_me' | 'invalid' | 'link_expired' | 'locked'
-  | 'load_error'
+  | 'sms_locked' | 'load_error'
 
 interface Props {
   kind: EdgeKind
@@ -14,7 +14,7 @@ interface Props {
   onRetry?: () => void
 }
 
-const I = { size: 40, strokeWidth: 1.6 }
+const I = { size: 24, strokeWidth: 1.75 }
 
 /** Signer edge states, one shared layout (DESIGN.md §5.8.8). Never reveals whether an envelope exists. */
 export function EdgeState({ kind, view, onRetry }: Props) {
@@ -61,6 +61,12 @@ export function EdgeState({ kind, view, onRetry }: Props) {
       return (
         <StateMessage icon={<Lock {...I} />} title="This link is locked">
           <p>It was locked after too many wrong access codes. Ask {sender} to resend it.</p>
+        </StateMessage>
+      )
+    case 'sms_locked':
+      return (
+        <StateMessage icon={<MessageSquareOff {...I} />} title="Too many wrong codes">
+          <p>For your security, this link is locked. Ask {sender} to send the document again.</p>
         </StateMessage>
       )
     case 'load_error':

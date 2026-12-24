@@ -15,6 +15,8 @@ export const AUTH_LIMITS = {
   login: { limit: 10, windowMs: MINUTE }, // per IP + email
   loginIp: { limit: 60, windowMs: MINUTE }, // per IP, any email (credential stuffing)
   resetRequest: { limit: 5, windowMs: HOUR }, // per IP + email
+  resetRequestIp: { limit: 20, windowMs: HOUR }, // per IP, any email (checked first: caps keys one IP can allocate)
+  resetRequestAccount: { limit: 10, windowMs: HOUR }, // per email, any IP (caps reset mail to one inbox)
   tokenRedeem: { limit: 30, windowMs: HOUR }, // per IP: reset confirm, verify email
   resendVerify: { limit: 5, windowMs: HOUR }, // per user
   changePassword: { limit: 10, windowMs: HOUR }, // per user

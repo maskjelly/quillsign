@@ -20,7 +20,7 @@ export function RecipientStatusChip({ status, role, className }: { status: Recip
   const { label, Icon, tokens } = CHIP[role === 'cc' ? 'cc' : status]
   return (
     <span className={cx('qs-badge', 'qs-badge--chip', `qs-status--${tokens}`, className)}>
-      <Icon size={12} strokeWidth={2} aria-hidden />
+      <Icon size={12} aria-hidden />
       {label}
     </span>
   )

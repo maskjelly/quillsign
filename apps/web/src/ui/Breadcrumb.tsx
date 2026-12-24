@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 
 export interface BreadcrumbItem {
@@ -15,6 +16,7 @@ export function Breadcrumb({ items }: { items: BreadcrumbItem[] }) {
           return (
             <li key={`${item.label}-${i}`}>
               {item.to && !last ? <Link to={item.to}>{item.label}</Link> : <span aria-current={last ? 'page' : undefined}>{item.label}</span>}
+              {!last && <ChevronRight className="qs-breadcrumb__sep" aria-hidden />}
             </li>
           )
         })}

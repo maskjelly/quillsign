@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronsUpDown } from 'lucide-react'
 import { cx } from './cx'
 import { FormField, type FieldMessageProps } from './FormField'
 
@@ -29,7 +29,7 @@ export function Select({ label, hint, error, hideLabel, options, id, className, 
             ))}
             {children}
           </select>
-          <ChevronDown size={16} aria-hidden className="qs-select__chevron" />
+          <ChevronsUpDown size={16} aria-hidden className="qs-select__chevron" />
         </div>
       )}
     </FormField>

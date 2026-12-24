@@ -2,7 +2,7 @@ import { CircleCheck, CopyPlus, Trash, TriangleExclamationPoint } from 'lucide-r
 import { FieldKindIcon } from '../../../components/pdf/FieldKindIcon'
 import { FIELD_KIND_META, isTextLikeKind } from '../../../components/pdf/recipients'
 import { LINE_FACTOR } from '../../../lib/text'
-import { Button, Checkbox, Kbd, plural, Select, TextField } from '../../../ui'
+import { Button, Kbd, plural, Select, Switch, TextField } from '../../../ui'
 import { RecipientDot } from '../../envelope/kit'
 import { isCycledColor, type DraftField, type DraftRecipient } from '../model'
 import { MAX_FONT, MIN_FONT } from './placement'
@@ -33,9 +33,9 @@ export function Inspector({
   const textLike = isTextLikeKind(field.kind)
   return (
     <div className="qsc-inspector-body">
-      <h2 className="qsx-overline">Selected field</h2>
+      <h2 className="qsc-pane-label">Selected field</h2>
       <div className="qsc-insp-type">
-        <span className="tool-icon">
+        <span className="qsc-icon-well">
           <FieldKindIcon kind={field.kind} />
         </span>
         <div>
@@ -52,11 +52,11 @@ export function Inspector({
       />
 
       {!meta.auto && (
-        <Checkbox
+        <Switch
           label="Required"
           description={field.required ? 'They can’t finish without it.' : 'They may leave it empty.'}
           checked={field.required}
-          onChange={(e) => onChange({ required: e.target.checked })}
+          onCheckedChange={(required) => onChange({ required })}
         />
       )}
 
@@ -105,7 +105,7 @@ export function Inspector({
 function Checklist({ signers, fields, onPick }: { signers: DraftRecipient[]; fields: DraftField[]; onPick: (key: string) => void }) {
   return (
     <div className="qsc-inspector-body">
-      <h2 className="qsx-overline">Fields per signer</h2>
+      <h2 className="qsc-pane-label">Fields per signer</h2>
       {signers.length === 0 && <p className="qsx-hint">Add a signer first.</p>}
       <ul className="qsc-checklist">
         {signers.map((s, i) => {

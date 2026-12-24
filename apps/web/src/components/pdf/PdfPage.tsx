@@ -16,15 +16,17 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   /** Render right away instead of when scrolled near (small thumbnails). */
   eager?: boolean
   placing?: boolean
+  /** Re-render sharper while pinch-zoomed (signer on phones). See usePdfPageCanvas. Off by default. */
+  pinchZoom?: boolean
 }
 
 /**
  * A generic PDF page surface: lazily rendered canvas + an absolutely positioned overlay for fields.
  * Field coordinates are display-space points (docs/ARCHITECTURE.md §6.1): multiply by `scale`.
- * The MVP PageView (Quick Sign) is intentionally left as is; new screens use this.
+ * Visuals (DESIGN.md §4.7): white page, radius 2, --qs-shadow-page, caption tabular label below.
  */
-export function PdfPage({ pdf, index, size, scale, children, label, eager, placing, className, style, ...rest }: Props) {
-  const { canvasRef, wrapRef, rendered } = usePdfPageCanvas(pdf, index, scale, eager)
+export function PdfPage({ pdf, index, size, scale, children, label, eager, placing, pinchZoom, className, style, ...rest }: Props) {
+  const { canvasRef, wrapRef, rendered } = usePdfPageCanvas(pdf, index, scale, { eager, pinchZoom })
   return (
     <div className="page-block qs-pdf-page-block">
       <div

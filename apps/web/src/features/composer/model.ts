@@ -1,4 +1,4 @@
-import type { DocumentInfo, Envelope, Field, FieldKind, RecipientRole } from '@quillsign/core'
+import type { DocumentInfo, Envelope, Field, FieldKind, RecipientDelivery, RecipientRole } from '@quillsign/core'
 
 // Client-side draft model of the envelope builder. Rows carry a stable client `key` (equal to the
 // server id once saved) so React keys, selection and field->recipient links survive the moment a new
@@ -22,6 +22,8 @@ export interface DraftRecipient {
   hasAccessCode: boolean
   /** Pending access-code change: undefined = keep, null = remove, string = set. */
   accessCode?: string | null
+  /** ee embedded signing: 'embedded' signers sign inside the sender's app (never emailed). Set by its own endpoint, not the recipients PUT. */
+  delivery?: RecipientDelivery
 }
 
 export interface DraftField {
@@ -66,6 +68,7 @@ export function draftFromEnvelope(env: Envelope): DraftState {
         routingOrder: r.routingOrder,
         colorIndex: r.colorIndex,
         hasAccessCode: r.hasAccessCode,
+        delivery: r.delivery ?? 'email',
       })),
     fields: env.fields.map(fieldFromServer),
   }

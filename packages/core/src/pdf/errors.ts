@@ -13,3 +13,17 @@ export class PdfInvalidError extends Error {
     this.name = 'PdfInvalidError'
   }
 }
+
+/**
+ * A document's interactive form could not be flattened safely during completion (no regenerated or
+ * trustworthy existing appearance for every widget). Completion must not publish the PDF: the server's
+ * completion run fails and the retry job records the attempt (completion_attempts) instead.
+ */
+export class PdfFlattenError extends Error {
+  readonly documentIndex: number
+  constructor(documentIndex: number, message: string, options?: { cause?: unknown }) {
+    super(message, options)
+    this.name = 'PdfFlattenError'
+    this.documentIndex = documentIndex
+  }
+}

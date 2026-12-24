@@ -28,3 +28,21 @@ export function useEnvelopeCount(view: Extract<EnvelopeListView, 'action_require
     isError: q.isError,
   }
 }
+
+/** Envelopes completed since the 1st of this month, counted from the newest 100 completed ones. */
+export function useCompletedThisMonth() {
+  const { session } = useSession()
+  const query: ListEnvelopesQuery = { view: 'completed', limit: 100 }
+  const q = useQuery({
+    queryKey: envelopeListKey(query),
+    queryFn: () => listEnvelopes(query),
+    enabled: !!session,
+    staleTime: 30_000,
+  })
+  const now = new Date()
+  const since = new Date(now.getFullYear(), now.getMonth(), 1)
+  const items = q.data?.items ?? []
+  const count = items.filter((e) => e.completedAt && new Date(e.completedAt) >= since).length
+  const capped = !!q.data?.nextCursor && count === items.length
+  return { count: q.data ? count : undefined, label: q.data ? (capped ? `${count}+` : String(count)) : undefined, since, isLoading: q.isPending }
+}

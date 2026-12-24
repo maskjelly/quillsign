@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
+import { cx } from './cx'
 
-export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="qs-kbd">{children}</kbd>
+export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
+  return <kbd className={cx('qs-kbd', className)}>{children}</kbd>
 }

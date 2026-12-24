@@ -1,8 +1,9 @@
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, PDFDropdown, PDFOptionList, PDFTextField, StandardFonts, type PDFField, type PDFFont } from 'pdf-lib'
 import type { CertificateInput } from './api/certificate'
 import type { Field } from './api/envelopes'
 import { buildCertificate, type CertificateOptions } from './certificate/build'
-import type { FontSet } from './pdf/fonts'
+import { PdfFlattenError } from './pdf/errors'
+import { canEncode, covers, loadFontkit, parseFont, TEXT_FEATURES, type FontSet, type ParsedFont } from './pdf/fonts'
 import { loadPdfForEditing } from './pdf/load'
 import { stampDocument, type StampItem } from './pdf/stamp'
 import { LINE_FACTOR, MIN_FIT_FONT_SIZE } from './pdf/text'
@@ -79,15 +80,16 @@ export interface AssembleInput {
  * Build the completed PDF: stamp each document, merge in order, append the certificate pages, set
  * metadata (Producer Quillsign, Subject "Envelope <id>", Keywords quillsign:<id>, CreationDate of the
  * first original, ModDate = completion). Interactive form fields are flattened so values cannot change.
+ * Throws PdfFlattenError when a document's form cannot be flattened safely (see flattenDocument): the
+ * completed PDF is never produced with live or appearance-less widgets.
  */
 export async function assembleCompletedPdf(input: AssembleInput): Promise<Uint8Array> {
   if (input.documents.length === 0) throw new RangeError('assembleCompletedPdf: no documents')
   const out = await PDFDocument.create()
   let created: Date | undefined
-  for (const d of input.documents) {
-    const doc = await loadPdfForEditing(d.bytes)
+  for (const [index, d] of input.documents.entries()) {
+    const doc = await flattenDocument(d.bytes, index, input.fonts, input.onWarning)
     created ??= doc.getCreationDate()
-    flattenForms(doc, input.onWarning)
     await stampDocument(doc, d.items, { fonts: input.fonts, onWarning: input.onWarning })
     // Embedded fonts are only written on save, so serialize before copying pages across documents.
     const stamped = await PDFDocument.load(await doc.save(), { updateMetadata: false })
@@ -107,11 +109,82 @@ export async function assembleCompletedPdf(input: AssembleInput): Promise<Uint8A
   return out.save()
 }
 
-function flattenForms(doc: PDFDocument, warn?: (m: string) => void) {
+/**
+ * Load one original and flatten its interactive form. pdf-lib regenerates appearances only for widgets
+ * that have none (or fields it changed), using Helvetica, then burns every widget's appearance into the
+ * page. Strategy:
+ * 1. pdf-lib's default flatten;
+ * 2. if that throws (typically a value Helvetica/WinAnsi cannot encode, e.g. Greek or CJK text in a
+ *    widget without an appearance), reload the untouched original (flatten() mutates field by field, so a
+ *    partly flattened document is never reused), regenerate each such text/choice field's appearance
+ *    with the first supplied unicode font that covers every character, and flatten the result;
+ * 3. if no font covers the value or flattening still fails, throw PdfFlattenError: the completed PDF is
+ *    never published with live widgets or missing / tofu field appearances.
+ * The result is verified to have no form fields left.
+ */
+async function flattenDocument(bytes: Uint8Array, index: number, fonts: FontSet, warn?: (m: string) => void): Promise<PDFDocument> {
+  const doc = await loadPdfForEditing(bytes)
+  let primaryError: unknown
   try {
-    const form = doc.getForm()
-    if (form.getFields().length > 0) form.flatten()
+    flattenForm(doc)
+    return doc
   } catch (err) {
-    warn?.(`assembleCompletedPdf: could not flatten form fields (${err instanceof Error ? err.message : String(err)})`)
+    primaryError = err
+  }
+  warn?.(`assembleCompletedPdf: document ${index + 1}: default form flattening failed (${reason(primaryError)}); regenerating appearances with unicode fonts`)
+
+  const fallback = await loadPdfForEditing(bytes)
+  try {
+    await regenerateAppearances(fallback, fonts)
+    flattenForm(fallback)
+    return fallback
+  } catch (err) {
+    throw new PdfFlattenError(
+      index,
+      `Document ${index + 1}: form fields cannot be flattened (${reason(primaryError)}; fallback: ${reason(err)})`,
+      { cause: err },
+    )
+  }
+}
+
+const reason = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+function flattenForm(doc: PDFDocument): void {
+  const form = doc.getForm()
+  if (form.getFields().length === 0) return
+  form.flatten()
+  const left = form.getFields().length
+  if (left > 0) throw new Error(`${left} form field(s) remain after flattening`)
+}
+
+/** Text each text/choice field draws in its appearance; null for fields without font-rendered text. */
+function appearanceText(field: PDFField): string | null {
+  if (field instanceof PDFTextField) return field.getText() ?? ''
+  if (field instanceof PDFDropdown) return field.getSelected().join('')
+  if (field instanceof PDFOptionList) return field.getOptions().join('')
+  return null
+}
+
+/** Regenerate the appearance of every text/choice field pdf-lib would regenerate, with a covering font. */
+async function regenerateAppearances(doc: PDFDocument, fonts: FontSet): Promise<void> {
+  const form = doc.getForm()
+  const helvetica = await doc.embedFont(StandardFonts.Helvetica)
+  const embedded = new Map<number, PDFFont>()
+  let parsed: ParsedFont[] | null = null
+  for (const field of form.getFields()) {
+    const text = appearanceText(field)
+    if (text === null || !field.needsAppearancesUpdate()) continue
+    let font: PDFFont | undefined = canEncode(helvetica, text) ? helvetica : undefined
+    if (!font) {
+      if (!parsed) {
+        if (fonts.unicode.length > 0) doc.registerFontkit(await loadFontkit())
+        parsed = await Promise.all(fonts.unicode.map(parseFont))
+      }
+      const i = parsed.findIndex((p) => covers(p, text))
+      if (i < 0) throw new Error(`no supplied font covers the value of field "${field.getName()}"`)
+      font = embedded.get(i) ?? (await doc.embedFont(fonts.unicode[i]!, { subset: true, features: TEXT_FEATURES }))
+      embedded.set(i, font)
+    }
+    ;(field as PDFTextField | PDFDropdown | PDFOptionList).updateAppearances(font)
   }
 }

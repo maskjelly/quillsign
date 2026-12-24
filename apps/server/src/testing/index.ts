@@ -100,3 +100,6 @@ export class CookieJar {
 export { readOutbox }
 export type { OutboxRecord }
 export { seedUser, type SeededUser } from './seed'
+/** Retention (task #100): seed finished envelopes with real blobs; run the retention job directly. */
+export { seedFinishedEnvelope, type SeededEnvelope } from './envelopes'
+export { runRetention } from '../modules/retention/job'

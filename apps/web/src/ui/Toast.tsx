@@ -55,7 +55,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           const Icon = ICONS[t.tone ?? 'info']
           return (
             <div key={t.id} className={cx('qs-toast', `qs-toast--${t.tone ?? 'info'}`)}>
-              <Icon size={18} aria-hidden className="qs-toast__icon" />
+              <Icon size={16} aria-hidden className="qs-toast__icon" />
               <span className="qs-toast__msg">{t.message}</span>
               {t.action && (
                 <button

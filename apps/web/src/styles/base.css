@@ -1,0 +1,37 @@
+/* Global baseline for design v2 (docs/DESIGN.md §3.4 and §8.4). Imported right after tokens.css.
+   Inter everywhere; headings 600 with negative tracking; no italic or accent-coloured heading words. */
+:root {
+  font-family: var(--qs-font-sans);
+  font-feature-settings: var(--qs-font-features);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  color: var(--qs-text);
+  background: var(--qs-bg);
+}
+
+::selection {
+  background: var(--qs-selection-bg);
+}
+
+:focus-visible {
+  outline: var(--qs-focus-outline);
+  outline-offset: var(--qs-focus-offset);
+}
+
+:is(h1, h2, h3, h4) {
+  margin: 0;
+  font-weight: var(--qs-weight-display);
+  letter-spacing: var(--qs-tracking-display);
+}
+
+/* v1 headings used an italic, accent-coloured <em> word; v2 renders it upright in the heading colour. */
+:is(h1, h2, h3, h4) em {
+  font-style: normal;
+  color: inherit;
+}
+
+.qs-tabular {
+  font-variant-numeric: tabular-nums;
+}

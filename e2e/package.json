@@ -6,6 +6,8 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "test": "playwright test",
+    "screenshots": "E2E_SCREENSHOTS=1 playwright test",
+    "fixtures": "node fixtures/make-samples.ts",
     "typecheck": "tsc -p . --noEmit"
   },
   "devDependencies": {

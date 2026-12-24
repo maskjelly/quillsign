@@ -1,21 +1,27 @@
-import { loadPdfForEditing, newId, pageGeometry, PdfEncryptedError, type PageInfo } from '@quillsign/core'
-import { and, asc, count, eq } from 'drizzle-orm'
+import { newId, type PageInfo } from '@quillsign/core'
+import { and, asc, count, eq, sql } from 'drizzle-orm'
 import type { Deps } from '../../platform/context'
+import type { Db, Tx } from '../../platform/db'
 import { AppError, notFound } from '../../platform/errors'
 import { storageKeys } from '../../platform/storage/index'
 import { runInTx } from '../audit/service'
+import { files } from '../files/schema'
 import { deleteFiles, storeFile } from '../files/service'
 import type { DocumentRow, EnvelopeRow } from './load'
 import { loadDocuments } from './load'
-import { assertDraft, touch } from './service'
-import { documents, envelopes, fields } from './schema'
+import { inspectPdfBounded } from './pdf-inspect-pool'
+import { claimDraft } from './draft-guard'
+import { assertDraft } from './service'
+import { documents, fields } from './schema'
 
 // Documents of a draft envelope (docs/ARCHITECTURE.md §6, §10.4): upload one PDF per request (validated,
 // hashed, page geometry read with pdf-lib), rename / reorder, delete. Immutable once the envelope is sent.
 
-/** Hard caps independent of plan: keep a single upload and an envelope reasonable to stamp in memory. */
-const MAX_PAGES_PER_DOCUMENT = 2000
+/** Hard caps independent of plan: keep an envelope reasonable to stamp in memory (per-document caps: pdf-inspect.ts). */
 const MAX_DOCUMENTS_PER_ENVELOPE = 20
+const MAX_TOTAL_PAGES_PER_ENVELOPE = 5000
+/** Aggregate size of an envelope's documents, as a multiple of the per-upload limit (MAX_UPLOAD_MB). */
+const MAX_TOTAL_BYTES_FACTOR = 4
 
 /** Display-only filename: strip any path, control and reserved characters; keep it short; end in .pdf. */
 export function sanitizeFilename(raw: string | null | undefined): string {
@@ -37,29 +43,10 @@ function looksLikePdf(bytes: Uint8Array): boolean {
   return head.includes('%PDF-')
 }
 
-/** Validate and inspect PDF bytes: 415 not a PDF, 422 pdf_encrypted / pdf_invalid. */
+/** Validate and inspect PDF bytes: 415 not a PDF, 422 pdf_encrypted / pdf_invalid (bounded worker, #85). */
 export async function inspectPdf(bytes: Uint8Array): Promise<PageInfo[]> {
   if (!looksLikePdf(bytes)) throw new AppError('unsupported_media_type', 'Only PDF files can be uploaded.')
-  let pages: PageInfo[]
-  try {
-    const doc = await loadPdfForEditing(bytes)
-    pages = doc.getPages().map((p) => {
-      const g = pageGeometry(p)
-      return { width: g.width, height: g.height, rotation: g.rotation }
-    })
-  } catch (err) {
-    if (err instanceof PdfEncryptedError) {
-      throw new AppError('pdf_encrypted', 'This PDF is password-protected or encrypted. Make an editable copy and upload that instead.')
-    }
-    // PdfInvalidError, or pdf-lib tripping over a structurally broken file (e.g. no catalog / page tree).
-    throw new AppError('pdf_invalid', 'This file could not be read as a PDF.')
-  }
-  if (pages.length === 0) throw new AppError('pdf_invalid', 'This PDF has no pages.')
-  if (pages.length > MAX_PAGES_PER_DOCUMENT) {
-    throw new AppError('pdf_invalid', `This PDF has ${pages.length} pages; the maximum is ${MAX_PAGES_PER_DOCUMENT}.`)
-  }
-  if (pages.some((p) => !(p.width > 0 && p.height > 0))) throw new AppError('pdf_invalid', 'This PDF has a page with no size.')
-  return pages
+  return inspectPdfBounded(bytes)
 }
 
 export async function addDocument(deps: Deps, env: EnvelopeRow, file: File): Promise<DocumentRow> {
@@ -68,11 +55,11 @@ export async function addDocument(deps: Deps, env: EnvelopeRow, file: File): Pro
     throw new AppError('payload_too_large', `Files can be at most ${Math.round(deps.config.maxUploadBytes / 1024 / 1024)} MB.`)
   }
   if (file.size === 0) throw new AppError('pdf_invalid', 'The file is empty.')
+  // Fast path only (before spending a parse on it): the authoritative check repeats inside the insert
+  // transaction (code-review #74, security #85).
+  assertRoomForDocument(deps, await envelopeUsage(deps.db, env.id), { pages: 0, bytes: file.size })
   const bytes = new Uint8Array(await file.arrayBuffer())
   const pages = await inspectPdf(bytes)
-
-  const [{ n } = { n: 0 }] = await deps.db.select({ n: count() }).from(documents).where(eq(documents.envelopeId, env.id))
-  if (n >= MAX_DOCUMENTS_PER_ENVELOPE) throw new AppError('validation_failed', `An envelope can hold at most ${MAX_DOCUMENTS_PER_ENVELOPE} documents.`, [{ path: 'file', message: 'Too many documents.' }])
 
   const id = newId('doc')
   const stored = await storeFile(deps, deps.db, {
@@ -83,13 +70,13 @@ export async function addDocument(deps: Deps, env: EnvelopeRow, file: File): Pro
   })
   try {
     return await runInTx(deps.db, async (tx) => {
-      const [current] = await tx.select({ status: envelopes.status }).from(envelopes).where(eq(envelopes.id, env.id)).limit(1)
-      if (current?.status !== 'draft') throw new AppError('invalid_state', 'Only draft envelopes can be changed.')
-      const [{ n: position } = { n: 0 }] = await tx.select({ n: count() }).from(documents).where(eq(documents.envelopeId, env.id))
+      await claimDraft(deps, tx, env.id)
+      const usage = await envelopeUsage(tx, env.id)
+      assertRoomForDocument(deps, usage, { pages: pages.length, bytes: stored.sizeBytes })
       const row = {
         id,
         envelopeId: env.id,
-        position,
+        position: usage.documents,
         filename: sanitizeFilename(file.name),
         fileId: stored.id,
         sha256: stored.sha256,
@@ -98,17 +85,42 @@ export async function addDocument(deps: Deps, env: EnvelopeRow, file: File): Pro
         createdAt: deps.clock(),
       }
       await tx.insert(documents).values(row)
-      await touch(deps, tx, env.id)
       return { ...row, sizeBytes: stored.sizeBytes }
     })
   } catch (err) {
+    // Rejected (no longer a draft, or the room went to a parallel upload): drop the staged blob.
     await deleteFiles(deps, deps.db, [stored.id])
     throw err
   }
 }
 
-async function getDocument(deps: Deps, envelopeId: string, docId: string) {
-  const [doc] = await deps.db
+interface EnvelopeUsage { documents: number; pages: number; bytes: number }
+
+async function envelopeUsage(db: Db | Tx, envelopeId: string): Promise<EnvelopeUsage> {
+  const [row] = await db
+    .select({ documents: count(), pages: sql<number>`coalesce(sum(${documents.pageCount}), 0)`, bytes: sql<number>`coalesce(sum(${files.sizeBytes}), 0)` })
+    .from(documents)
+    .innerJoin(files, eq(files.id, documents.fileId))
+    .where(eq(documents.envelopeId, envelopeId))
+  return { documents: row?.documents ?? 0, pages: Number(row?.pages ?? 0), bytes: Number(row?.bytes ?? 0) }
+}
+
+function assertRoomForDocument(deps: Pick<Deps, 'config'>, usage: EnvelopeUsage, incoming: { pages: number; bytes: number }): void {
+  const tooMany = (message: string, detail: string) => new AppError('validation_failed', message, [{ path: 'file', message: detail }])
+  if (usage.documents >= MAX_DOCUMENTS_PER_ENVELOPE) {
+    throw tooMany(`An envelope can hold at most ${MAX_DOCUMENTS_PER_ENVELOPE} documents.`, 'Too many documents.')
+  }
+  if (usage.pages + incoming.pages > MAX_TOTAL_PAGES_PER_ENVELOPE) {
+    throw tooMany(`An envelope can hold at most ${MAX_TOTAL_PAGES_PER_ENVELOPE} pages in total.`, 'Too many pages.')
+  }
+  const maxBytes = deps.config.maxUploadBytes * MAX_TOTAL_BYTES_FACTOR
+  if (usage.bytes + incoming.bytes > maxBytes) {
+    throw tooMany(`An envelope's documents can be at most ${Math.round(maxBytes / 1024 / 1024)} MB in total.`, 'Too large in total.')
+  }
+}
+
+async function getDocument(db: Db | Tx, envelopeId: string, docId: string) {
+  const [doc] = await db
     .select()
     .from(documents)
     .where(and(eq(documents.id, docId), eq(documents.envelopeId, envelopeId)))
@@ -119,8 +131,9 @@ async function getDocument(deps: Deps, envelopeId: string, docId: string) {
 
 export async function updateDocument(deps: Deps, env: EnvelopeRow, docId: string, input: { filename?: string; position?: number }) {
   assertDraft(env)
-  await getDocument(deps, env.id, docId)
   await runInTx(deps.db, async (tx) => {
+    await claimDraft(deps, tx, env.id)
+    await getDocument(tx, env.id, docId)
     if (input.filename !== undefined) {
       await tx.update(documents).set({ filename: sanitizeFilename(input.filename) }).where(eq(documents.id, docId))
     }
@@ -130,19 +143,20 @@ export async function updateDocument(deps: Deps, env: EnvelopeRow, docId: string
       ids.splice(Math.min(input.position, ids.length), 0, docId)
       for (const [i, id] of ids.entries()) await tx.update(documents).set({ position: i }).where(eq(documents.id, id))
     }
-    await touch(deps, tx, env.id)
   })
 }
 
 export async function deleteDocument(deps: Deps, env: EnvelopeRow, docId: string) {
   assertDraft(env)
-  const doc = await getDocument(deps, env.id, docId)
-  await runInTx(deps.db, async (tx) => {
+  // The blob is removed only after the row deletion committed; a send that won the race keeps both.
+  const doc = await runInTx(deps.db, async (tx) => {
+    await claimDraft(deps, tx, env.id)
+    const found = await getDocument(tx, env.id, docId)
     await tx.delete(fields).where(eq(fields.documentId, docId))
     await tx.delete(documents).where(eq(documents.id, docId))
     const rest = await tx.select({ id: documents.id }).from(documents).where(eq(documents.envelopeId, env.id)).orderBy(asc(documents.position))
     for (const [i, d] of rest.entries()) await tx.update(documents).set({ position: i }).where(eq(documents.id, d.id))
-    await touch(deps, tx, env.id)
+    return found
   })
   await deleteFiles(deps, deps.db, [doc.fileId])
 }

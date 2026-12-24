@@ -3,17 +3,16 @@ import {
   createRouter,
   parseJson,
   requireSessionAuth,
-  setSubscription,
-  workspaces,
   type Deps,
 } from '@quillsign/server/plugin-api'
-import { eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { applySubscriptionEvent } from './sync'
 import { BillingSignatureError, type BillingProvider } from './types'
 
 // /api/ee/billing (cloud only, mounted only when a billing provider is configured).
 //   POST /checkout  { plan: 'pro'|'team', seats? } -> { url }   (workspace owner/admin, session only)
-//   POST /webhook   provider webhook (public; authenticated by the provider signature)
+//   POST /webhook   provider webhook (public; authenticated by the provider signature). Idempotent per event id and
+//                   ordered by event time (sync.ts); always 200 for verified events so the provider stops retrying.
 
 const checkoutSchema = z.object({ plan: z.enum(['pro', 'team']), seats: z.number().int().min(1).max(10_000).optional() }).strict()
 
@@ -52,13 +51,11 @@ export function billingRoutes(deps: Deps, provider: BillingProvider) {
       throw err
     }
     if (change) {
-      const [ws] = await deps.db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, change.workspaceId)).limit(1)
-      if (ws) {
-        await setSubscription(deps, change.workspaceId, change.subscription)
-        deps.log.info('subscription updated from billing', { workspaceId: change.workspaceId, plan: change.subscription.plan, status: change.subscription.status })
-      } else {
-        deps.log.warn('billing event for unknown workspace', { workspaceId: change.workspaceId })
-      }
+      const outcome = await applySubscriptionEvent(deps, change)
+      const fields = { workspaceId: change.workspaceId, eventId: change.eventId, providerStatus: change.providerStatus, outcome }
+      if (outcome === 'applied') deps.log.info('subscription updated from billing', { ...fields, plan: change.subscription.plan, status: change.subscription.status })
+      else if (outcome === 'unknown_workspace') deps.log.warn('billing event for unknown workspace', fields)
+      else deps.log.info('billing event not applied', fields)
     }
     return c.json({ received: true })
   })

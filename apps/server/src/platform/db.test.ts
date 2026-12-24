@@ -114,6 +114,31 @@ describe('platform db (libsql pool)', () => {
     )
     expect(results.every((r) => r.status === 'rejected' && /FOREIGN KEY/i.test(String(r.reason?.cause ?? r.reason)))).toBe(true)
   })
+
+  it('keeps reads running while a write transaction is open', async () => {
+    await h.db.run(sql`INSERT INTO parent (id, name) VALUES (1, 'p1')`)
+    let readDuringTx = -1
+    await h.db.transaction(async (tx) => {
+      await tx.run(sql`INSERT INTO parent (id, name) VALUES (2, 'p2')`)
+      const [row] = await h.db.all<{ c: number }>(sql`SELECT count(*) AS c FROM parent`) // outer db, other connection
+      readDuringTx = row!.c
+    })
+    expect(readDuringTx).toBe(1) // committed snapshot, not blocked by the open write
+  })
+
+  it('fails fast instead of deadlocking when a transaction writes through the outer db', async () => {
+    const started = Date.now()
+    await expect(
+      h.db.transaction(async () => {
+        await h.db.run(sql`INSERT INTO parent (id, name) VALUES (1, 'oops')`)
+      }),
+    ).rejects.toMatchObject({ cause: { code: 'WRITE_WOULD_DEADLOCK' } }) // drizzle wraps driver errors
+    expect(Date.now() - started).toBeLessThan(1000)
+    // The gate was released: later writes still go through.
+    await h.db.run(sql`INSERT INTO parent (id, name) VALUES (2, 'ok')`)
+    const [row] = await h.db.all<{ c: number }>(sql`SELECT count(*) AS c FROM parent`)
+    expect(row!.c).toBe(1)
+  })
 })
 
 describe('platform db (in-memory)', () => {

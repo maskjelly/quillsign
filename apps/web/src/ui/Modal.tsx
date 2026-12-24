@@ -38,6 +38,9 @@ function ModalInner({ onClose, title, description, size = 'sm', children, footer
     const dialog = ref.current
     if (!dialog) return
     if (!dialog.open) dialog.showModal()
+    // showModal() focuses the first focusable element, which is the close button: start on the dialog
+    // itself instead (no stray focus ring; Tab still enters the content) unless a child took focus.
+    if (document.activeElement?.closest('.qs-modal__close')) dialog.focus()
     const root = document.documentElement
     const prev = root.style.overflow
     root.style.overflow = 'hidden'
@@ -62,6 +65,7 @@ function ModalInner({ onClose, title, description, size = 'sm', children, footer
     <dialog
       ref={ref}
       className={cx('qs-modal', `qs-modal--${size}`, className)}
+      tabIndex={-1}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onMouseDown={(e) => {
@@ -71,21 +75,21 @@ function ModalInner({ onClose, title, description, size = 'sm', children, footer
     >
       <div className="qs-modal__panel">
         <header className="qs-modal__head">
-          <h2 id={titleId} className="qs-modal__title">
-            {title}
-          </h2>
-          <IconButton label="Close" onClick={onClose} disabled={busy} tooltip={false}>
-            <X size={18} aria-hidden />
+          <div className="qs-modal__heading">
+            <h2 id={titleId} className="qs-modal__title">
+              {title}
+            </h2>
+            {description && (
+              <p id={descId} className="qs-modal__desc">
+                {description}
+              </p>
+            )}
+          </div>
+          <IconButton label="Close" size="sm" className="qs-modal__close" onClick={onClose} disabled={busy} tooltip={false}>
+            <X size={16} aria-hidden />
           </IconButton>
         </header>
-        <div className="qs-modal__body">
-          {description && (
-            <p id={descId} className="qs-modal__desc">
-              {description}
-            </p>
-          )}
-          {children}
-        </div>
+        <div className="qs-modal__body">{children}</div>
         {footer && <footer className="qs-modal__foot">{footer}</footer>}
       </div>
     </dialog>

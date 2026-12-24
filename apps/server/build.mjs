@@ -22,6 +22,19 @@ await build({
   banner: { js: "import { createRequire as __qsCreateRequire } from 'node:module'; const require = __qsCreateRequire(import.meta.url);" },
   logLevel: 'info',
 })
+// Bounded PDF inspection worker (security #85): loaded by src/modules/envelopes/pdf-inspect-pool.ts from
+// dist/pdf-inspect.worker.js, next to dist/main.js.
+await build({
+  entryPoints: [path.join(here, 'src/modules/envelopes/pdf-inspect.worker.ts')],
+  outfile: path.join(here, 'dist/pdf-inspect.worker.js'),
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node26',
+  sourcemap: true,
+  banner: { js: "import { createRequire as __qsCreateRequire } from 'node:module'; const require = __qsCreateRequire(import.meta.url);" },
+  logLevel: 'info',
+})
 
 // Embedded PDF fonts (+ their OFL licences). In the bundle import.meta.url is dist/main.js, so
 // @quillsign/core/fonts-node fontsDir() finds them at dist/assets/fonts.

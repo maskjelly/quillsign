@@ -2,8 +2,9 @@ import { workspaces } from '@quillsign/server/plugin-api'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 // ee branding table (docs/ARCHITECTURE.md §3.2 "ee tables", task #11). Passed to ensureSchema via plugin.schema.
-// The logo blob lives in storage at storageKeys.brandingLogo(workspaceId, ext); its metadata is kept here
-// (not in `files`) because a workspace has exactly one logo that is replaced in place.
+// The logo blob lives in storage at storageKeys.brandingLogo(workspaceId, revision, ext), a key written once per
+// upload; its metadata is kept here (not in `files`) because a workspace has exactly one current logo. The row's
+// logo_storage_key is the reference that is swapped atomically (service.ts setLogo / deleteLogo).
 
 export const branding = sqliteTable('branding', {
   workspaceId: text('workspace_id')

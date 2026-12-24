@@ -2,7 +2,8 @@ import type { WorkspaceRole } from '@quillsign/core'
 import { eq } from 'drizzle-orm'
 import type { Context, MiddlewareHandler } from 'hono'
 import { getCookie } from 'hono/cookie'
-import type { AppEnv, AuthContext } from '../../platform/context'
+import type { AppEnv, AuthContext, Deps } from '../../platform/context'
+import type { EnvelopeAccess } from '../../platform/hooks'
 import { timingSafeEqual } from '../../platform/crypto'
 import { AppError } from '../../platform/errors'
 import { envelopes } from '../envelopes/schema'
@@ -116,11 +117,33 @@ export async function loadEnvelopeFor(c: Context<AppEnv>, envelopeId: string, ne
   if (!envelopeId || envelopeId.length > 64) throw notFound
   const [env] = await c.get('deps').db.select().from(envelopes).where(eq(envelopes.id, envelopeId)).limit(1)
   if (!env) throw notFound
+  let auth: AuthContext
+  let role: WorkspaceRole
   try {
-    await requireWorkspaceRole(c, env.workspaceId, need)
+    ;({ auth, role } = await requireWorkspaceRole(c, env.workspaceId, need))
   } catch (err) {
     if (err instanceof AppError && err.code === 'not_found') throw notFound
     throw err
   }
+  // Team envelope sharing (ee hook): a member may be limited to envelopes they created.
+  if (env.createdBy !== auth.userId) {
+    const access = await envelopeAccessFor(c.get('deps'), { workspaceId: env.workspaceId, userId: auth.userId, role })
+    if (!access.seeAll) throw notFound
+    if (need === 'write' && !access.editAll) throw new AppError('forbidden', 'Only the sender or a workspace admin can change this envelope.')
+  }
   return env
+}
+
+const FULL_ACCESS: EnvelopeAccess = { seeAll: true, editAll: true }
+
+/**
+ * What the caller may do with envelopes of `workspaceId` that others created (hooks.envelopeAccess, ee teams).
+ * Owners/admins and Community instances always get full access. Use it for lists: `if (!a.seeAll) filter createdBy`.
+ */
+export async function envelopeAccessFor(
+  deps: Pick<Deps, 'hooks'>,
+  input: { workspaceId: string; userId: string; role: WorkspaceRole },
+): Promise<EnvelopeAccess> {
+  if (input.role === 'owner' || input.role === 'admin' || !deps.hooks.envelopeAccess) return FULL_ACCESS
+  return deps.hooks.envelopeAccess(input)
 }

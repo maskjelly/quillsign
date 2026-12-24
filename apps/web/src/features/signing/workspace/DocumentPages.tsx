@@ -19,6 +19,19 @@ interface Props {
   onFocusField: (f: SignerField) => void
   onText: (f: SignerField, value: string) => void
   onClear: (f: SignerField) => void
+  onEnter: (f: SignerField) => void
+  senderName: string
+}
+
+/** Text-line placeholders on a page whose PDF is still loading (layout matches the final page: no shift). */
+export function PageSkeleton() {
+  return (
+    <div className="qs-sg-page-lines" aria-hidden>
+      {['38%', '92%', '86%', '90%', '64%', '', '30%', '94%', '88%', '72%', '', '34%', '90%', '82%'].map((w, i) =>
+        w ? <span key={i} className="qs-skeleton" style={{ width: w }} /> : <i key={i} />,
+      )}
+    </div>
+  )
 }
 
 /** Every document of the request, page by page, with the signer's field layer on each page. */
@@ -58,7 +71,8 @@ export function DocumentPages({ docs, ordered, scale, draft, currentId, arrival,
                 </PdfPage>
               ) : (
                 <div key={pi} className="page-block qs-pdf-page-block">
-                  <div className="page loading qs-on-page" style={{ width: size.width * scale, height: size.height * scale }}>
+                  <div className="page loading qs-on-page qs-sg-page-skeleton" style={{ width: size.width * scale, height: size.height * scale }}>
+                    <PageSkeleton />
                     {layer}
                   </div>
                   <div className="page-label">{label}</div>

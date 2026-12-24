@@ -5,11 +5,10 @@ import { FieldKindIcon } from '../../../components/pdf/FieldKindIcon'
 import { PdfPage } from '../../../components/pdf/PdfPage'
 import { FIELD_KIND_META, FIELD_KINDS, recipientColorStyle, recipientInitials } from '../../../components/pdf/recipients'
 import { useRemotePdf } from '../../../components/pdf/useRemotePdf'
-import { documentFileUrl } from '../../../lib/api'
-import { IconButton, Kbd, Notice, plural } from '../../../ui'
+import { documentPreviewUrl } from '../../../lib/api'
+import { IconButton, Kbd, Notice } from '../../../ui'
 import { RecipientDot } from '../../envelope/kit'
 import { isCompleteRecipient, isCycledColor, signersOf, tempKey, type DraftField, type DraftRecipient } from '../model'
-import type { ComposerStore } from '../store'
 import { BuilderFieldBox } from './BuilderFieldBox'
 import { Inspector } from './Inspector'
 import { clampBox, defaultRequired, placeAt } from './placement'
@@ -21,7 +20,26 @@ const isTyping = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest
  * Fields use recipient colours + initials chips; the inspector edits the selection or shows which
  * signers still lack a signature field.
  */
-export function FieldsStep({ store, documents, recipients, fields }: { store: ComposerStore; documents: DocumentInfo[]; recipients: DraftRecipient[]; fields: DraftField[] }) {
+/** What the Fields step needs from its builder store: the composer's ComposerStore, or the template editor's. */
+export interface FieldsStepStore {
+  readonly draft: { fields: DraftField[]; envelopeId?: string }
+  setFields(fn: (fs: DraftField[]) => DraftField[]): void
+}
+
+export function FieldsStep({
+  store,
+  documents,
+  recipients,
+  fields,
+  documentUrl,
+}: {
+  store: FieldsStepStore
+  documents: DocumentInfo[]
+  recipients: DraftRecipient[]
+  fields: DraftField[]
+  /** PDF preview URL per document; defaults to the envelope's (store.draft.envelopeId). */
+  documentUrl?: (documentId: string) => string
+}) {
   const signers = useMemo(() => signersOf(recipients).filter(isCompleteRecipient), [recipients])
   const [activeKey, setActiveKey] = useState<string | null>(signers[0]?.key ?? null)
   const [tool, setTool] = useState<FieldKind | null>(null)
@@ -33,14 +51,15 @@ export function FieldsStep({ store, documents, recipients, fields }: { store: Co
   const active = signers.find((s) => s.key === activeKey) ?? signers[0] ?? null
   const selected = fields.find((f) => f.key === selectedKey) ?? null
 
-  // Fit the widest page to the viewer once.
+  // Fit the widest page to the viewer once; zoom is the user's afterwards.
   const initialDocuments = useRef(documents)
-  useLayoutEffect(() => {
-    const widest = Math.max(...initialDocuments.current.flatMap((d) => d.pages.map((p) => p.width)), 1)
-    const avail = (viewerRef.current?.clientWidth ?? 800) - 64
-    setScale(Math.max(0.5, Math.min(1.6, avail / widest)))
-    // Only on mount: zoom is the user's afterwards.
+  const fitScale = useCallback((docs: DocumentInfo[]) => {
+    const widest = Math.max(...docs.flatMap((d) => d.pages.map((p) => p.width)), 1)
+    const avail = (viewerRef.current?.clientWidth ?? 800) - 80
+    return Math.max(0.5, Math.min(1.6, avail / widest))
   }, [])
+  useLayoutEffect(() => setScale(fitScale(initialDocuments.current)), [fitScale])
+  const fitWidth = () => setScale(fitScale(documents))
 
   const update = useCallback((key: string, patch: Partial<DraftField>) => store.setFields((fs) => fs.map((f) => (f.key === key ? { ...f, ...patch } : f))), [store])
   const remove = useCallback(
@@ -150,77 +169,89 @@ export function FieldsStep({ store, documents, recipients, fields }: { store: Co
   return (
     <div className={`qsc-fields${tool ? ' is-placing' : ''}`}>
       <aside className="qsc-fields-left" aria-label="Field tools">
-        <h2 className="qsx-overline">Placing fields for</h2>
-        <div className="qsc-signer-pick" role="radiogroup" aria-label="Signer">
-          {signers.map((s, i) => (
-            <button
-              key={s.key}
-              type="button"
-              role="radio"
-              aria-checked={s.key === active?.key}
-              className={`qsc-signer-option${s.key === active?.key ? ' on' : ''}`}
-              style={recipientColorStyle(s.colorIndex)}
-              onClick={() => setActiveKey(s.key)}
-            >
-              <RecipientDot colorIndex={s.colorIndex} dashed={isCycledColor(recipients, s.key)} />
-              <span className="qsc-signer-name">{s.name || s.email || 'Unnamed signer'}</span>
-              <span className="qsc-signer-count">
-                {hasSignature(s.key) ? (
-                  plural(countFor(s.key), 'field')
-                ) : (
-                  <span className="qsc-check-warn" title={`${s.name || 'This signer'} has no signature field`}>
-                    <TriangleExclamationPoint size={13} aria-hidden />
-                    <span className="qs-visually-hidden">No signature field.</span>
-                    {countFor(s.key)}
+        <section className="qsc-pane-section">
+          <h2 className="qsc-pane-label">Placing fields for</h2>
+          <div className="qsc-signer-pick" role="radiogroup" aria-label="Signer">
+            {signers.map((s, i) => (
+              <button
+                key={s.key}
+                type="button"
+                role="radio"
+                aria-checked={s.key === active?.key}
+                className={`qsc-signer-option${s.key === active?.key ? ' on' : ''}`}
+                style={recipientColorStyle(s.colorIndex)}
+                onClick={() => setActiveKey(s.key)}
+              >
+                <RecipientDot colorIndex={s.colorIndex} dashed={isCycledColor(recipients, s.key)} />
+                <span className="qsc-signer-name">{s.name || s.email || 'Unnamed signer'}</span>
+                <span className="qsc-signer-count qs-tabular">
+                  {hasSignature(s.key) ? (
+                    countFor(s.key)
+                  ) : (
+                    <span className="qsc-check-warn" title={`${s.name || 'This signer'} has no signature field`}>
+                      <TriangleExclamationPoint size={13} aria-hidden />
+                      <span className="qs-visually-hidden">No signature field.</span>
+                      {countFor(s.key)}
+                    </span>
+                  )}
+                </span>
+                {i < 8 && (
+                  <span className="qsc-kbd-hint" aria-hidden>
+                    <Kbd>{i + 1}</Kbd>
                   </span>
                 )}
-              </span>
-              {i < 8 && (
-                <span className="qsc-kbd-hint" aria-hidden>
-                  <Kbd>{i + 1}</Kbd>
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        <h2 className="qsx-overline qsc-left-gap">Fields</h2>
-        <p className="sidebar-hint qsc-hint">{tool ? 'Now click on the page where it should go.' : 'Pick a field, then click on the page.'}</p>
-        <div className="tools qsc-palette" style={active ? recipientColorStyle(active.colorIndex) : undefined}>
-          {FIELD_KINDS.map((k) => {
-            const meta = FIELD_KIND_META[k]
-            return (
-              <button key={k} type="button" className={tool === k ? 'tool on' : 'tool'} aria-pressed={tool === k} onClick={() => setTool((t) => (t === k ? null : k))}>
-                <span className="tool-icon qsc-tool-icon">
-                  <FieldKindIcon kind={k} />
-                </span>
-                <span className="tool-text">
-                  <strong>{meta.label}</strong>
-                  <small>{meta.hint}</small>
-                </span>
               </button>
-            )
-          })}
-        </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="qsc-pane-section">
+          <h2 className="qsc-pane-label">Fields</h2>
+          <div className="qsc-palette" style={active ? recipientColorStyle(active.colorIndex) : undefined}>
+            {FIELD_KINDS.map((k) => {
+              const meta = FIELD_KIND_META[k]
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  className={`qsc-tool${tool === k ? ' on' : ''}`}
+                  aria-pressed={tool === k}
+                  title={meta.hint}
+                  onClick={() => setTool((t) => (t === k ? null : k))}
+                >
+                  <FieldKindIcon kind={k} />
+                  <span>{meta.label}</span>
+                </button>
+              )
+            })}
+          </div>
+          <p className="qsc-pane-hint" aria-live="polite">
+            {tool ? `Click on the page to place the ${FIELD_KIND_META[tool].label.toLowerCase()} field. Esc cancels.` : 'Pick a field, then click on the page.'}
+          </p>
+        </section>
       </aside>
 
-      <main className="viewer qsc-viewer" ref={viewerRef} onPointerDown={(e) => e.target === e.currentTarget && setSelectedKey(null)}>
+      <main className="qsc-viewer" ref={viewerRef} onPointerDown={(e) => e.target === e.currentTarget && setSelectedKey(null)}>
         <div className="qsc-small-notice">
           <Notice tone="info">Placing fields works best on a larger screen.</Notice>
         </div>
-        <div className="zoom qsc-zoom" role="group" aria-label="Zoom">
-          <IconButton label="Zoom out" tooltipPlacement="bottom" onClick={() => setScale((s) => Math.max(0.4, +(s - 0.2).toFixed(2)))}>
+        <div className="qsc-zoom" role="group" aria-label="Zoom">
+          <IconButton label="Zoom out" tooltipPlacement="top" onClick={() => setScale((s) => Math.max(0.4, +(s - 0.2).toFixed(2)))}>
             <Minus size={15} aria-hidden />
           </IconButton>
-          <span>{Math.round(scale * 100)}%</span>
-          <IconButton label="Zoom in" tooltipPlacement="bottom" onClick={() => setScale((s) => Math.min(3, +(s + 0.2).toFixed(2)))}>
+          <span className="qs-tabular">{Math.round(scale * 100)}%</span>
+          <IconButton label="Zoom in" tooltipPlacement="top" onClick={() => setScale((s) => Math.min(3, +(s + 0.2).toFixed(2)))}>
             <Plus size={15} aria-hidden />
           </IconButton>
+          <span className="qsc-zoom-rule" aria-hidden />
+          <button type="button" className="qsc-zoom-fit" onClick={fitWidth}>
+            Fit width
+          </button>
         </div>
         {documents.map((doc) => (
           <DocumentPages
             key={doc.id}
-            envelopeId={store.draft.envelopeId}
+            url={documentUrl ? documentUrl(doc.id) : documentPreviewUrl(store.draft.envelopeId ?? '', doc.id)}
             doc={doc}
             showName={documents.length > 1}
             scale={scale}
@@ -271,7 +302,7 @@ export function FieldsStep({ store, documents, recipients, fields }: { store: Co
 }
 
 function DocumentPages({
-  envelopeId,
+  url,
   doc,
   showName,
   scale,
@@ -280,7 +311,7 @@ function DocumentPages({
   onBackground,
   children,
 }: {
-  envelopeId: string
+  url: string
   doc: DocumentInfo
   showName: boolean
   scale: number
@@ -289,7 +320,7 @@ function DocumentPages({
   onBackground: () => void
   children: (page: number) => React.ReactNode
 }) {
-  const pdf = useRemotePdf(documentFileUrl(envelopeId, doc.id))
+  const pdf = useRemotePdf(url)
   return (
     <section className="qsc-doc" aria-label={doc.filename}>
       {showName && <h3 className="qsc-doc-name">{doc.filename}</h3>}

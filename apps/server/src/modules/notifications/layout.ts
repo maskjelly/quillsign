@@ -1,7 +1,38 @@
 import type { Branding } from '@quillsign/core'
 
-// Transactional email layout (DESIGN.md §5.13). Table-based HTML that survives mail clients, plus a
-// plain-text twin. No tracking pixels, no remote images except a brand logo.
+// Transactional email layout (DESIGN.md v2 §5.14). Every Quillsign email renders through this file: envelope
+// notifications (notify.ts), retention warnings, account mail (auth/mail.ts) and ee mails via plugin-api.
+// Table-based HTML with inline styles that survives mail clients, a dark-mode <style> layer for clients that
+// honour prefers-color-scheme, and a plain-text twin. No tracking pixels, no remote images except a brand logo.
+
+/** v2 email palette and type. The one place email colours live (light values; DARK is the override layer). */
+export const EMAIL_THEME = {
+  font: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+  bg: '#f7f8fa',
+  surface: '#ffffff',
+  border: '#dfe3e9',
+  quoteBorder: '#c6ccd6',
+  text: '#0d1526',
+  muted: '#4f5a6d',
+  accent: '#2456e6',
+  onAccent: '#ffffff',
+  cardWidth: 560,
+  cardRadius: 8,
+  buttonRadius: 6,
+  buttonHeight: 44,
+  markRadius: 5, // DESIGN.md §2: radius 7 at 32px, scaled to the 24px mark
+} as const
+
+const DARK = {
+  bg: '#0a0e15',
+  surface: '#121822',
+  border: '#232b38',
+  quoteBg: '#0a0e15',
+  quoteBorder: '#313a49',
+  text: '#e9edf4',
+  muted: '#9ba5b6',
+  link: '#7aa0ff',
+} as const
 
 export interface EmailContent {
   /** Hidden inbox preview line. */
@@ -16,21 +47,28 @@ export interface EmailContent {
   branding?: Branding | null
 }
 
-const INK = '#1c2f8f'
-const PAPER = '#f5f2ec'
-const LINE = '#ddd7ca'
-const MUTED = '#62615d'
-const TEXT = '#1d1c1a'
-const BODY_FONT = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
-const DISPLAY_FONT = "'Instrument Serif', Georgia, 'Times New Roman', serif"
+const T = EMAIL_THEME
+const MIN_CONTRAST_ON_WHITE = 4.5
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!)
 }
 
+function contrastWithWhite(hex: string): number {
+  const lin = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }) as [number, number, number]
+  const l = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+  return 1.05 / (l + 0.05)
+}
+
+/** Brand accent if it is a plain hex colour that keeps white button text readable (DESIGN.md §6), else default. */
 function safeAccent(branding: Branding | null | undefined): string {
   const c = branding?.accentColor
-  return c && /^#[0-9a-fA-F]{6}$/.test(c) ? c : INK
+  if (!c || !/^#[0-9a-fA-F]{6}$/.test(c)) return T.accent
+  const hex = c.toLowerCase()
+  return contrastWithWhite(hex) >= MIN_CONTRAST_ON_WHITE ? hex : T.accent
 }
 
 function safeLogo(branding: Branding | null | undefined): string | null {
@@ -38,50 +76,92 @@ function safeLogo(branding: Branding | null | undefined): string | null {
   return url && /^https?:\/\//.test(url) ? url : null
 }
 
-export function renderEmail(content: EmailContent): { html: string; text: string } {
+// Clients that honour <style> (Apple Mail, iOS, Outlook.com via [data-ogsc], some Android) get a real dark
+// palette; clients that don't keep the light inline styles, which Gmail/Outlook auto-invert safely.
+function darkStyles(): string {
+  const rules = (p: string) => `${p}.qs-bg{background:${DARK.bg}!important}
+${p}.qs-card{background:${DARK.surface}!important;border-color:${DARK.border}!important}
+${p}.qs-text{color:${DARK.text}!important}
+${p}.qs-muted{color:${DARK.muted}!important}
+${p}.qs-quote{background:${DARK.quoteBg}!important;border-left-color:${DARK.quoteBorder}!important}
+${p}.qs-rule{border-top-color:${DARK.border}!important}
+${p}.qs-link{color:${DARK.link}!important}
+${p}.qs-logo{background:#ffffff!important;border-radius:6px!important;padding:6px!important}`
+  return `<style>
+:root{color-scheme:light dark;supported-color-schemes:light dark}
+@media (prefers-color-scheme:dark){
+${rules('')}
+}
+${rules('[data-ogsc] ')}
+@media only screen and (max-width:600px){.qs-outer{padding:20px 8px!important}.qs-card{padding:20px!important}}
+</style>`
+}
+
+function brandHeader(accent: string, logo: string | null): string {
+  if (logo) {
+    return `<img src="${escapeHtml(logo)}" class="qs-logo" alt="" height="40" style="max-height:40px;height:40px;width:auto;border:0;outline:none;display:block">`
+  }
+  // 24px mark: accent tile with the signature stroke. Clients that strip inline SVG (Gmail) still show the tile.
+  const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="24" height="24" style="display:block"><path d="M7 21c3-1 4-9 7-9s0 9 3 9 3-5 5-5 1 4 3 4" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td width="24" height="24" bgcolor="${accent}" style="width:24px;height:24px;background:${accent};border-radius:${T.markRadius}px;line-height:0;font-size:0">${mark}</td>
+<td class="qs-text" style="padding-left:8px;font-family:${T.font};font-size:17px;line-height:24px;font-weight:600;letter-spacing:-0.34px;color:${T.text}">Quillsign</td>
+</tr></table>`
+}
+
+/** HTML part only. Use renderEmail() unless the caller keeps its own plain-text wording (auth/mail.ts). */
+export function renderEmailHtml(content: EmailContent): string {
   const accent = safeAccent(content.branding)
   const logo = safeLogo(content.branding)
-  const p = (s: string) => `<p style="margin:0 0 16px;font:15px/1.5 ${BODY_FONT};color:${TEXT}">${escapeHtml(s)}</p>`
+  const base = `font-family:${T.font};-webkit-text-size-adjust:100%`
+  const p = (s: string) =>
+    `<p class="qs-text" style="margin:0 0 16px;${base};font-size:15px;line-height:1.6;color:${T.text}">${escapeHtml(s)}</p>`
 
   const quote = content.quote?.text
-    ? `<p style="margin:0 0 6px;font:13px/1.4 ${BODY_FONT};color:${MUTED}">${escapeHtml(content.quote.author)} wrote:</p>
-<div style="margin:0 0 20px;padding:2px 0 2px 14px;border-left:3px solid ${LINE};font:15px/1.5 ${BODY_FONT};color:${TEXT};white-space:pre-wrap">${escapeHtml(content.quote.text)}</div>`
+    ? `<p class="qs-text" style="margin:8px 0 8px;${base};font-size:13px;line-height:1.45;font-weight:600;color:${T.text}">${escapeHtml(content.quote.author)} wrote:</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px"><tr>
+<td class="qs-quote qs-text" bgcolor="${T.bg}" style="padding:12px 16px;background:${T.bg};border-left:2px solid ${T.quoteBorder};${base};font-size:15px;line-height:1.6;color:${T.text};white-space:pre-wrap">${escapeHtml(content.quote.text)}</td>
+</tr></table>`
     : ''
 
   const button = content.button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 12px"><tr>
-<td style="border-radius:8px;background:${accent}" bgcolor="${accent}">
-<a href="${escapeHtml(content.button.url)}" style="display:inline-block;padding:0 22px;line-height:44px;height:44px;font:600 15px/44px ${BODY_FONT};color:#ffffff;text-decoration:none;border-radius:8px">${escapeHtml(content.button.label)}</a>
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 16px"><tr>
+<td height="${T.buttonHeight}" bgcolor="${accent}" style="height:${T.buttonHeight}px;border-radius:${T.buttonRadius}px;background:${accent}">
+<a href="${escapeHtml(content.button.url)}" style="display:inline-block;padding:0 24px;height:${T.buttonHeight}px;line-height:${T.buttonHeight}px;${base};font-size:15px;font-weight:600;color:${T.onAccent};text-decoration:none;border-radius:${T.buttonRadius}px">${escapeHtml(content.button.label)}</a>
 </td></tr></table>
-<p style="margin:0 0 8px;font:13px/1.4 ${BODY_FONT};color:${MUTED};word-break:break-all">Or open this link: <a href="${escapeHtml(content.button.url)}" style="color:${accent}">${escapeHtml(content.button.url)}</a></p>`
+<p class="qs-muted" style="margin:0 0 8px;${base};font-size:13px;line-height:1.45;color:${T.muted};word-break:break-all">Or open this link: <a class="qs-link" href="${escapeHtml(content.button.url)}" style="color:${accent};text-decoration:underline">${escapeHtml(content.button.url)}</a></p>`
     : ''
 
-  const brandMark = logo
-    ? `<img src="${escapeHtml(logo)}" alt="" height="40" style="max-height:40px;border:0;display:block">`
-    : `<span style="font:24px/1 ${DISPLAY_FONT};color:${TEXT}">Quillsign</span>`
-
   const footer = [...content.footer, 'Secured by Quillsign']
-    .map((l) => `<p style="margin:0 0 6px;font:13px/1.4 ${BODY_FONT};color:${MUTED}">${escapeHtml(l)}</p>`)
-    .join('')
+    .map((l) => `<p class="qs-muted" style="margin:0 0 6px;${base};font-size:13px;line-height:1.45;color:${T.muted}">${escapeHtml(l)}</p>`)
+    .join('\n')
 
-  const html = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
-<title>${escapeHtml(content.headline)}</title></head>
-<body style="margin:0;padding:0;background:${PAPER}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(content.preheader)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${PAPER}" bgcolor="${PAPER}"><tr><td align="center" style="padding:32px 12px">
-<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px">
-<tr><td style="padding:0 0 16px">${brandMark}</td></tr>
-<tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:12px;padding:32px" bgcolor="#ffffff">
-<h1 style="margin:0 0 16px;font:400 26px/1.2 ${DISPLAY_FONT};color:${TEXT}">${escapeHtml(content.headline)}</h1>
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<title>${escapeHtml(content.headline)}</title>
+${darkStyles()}
+</head>
+<body class="qs-bg" style="margin:0;padding:0;background:${T.bg};word-spacing:normal">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(content.preheader)}${'&#8204;&nbsp;'.repeat(40)}</div>
+<table class="qs-bg" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${T.bg}" style="background:${T.bg}"><tr>
+<td class="qs-outer" align="center" style="padding:32px 12px">
+<table role="presentation" width="${T.cardWidth}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${T.cardWidth}px">
+<tr><td align="left" style="padding:0 0 20px">${brandHeader(accent, logo)}</td></tr>
+<tr><td class="qs-card" bgcolor="${T.surface}" style="background:${T.surface};border:1px solid ${T.border};border-radius:${T.cardRadius}px;padding:32px">
+<h1 class="qs-text" style="margin:0 0 16px;${base};font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-0.3px;color:${T.text}">${escapeHtml(content.headline)}</h1>
 ${content.paragraphs.map(p).join('\n')}
 ${quote}
 ${button}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 0"><tr><td class="qs-rule" style="border-top:1px solid ${T.border};padding:20px 0 0;font-size:0;line-height:0">&nbsp;</td></tr></table>
+${footer}
 </td></tr>
-<tr><td style="padding:16px 4px 0">${footer}</td></tr>
 </table></td></tr></table></body></html>`
+}
 
-  const text = [
+/** Plain-text twin (unchanged wording from v1). */
+export function renderEmailText(content: EmailContent): string {
+  return [
     content.headline,
     '',
     ...content.paragraphs.flatMap((s) => [s, '']),
@@ -91,6 +171,8 @@ ${button}
     ...content.footer,
     'Secured by Quillsign',
   ].join('\n')
+}
 
-  return { html, text }
+export function renderEmail(content: EmailContent): { html: string; text: string } {
+  return { html: renderEmailHtml(content), text: renderEmailText(content) }
 }

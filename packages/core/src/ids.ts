@@ -5,6 +5,14 @@ export type IdPrefix =
   | 'key' | 'fil' | 'sub'
   | 'tpl' | 'tdc' | 'trl' | 'tfl' // templates, template documents/roles/fields (task #23)
   | 'rms' // automatic reminder sends (task #24)
+  | 'bks' | 'bkr' | 'bke' // ee bulk send batches, rows, batch events (task #60)
+  | 'smc' | 'smu' // ee SMS verification codes, SMS usage records (task #109)
+  | 'ssc' | 'ssd' | 'ssi' // ee SSO connections, domains, identity links (task #99)
+  | 'inv' | 'tae' // ee team invitations, team membership audit events (task #59)
+  | 'rpl' | 'lgh' // ee retention policy versions, legal holds (task #100)
+  | 'ems' // ee embedded signing sessions (task #110)
+  | 'whk' | 'whev' | 'whd' // webhook endpoints, events, deliveries (task #105)
+  | 'oae' | 'oas' // ee org audit events, SIEM sinks (task #101)
 
 const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz'
 

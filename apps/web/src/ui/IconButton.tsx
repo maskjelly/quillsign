@@ -6,8 +6,8 @@ export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'childre
   /** Required accessible name; also shown as the tooltip. */
   label: string
   children: ReactNode
-  /** md = 30px (dense UI), lg = 44px (touch / signer mobile). */
-  size?: 'md' | 'lg'
+  /** sm = 28px (inside toasts, modals, notices), md = 32px (dense UI), lg = 44px (touch / signer mobile). */
+  size?: 'sm' | 'md' | 'lg'
   tooltip?: boolean
   tooltipPlacement?: 'top' | 'bottom' | 'right'
 }

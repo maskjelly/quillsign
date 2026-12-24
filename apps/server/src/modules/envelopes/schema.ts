@@ -1,4 +1,4 @@
-import type { EnvelopeStatus, FieldKind, PageInfo, RecipientRole, RecipientStatus } from '@quillsign/core'
+import type { EnvelopeStatus, FieldKind, PageInfo, RecipientDelivery, RecipientRole, RecipientStatus } from '@quillsign/core'
 import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { bool, createdAt, id, json, ts, updatedAt } from '../../db/columns'
 import { users } from '../auth/schema'
@@ -37,6 +37,7 @@ export const envelopes = sqliteTable(
   (t) => [
     index('envelopes_workspace_status_updated_idx').on(t.workspaceId, t.status, t.updatedAt),
     index('envelopes_created_by_idx').on(t.createdBy),
+    index('envelopes_workspace_sent_idx').on(t.workspaceId, t.sentAt), // ee analytics range scans (task #98)
     index('envelopes_completed_sha_idx').on(t.completedSha256),
     index('envelopes_certificate_sha_idx').on(t.certificateSha256),
     index('envelopes_status_expires_idx').on(t.status, t.expiresAt),
@@ -73,6 +74,8 @@ export const recipients = sqliteTable(
     status: text('status').$type<RecipientStatus>().notNull(),
     accessCodeHash: text('access_code_hash'),
     accessCodeFailures: integer('access_code_failures').notNull().default(0),
+    // 'embedded' (ee embedded signing): signs inside the sender's app; never emailed a signing link.
+    delivery: text('delivery').$type<RecipientDelivery>().notNull().default('email'),
     invitedAt: ts('invited_at'),
     viewedAt: ts('viewed_at'),
     signedAt: ts('signed_at'),

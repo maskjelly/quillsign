@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { FileText } from 'lucide-react'
+import { FileUp } from 'lucide-react'
+import { buttonClass } from './Button'
 import { cx } from './cx'
 import { Notice } from './Notice'
 
@@ -13,13 +14,15 @@ export interface DropzoneProps {
   error?: ReactNode
   disabled?: boolean
   icon?: ReactNode
+  /** Visual "Choose file" button inside the zone (the whole zone is the button). false hides it. */
+  chooseLabel?: ReactNode | false
   className?: string
 }
 
 /** MVP .dropzone as a component (DESIGN.md §4.2). Errors render as an inline Notice beneath. */
 export function Dropzone({
   onFiles, accept = 'application/pdf,.pdf', multiple = false, variant = 'panel', title = 'Drop a PDF here',
-  hint = 'or click to choose a file', error, disabled, icon, className,
+  hint = 'or click to choose a file', error, disabled, icon, chooseLabel = 'Choose file', className,
 }: DropzoneProps) {
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
@@ -51,12 +54,17 @@ export function Dropzone({
         onDrop={onDrop}
       >
         <span className="qs-dropzone__icon" aria-hidden>
-          {icon ?? <FileText size={variant === 'compact' ? 20 : 28} />}
+          {icon ?? <FileUp />}
         </span>
         <span className="qs-dropzone__text">
           <strong>{title}</strong>
           {hint && <span>{hint}</span>}
         </span>
+        {chooseLabel !== false && (
+          <span className={buttonClass({ variant: 'secondary', size: 'sm' }, 'qs-dropzone__choose')} aria-hidden>
+            {chooseLabel}
+          </span>
+        )}
       </button>
       <input
         ref={input}

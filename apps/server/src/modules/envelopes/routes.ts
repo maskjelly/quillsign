@@ -2,6 +2,8 @@ import type { DocumentInfo, Envelope, EnvelopeSummary, Paginated, Recipient, Sig
 import type { Context } from 'hono'
 import type { AppEnv } from '../../platform/context'
 import { AppError, invalidState } from '../../platform/errors'
+import { recordOrgEventFor } from '../../platform/org-audit'
+import { rateLimit } from '../../platform/ratelimit'
 import { createRouter } from '../../platform/router'
 import { parseJson, parseQuery } from '../../platform/validate'
 import { loadEnvelopeFor, requireAuth } from '../auth/middleware'
@@ -11,6 +13,7 @@ import { signLink } from '../signing/tokens'
 import { addDocument, derivedFilename, deleteDocument, findDocument, pdfResponse, updateDocument } from './documents'
 import { putFields } from './fields'
 import { listEnvelopes } from './list'
+import { registerDocumentPreviewRoute } from './preview'
 import { getEnvelopeRow, loadAggregate, type EnvelopeRow } from './load'
 import { correctRecipient, issueSenderSignLink, putRecipients, remindRecipient } from './recipients'
 import {
@@ -120,6 +123,8 @@ export function envelopesRoutes() {
     return pdfResponse(bytes, doc.filename)
   })
 
+  registerDocumentPreviewRoute(r) // GET /:id/documents/:docId/preview: unaudited, for on-screen pages (#106)
+
   // ---- recipients and fields ----
   r.put('/:id/recipients', async (c) => {
     const env = await envelopeFor(c, 'write')
@@ -135,14 +140,18 @@ export function envelopesRoutes() {
     return envelopeJson(c, env.id)
   })
 
-  r.patch('/:id/recipients/:rid', async (c) => {
+  // Security #96: besides the per-recipient hour (recipients.ts), every sender has an hourly budget of
+  // invitation mail triggered by hand (corrections and reminders together).
+  const deliveryBudget = rateLimit({ name: 'envelope-delivery', limit: 60, windowMs: 60 * 60 * 1000, key: (c) => requireAuth(c).userId })
+
+  r.patch('/:id/recipients/:rid', deliveryBudget, async (c) => {
     const env = await envelopeFor(c, 'write')
     const input = await parseJson(c, correctRecipientRequestSchema)
     await correctRecipient(c.get('deps'), requireAuth(c), requestMeta(c), env, c.req.param('rid'), input)
     return envelopeJson(c, env.id)
   })
 
-  r.post('/:id/recipients/:rid/remind', async (c) => {
+  r.post('/:id/recipients/:rid/remind', deliveryBudget, async (c) => {
     const env = await envelopeFor(c, 'write')
     const updated = await remindRecipient(c.get('deps'), requireAuth(c), requestMeta(c), env, c.req.param('rid'))
     return c.json<Recipient>(toRecipient(updated))
@@ -160,6 +169,7 @@ export function envelopesRoutes() {
     const env = await envelopeFor(c, 'write')
     const { reason } = await parseJson(c, voidEnvelopeRequestSchema)
     await voidEnvelope(c.get('deps'), requireAuth(c), requestMeta(c), env, reason)
+    await recordOrgEventFor(c, { type: 'envelope.voided', workspaceId: env.workspaceId, target: { type: 'envelope', id: env.id, label: env.title }, data: { reason } })
     return envelopeJson(c, env.id)
   })
 

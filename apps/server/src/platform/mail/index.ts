@@ -2,7 +2,8 @@
 
 export type MailKind =
   | 'sign_request' | 'reminder' | 'completed' | 'declined' | 'voided' | 'expired' | 'password_reset'
-  | 'verify_email' | 'corrected'
+  | 'verify_email' | 'corrected' | 'team_invitation'
+  | 'retention_warning' // modules/retention: files of finished envelopes will be purged soon
 
 export interface MailMessage {
   to: string

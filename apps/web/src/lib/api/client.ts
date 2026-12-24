@@ -92,7 +92,8 @@ export const api = {
   post: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>('POST', path, body ?? {}, opts),
   put: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>('PUT', path, body ?? {}, opts),
   patch: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>('PATCH', path, body ?? {}, opts),
-  del: <T = void>(path: string, opts?: RequestOptions) => request<T>('DELETE', path, undefined, opts),
+  /** `body` is optional: a few DELETE routes take one (e.g. a legal hold release reason). */
+  del: <T = void>(path: string, opts?: RequestOptions, body?: unknown) => request<T>('DELETE', path, body, opts),
 }
 
 export function isApiClientError(err: unknown, code?: ErrorCode): err is ApiClientError {

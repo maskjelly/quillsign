@@ -19,6 +19,7 @@ export function FilledField({ field: f, scale, imageDataUrl }: { field: Field; s
     return (
       <div className="qs-ffield" style={style}>
         {f.value === 'true' && (
+          // Pen ink, same as the stamped checkmark in the exported PDF (not a UI colour).
           <svg viewBox="0 0 96 96" aria-label="Checked">
             <path d="M17 52 L39 73 L81 23" fill="none" stroke="#111" strokeWidth="12.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>

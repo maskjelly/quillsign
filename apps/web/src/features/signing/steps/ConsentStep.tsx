@@ -43,7 +43,7 @@ export function ConsentStep({ view, onConsent, onDecline, onPaperCopy, onReadFul
   return (
     <div className="qs-sg-card">
       <IntroCard view={view} />
-      <section className="qs-sg-consent" aria-labelledby={titleId}>
+      <section className="qs-sg-step qs-sg-consent" aria-labelledby={titleId}>
         <h2 id={titleId} className="qs-sg-heading">
           {disclosure.title}
         </h2>
@@ -53,7 +53,7 @@ export function ConsentStep({ view, onConsent, onDecline, onPaperCopy, onReadFul
         <button type="button" className="qs-sg-textlink qs-sg-consent-full" onClick={onReadFull}>
           Read the full disclosure
         </button>
-        <div className="qs-sg-consent-check">
+        <div className={`qs-sg-consent-check${agreed ? ' is-checked' : ''}`}>
           <Checkbox label={CONSENT_AGREE_LABEL} checked={agreed} touch onChange={(e) => setAgreed(e.target.checked)} />
         </div>
         {error && <Notice tone="error">{error}</Notice>}

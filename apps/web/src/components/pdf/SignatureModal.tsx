@@ -1,10 +1,13 @@
+import { Check, CircleAlert, Eraser, ImageUp, PenLine, Type as TypeIcon, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MarkKind, SavedMark } from './types'
 import { loadImage, removeBackground, trimCanvas } from '../../lib/image'
+import { Button, buttonClass, Checkbox, IconButton, SegmentedControl, TextField } from '../../ui'
 
 export type SignatureTab = 'draw' | 'type' | 'upload'
 type Tab = SignatureTab
 
+// Pen inks (not UI colours): what the signature is drawn with and stamped in.
 const INKS = [
   { name: 'Black', value: '#111318' },
   { name: 'Blue', value: '#1c3aa9' },
@@ -38,16 +41,26 @@ export function SignatureModal({
   const [ink, setInk] = useState(INKS[0]!.value)
   const [remember, setRemember] = useState(showRemember)
   const [error, setError] = useState<string | null>(null)
+  // Lives here, not in the Type tab, so switching tabs never loses what was typed.
+  const [name, setName] = useState(() => initialName ?? (showRemember ? localStorage.getItem('quillsign.name') : null) ?? '')
+  const dialogRef = useRef<HTMLDivElement>(null)
   const produce = useRef<() => HTMLCanvasElement | null>(() => null)
   const register = useCallback((fn: () => HTMLCanvasElement | null) => {
     produce.current = fn
   }, [])
+  const clearError = useCallback(() => setError(null), [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onCancel])
+
+  // Move focus into the dialog (the Type tab focuses its own input).
+  useEffect(() => {
+    const d = dialogRef.current
+    if (d && !d.contains(document.activeElement)) d.focus()
+  }, [])
 
   const finish = () => {
     const raw = produce.current()
@@ -62,34 +75,40 @@ export function SignatureModal({
   const label = kind === 'signature' ? 'signature' : 'initials'
 
   return (
-    <div className={className ? `modal-backdrop ${className}` : 'modal-backdrop'} onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="sig-title">
+    <div
+      className={className ? `modal-backdrop qs-sigmodal-backdrop ${className}` : 'modal-backdrop qs-sigmodal-backdrop'}
+      onPointerDown={(e) => e.target === e.currentTarget && onCancel()}
+    >
+      <div ref={dialogRef} className="modal qs-sigmodal" role="dialog" aria-modal="true" aria-labelledby="sig-title" tabIndex={-1}>
         <header className="modal-head">
           <h2 id="sig-title">{title ?? `Create your ${label}`}</h2>
-          <button className="icon-btn" onClick={onCancel} aria-label="Close">
-            ✕
-          </button>
+          <IconButton label="Close" tooltip={false} className="qs-sigmodal-close" onClick={onCancel}>
+            <X size={18} aria-hidden />
+          </IconButton>
         </header>
 
-        <div className="tabs" role="tablist">
-          {(['draw', 'type', 'upload'] as Tab[]).map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              className={tab === t ? 'tab active' : 'tab'}
-              onClick={() => {
-                setTab(t)
-                setError(null)
-              }}
-            >
-              {t === 'draw' ? 'Draw' : t === 'type' ? 'Type' : 'Upload a photo'}
-            </button>
-          ))}
-          <div className="ink-picker" aria-label="Ink colour">
+        <div className="qs-sigmodal-bar">
+          <SegmentedControl
+            label={`How to create your ${label}`}
+            className="qs-sigmodal-tabs"
+            value={tab}
+            onChange={(t) => {
+              setTab(t)
+              setError(null)
+            }}
+            options={[
+              { value: 'draw', label: 'Draw', icon: <PenLine aria-hidden /> },
+              { value: 'type', label: 'Type', icon: <TypeIcon aria-hidden /> },
+              { value: 'upload', label: 'Upload', icon: <ImageUp aria-hidden /> },
+            ]}
+          />
+          <div className="ink-picker qs-on-page" role="radiogroup" aria-label="Ink colour">
             {INKS.map((i) => (
               <button
                 key={i.value}
+                type="button"
+                role="radio"
+                aria-checked={ink === i.value}
                 className={ink === i.value ? 'swatch on' : 'swatch'}
                 style={{ background: i.value }}
                 title={`${i.name} ink`}
@@ -101,37 +120,32 @@ export function SignatureModal({
         </div>
 
         <div className="modal-body">
-          {tab === 'draw' && <DrawPad ink={ink} kind={kind} register={register} onInput={() => setError(null)} />}
+          {tab === 'draw' && <DrawPad ink={ink} kind={kind} register={register} onInput={clearError} />}
           {tab === 'type' && (
-            <TypePad
-              ink={ink}
-              kind={kind}
-              register={register}
-              onInput={() => setError(null)}
-              initialName={initialName}
-              persist={showRemember}
-            />
+            <TypePad ink={ink} kind={kind} register={register} onInput={clearError} name={name} onName={setName} persist={showRemember} />
           )}
-          {tab === 'upload' && <UploadPad ink={ink} register={register} onInput={() => setError(null)} onError={setError} />}
+          {tab === 'upload' && <UploadPad ink={ink} register={register} onInput={clearError} onError={setError} />}
+          {error && (
+            <p className="qs-sigmodal-error error-text" role="alert">
+              <CircleAlert size={14} aria-hidden />
+              {error}
+            </p>
+          )}
         </div>
 
         {statement && <div className="modal-statement">{statement}</div>}
 
         <footer className="modal-foot">
           {showRemember && (
-            <label className="check">
-              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-              Remember on this device
-            </label>
+            <Checkbox className="qs-sigmodal-remember" label="Remember on this device" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
           )}
-          {error && <span className="error-text">{error}</span>}
           <div className="spacer" />
-          <button className="btn ghost" onClick={onCancel}>
+          <Button variant="secondary" onClick={onCancel}>
             Cancel
-          </button>
-          <button className="btn primary" onClick={finish}>
+          </Button>
+          <Button variant="primary" onClick={finish}>
             {confirmLabel ?? `Use this ${label}`}
-          </button>
+          </Button>
         </footer>
       </div>
     </div>
@@ -193,34 +207,45 @@ function DrawPad({ ink, kind, register, onInput }: PadProps & { kind: MarkKind }
 
   return (
     <div className="pad-wrap">
-      <canvas
-        ref={canvasRef}
-        className={`draw-pad ${kind}`}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId)
-          strokes.current.push([point(e)])
-          onInput()
-          redraw()
-        }}
-        onPointerMove={(e) => {
-          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-          const s = strokes.current[strokes.current.length - 1]!
-          const events = e.nativeEvent.getCoalescedEvents?.() ?? []
-          if (events.length) {
-            const r = canvasRef.current!.getBoundingClientRect()
-            for (const ev of events) s.push({ x: ev.clientX - r.left, y: ev.clientY - r.top, t: ev.timeStamp })
-          } else s.push(point(e))
-          redraw()
-        }}
-        onPointerUp={() => setCount(strokes.current.length)}
-      />
-      <div className="pad-baseline" aria-hidden>
-        <span>✕</span>
+      <div className="pad-paper qs-on-page">
+        <canvas
+          ref={canvasRef}
+          className={`draw-pad ${kind}`}
+          aria-label={`Drawing area for your ${kind === 'signature' ? 'signature' : 'initials'}`}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            strokes.current.push([point(e)])
+            setCount(strokes.current.length)
+            onInput()
+            redraw()
+          }}
+          onPointerMove={(e) => {
+            if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+            const s = strokes.current[strokes.current.length - 1]!
+            const events = e.nativeEvent.getCoalescedEvents?.() ?? []
+            if (events.length) {
+              const r = canvasRef.current!.getBoundingClientRect()
+              for (const ev of events) s.push({ x: ev.clientX - r.left, y: ev.clientY - r.top, t: ev.timeStamp })
+            } else s.push(point(e))
+            redraw()
+          }}
+          onPointerUp={() => setCount(strokes.current.length)}
+        />
+        {count === 0 && (
+          <p className="pad-hint" aria-hidden>
+            Sign with your mouse, trackpad, or finger
+          </p>
+        )}
+        <div className="pad-baseline" aria-hidden>
+          <X className="pad-baseline-x" size={14} strokeWidth={2} />
+          <span className="pad-baseline-caption">Sign above</span>
+        </div>
       </div>
-      <p className="pad-hint">{count === 0 ? `Sign with your mouse, trackpad, or finger` : '\u00a0'}</p>
       <div className="pad-actions">
-        <button
-          className="btn small ghost"
+        <Button
+          variant="subtle"
+          size="sm"
+          leadingIcon={<Undo2 size={14} aria-hidden />}
           disabled={!count}
           onClick={() => {
             strokes.current.pop()
@@ -229,9 +254,11 @@ function DrawPad({ ink, kind, register, onInput }: PadProps & { kind: MarkKind }
           }}
         >
           Undo stroke
-        </button>
-        <button
-          className="btn small ghost"
+        </Button>
+        <Button
+          variant="subtle"
+          size="sm"
+          leadingIcon={<Eraser size={14} aria-hidden />}
           disabled={!count}
           onClick={() => {
             strokes.current = []
@@ -240,7 +267,7 @@ function DrawPad({ ink, kind, register, onInput }: PadProps & { kind: MarkKind }
           }}
         >
           Clear
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -285,9 +312,8 @@ function drawStroke(ctx: CanvasRenderingContext2D, pts: Pt[], ink: string) {
 const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, t: b.t })
 
 function TypePad({
-  ink, kind, register, onInput, initialName, persist = true,
-}: PadProps & { kind: MarkKind; initialName?: string; persist?: boolean }) {
-  const [name, setName] = useState(() => initialName ?? (persist ? localStorage.getItem('quillsign.name') : null) ?? '')
+  ink, kind, register, onInput, name, onName, persist = true,
+}: PadProps & { kind: MarkKind; name: string; onName: (name: string) => void; persist?: boolean }) {
   const [font, setFont] = useState(SCRIPT_FONTS[0])
   const value = kind === 'initials' ? initialsOf(name) : name
 
@@ -310,22 +336,39 @@ function TypePad({
     })
   }, [register, value, font, ink, name, persist])
 
+  const sample = value || (kind === 'initials' ? 'AB' : 'Your name')
   return (
     <div className="type-pad">
-      <input
-        className="name-input"
+      <TextField
+        label="Full name"
         autoFocus
-        placeholder="Your full name"
+        autoComplete="name"
+        spellCheck={false}
         value={name}
         onChange={(e) => {
-          setName(e.target.value)
+          onName(e.target.value)
           onInput()
         }}
       />
-      <div className="font-grid">
+      <div className="font-grid qs-on-page" role="radiogroup" aria-label="Style">
         {SCRIPT_FONTS.map((f) => (
-          <button key={f} className={font === f ? 'font-card on' : 'font-card'} onClick={() => setFont(f)}>
-            <span style={{ fontFamily: `"${f}"`, color: ink }}>{value || (kind === 'initials' ? 'AB' : 'Your name')}</span>
+          <button
+            key={f}
+            type="button"
+            role="radio"
+            aria-checked={font === f}
+            aria-label={f}
+            className={font === f ? 'font-card on' : 'font-card'}
+            onClick={() => setFont(f)}
+          >
+            <span className="font-card-sample" style={{ fontFamily: `"${f}"`, color: ink }}>
+              {sample}
+            </span>
+            {font === f && (
+              <span className="font-card-check" aria-hidden>
+                <Check size={10} strokeWidth={3} />
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -376,27 +419,33 @@ function UploadPad({ ink, register, onInput, onError }: PadProps & { onError: (m
     <div className="upload-pad">
       {!img ? (
         <label className="upload-drop">
-          <input type="file" accept="image/*" capture="environment" onChange={(e) => onFile(e.target.files?.[0])} hidden />
+          <input
+            className="qs-visually-hidden"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
+          <span className="upload-drop-icon" aria-hidden>
+            <ImageUp size={20} />
+          </span>
           <strong>Choose a photo of your signature</strong>
-          <span>Sign on white paper, snap a photo. The paper background gets removed automatically.</span>
+          <span className="upload-drop-hint">Sign on white paper, snap a photo. The paper background gets removed automatically.</span>
         </label>
       ) : (
         <>
-          <div className="upload-preview checker">
+          <div className="upload-preview checker qs-on-page">
             <canvas ref={previewRef} />
           </div>
           <div className="upload-controls">
-            <label>
-              Background removal
+            <label className="upload-range">
+              <span>Background removal</span>
               <input type="range" min={0} max={1} step={0.05} value={strength} onChange={(e) => setStrength(+e.target.value)} />
             </label>
-            <label className="check">
-              <input type="checkbox" checked={recolor} onChange={(e) => setRecolor(e.target.checked)} />
-              Use chosen ink colour
-            </label>
-            <label className="btn small ghost">
+            <Checkbox label="Use chosen ink colour" checked={recolor} onChange={(e) => setRecolor(e.target.checked)} />
+            <label className={buttonClass({ variant: 'secondary', size: 'sm' }, 'upload-another')}>
               Choose another
-              <input type="file" accept="image/*" onChange={(e) => onFile(e.target.files?.[0])} hidden />
+              <input className="qs-visually-hidden" type="file" accept="image/*" onChange={(e) => onFile(e.target.files?.[0])} />
             </label>
           </div>
         </>

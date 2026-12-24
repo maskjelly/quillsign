@@ -4,6 +4,9 @@ import type {
 } from './common'
 
 // ---- envelopes (docs/ARCHITECTURE.md §10.4, §11) ----
+// Binary reads of an original (application/pdf, no JSON type):
+//   GET /api/envelopes/:id/documents/:docId/file     download (attachment); audited as document.downloaded once sent
+//   GET /api/envelopes/:id/documents/:docId/preview  on-screen rendering (inline); same authz, never audited
 export interface DocumentInfo {
   id: Id; filename: string; position: number; sizeBytes: number; sha256: Sha256Hex
   pageCount: number; pages: PageInfo[]; createdAt: IsoDateTime
@@ -14,7 +17,10 @@ export interface Recipient {
   hasAccessCode: boolean; accessCodeLocked: boolean
   invitedAt: IsoDateTime | null; viewedAt: IsoDateTime | null; signedAt: IsoDateTime | null
   declinedAt: IsoDateTime | null; declineReason: string | null
+  /** How the signer gets their link. 'embedded' (ee): signs inside the sender's app, never emailed a signing link. Absent = 'email'. */
+  delivery?: RecipientDelivery
 }
+export type RecipientDelivery = 'email' | 'embedded'
 export interface Field {
   id: Id; recipientId: Id; documentId: Id; kind: FieldKind
   page: number; x: number; y: number; w: number; h: number      // display-space points, page 0-based
@@ -68,4 +74,8 @@ export type EnvelopeListView = 'action_required' | 'waiting' | 'completed' | 'dr
 export interface ListEnvelopesQuery {
   view?: EnvelopeListView
   q?: string; cursor?: string; limit?: number
+  /** ISO date or date-time; only envelopes sent at or after it (drafts never match). */
+  sentAfter?: string
+  /** 'me' = sent by the caller, 'others' = sent by anyone else in the workspace, or a user id. Narrows what the caller may see; never widens it. */
+  sender?: string
 }

@@ -1,55 +1,90 @@
 import type { ReactNode } from 'react'
 import { lowestPlanWith, PLANS } from '@quillsign/core/plans'
+import { Lock, type LucideIcon } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router'
 import { getEeNav } from '../../app/ee'
-import { isSelfHosted } from '../../app/edition'
 import { settingsPath } from '../../app/routes'
-import { useEntitlements } from '../../lib/session'
 import { cx, PlanBadge, Select } from '../../ui'
-import { SECTIONS } from './sections'
+import { useSettingsContext } from './kit'
+import { groupSections, visibleSections } from './registry'
 import './settings.css'
 
+interface NavItem {
+  id: string
+  label: string
+  to: string
+  icon?: LucideIcon
+  badge?: string
+}
+
 /**
- * Settings frame: title, sub-nav (rail ≥760, select below) and a 680px content column.
- * Exported so ee settings routes (ee/web/src/routes/*) can render inside the same frame.
+ * Settings frame (DESIGN.md §5.9 + §1.4): grouped 220px sub-nav (a Select below 760px) and the content
+ * column. Sections come from the registry; legacy ee route modules with nav.section 'settings' are listed
+ * under "More". Exported so those route modules can render inside the same frame.
  */
 export function SettingsLayout({ active, children }: { active: string; children: ReactNode }) {
-  const { data } = useEntitlements()
+  const ctx = useSettingsContext()
   const navigate = useNavigate()
-  const ee = getEeNav('settings').filter((n) => !SECTIONS.some((s) => settingsPath(s.id) === n.path))
-  const items = [
-    ...SECTIONS.map((s) => {
-      const locked = !!s.feature && !!data && !data.features[s.feature]
-      const plan = s.feature ? (isSelfHosted(data) ? 'Enterprise' : PLANS[lowestPlanWith(s.feature)].name) : undefined
-      return { id: s.id, label: s.label, to: settingsPath(s.id), badge: locked ? plan : undefined }
+  const ent = ctx.entitlements
+  const groups: { id: string; label: string; items: NavItem[] }[] = groupSections(visibleSections(ctx)).map((g) => ({
+    id: g.id,
+    label: g.label,
+    items: g.sections.map((s) => {
+      const locked = !!s.feature && !!ent && !ent.features[s.feature]
+      const plan = s.feature ? (ctx.selfHosted ? 'Enterprise' : PLANS[lowestPlanWith(s.feature)].name) : undefined
+      return { id: s.id, label: s.label, to: settingsPath(s.id), icon: s.icon, badge: locked ? plan : undefined }
     }),
-    ...ee.map((n) => ({ id: n.path, label: n.label, to: n.path, badge: undefined as string | undefined })),
-  ]
+  }))
+  const registered = new Set(groups.flatMap((g) => g.items.map((i) => i.to)))
+  const legacy = getEeNav('settings').filter((n) => !registered.has(n.path))
+  if (legacy.length) groups.push({ id: 'more', label: 'More', items: legacy.map((n) => ({ id: n.path, label: n.label, to: n.path })) })
+  const all = groups.flatMap((g) => g.items)
+  const current = all.find((i) => i.id === active || i.to === active)
+
   return (
     <div className="qs-page qs-settings">
-      <header className="qs-page__head">
-        <h1 className="qs-page__title">Settings</h1>
-      </header>
       <div className="qs-settings__grid">
-        <nav className="qs-settings__nav" aria-label="Settings sections">
-          <ul>
-            {items.map((i) => (
-              <li key={i.id}>
-                <NavLink to={i.to} className={({ isActive }) => cx('qs-settings__link', (isActive || i.id === active) && 'is-active')}>
-                  <span>{i.label}</span>
-                  {i.badge && <PlanBadge plan={i.badge} />}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
+        <nav className="qs-settings__nav" aria-label="Settings">
+          <p className="qs-settings__nav-title">Settings</p>
+          {groups.map((g) => (
+            <div key={g.id} className="qs-settings__nav-group">
+              <p className="qs-settings__nav-heading" id={`qs-set-nav-${g.id}`}>
+                {g.label}
+              </p>
+              <ul className="qs-navlist" aria-labelledby={`qs-set-nav-${g.id}`}>
+                {g.items.map((i) => (
+                  <li key={i.id}>
+                    <NavLink
+                      to={i.to}
+                      className={({ isActive }) => cx('qs-navlist__link', 'qs-settings__link', (isActive || i === current) && 'is-active')}
+                      aria-current={i === current ? 'page' : undefined}
+                    >
+                      {i.icon && (
+                        <span className="qs-navlist__icon">
+                          <i.icon aria-hidden />
+                        </span>
+                      )}
+                      <span className="qs-navlist__label">{i.label}</span>
+                      {i.badge && (
+                        <span className="qs-settings__lock" title={`Available on ${i.badge}`}>
+                          <Lock aria-hidden />
+                          <span className="qs-visually-hidden">Requires {i.badge}</span>
+                        </span>
+                      )}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </nav>
         <div className="qs-settings__mobile-nav">
           <Select
-            label="Section"
+            label="Settings section"
             hideLabel
-            value={items.find((i) => i.id === active)?.to ?? settingsPath(active)}
+            value={current?.to ?? settingsPath(active)}
             onChange={(e) => navigate(e.target.value)}
-            options={items.map((i) => ({ value: i.to, label: i.badge ? `${i.label} (${i.badge})` : i.label }))}
+            options={all.map((i) => ({ value: i.to, label: i.badge ? `${i.label} (${i.badge})` : i.label }))}
           />
         </div>
         <div className="qs-settings__content">{children}</div>
@@ -58,23 +93,26 @@ export function SettingsLayout({ active, children }: { active: string; children:
   )
 }
 
-/** Section heading + description, optional PlanBadge (DESIGN.md §5.9). */
-export function SectionHeader({ title, description, plan }: { title: string; description: string; plan?: string }) {
+/** Page title + description of a section (h1). Rendered by SettingsPage from the section metadata. */
+export function SectionHeader({ title, description, plan, actions }: { title: string; description: ReactNode; plan?: string; actions?: ReactNode }) {
   return (
-    <header className="qs-settings__section-head">
-      <h2>
-        {title} {plan && <PlanBadge plan={plan} />}
-      </h2>
-      <p>{description}</p>
+    <header className="qs-settings__head">
+      <div>
+        <h1 className="qs-settings__title">
+          {title} {plan && <PlanBadge plan={plan} />}
+        </h1>
+        <p className="qs-settings__lede">{description}</p>
+      </div>
+      {actions && <div className="qs-settings__head-actions">{actions}</div>}
     </header>
   )
 }
 
-/** Group inside a section with its own heading. */
+/** Legacy: a group with its own heading. New sections use SettingsCard from kit.tsx. */
 export function SettingsGroup({ title, description, children, className }: { title: string; description?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cx('qs-settings__group', className)}>
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {description && <p className="qs-settings__group-desc">{description}</p>}
       {children}
     </section>

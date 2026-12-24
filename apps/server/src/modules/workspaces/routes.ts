@@ -3,7 +3,7 @@ import { createRouter } from '../../platform/router'
 import { parseJson } from '../../platform/validate'
 import { requireSessionAuth } from '../apikeys/middleware'
 import { requireAuth } from '../auth/middleware'
-import { activateWorkspace, authSessionFor } from '../auth/service'
+import { activateWorkspace, authSessionFor, scopeWorkspacesForCaller } from '../auth/service'
 import { createWorkspaceSchema, emptySchema } from '../auth/validation'
 import { requireFeature } from '../entitlements/middleware'
 import { createWorkspace, listWorkspacesForUser } from './service'
@@ -14,7 +14,9 @@ export function workspacesRoutes() {
 
   r.get('/', async (c) => {
     const a = requireAuth(c)
-    return c.json<{ items: WorkspaceSummary[] }>({ items: await listWorkspacesForUser(c.get('deps').db, a.userId) })
+    // API keys see only their bound workspace (task #90).
+    const items = scopeWorkspacesForCaller(await listWorkspacesForUser(c.get('deps').db, a.userId), a)
+    return c.json<{ items: WorkspaceSummary[] }>({ items })
   })
 
   r.post('/:id/activate', async (c) => {
@@ -27,8 +29,9 @@ export function workspacesRoutes() {
   })
 
   // Team workspaces are a commercial feature: 402 feature_locked unless the active workspace has `teams`.
+  // Session-only: a workspace-bound API key cannot create workspaces for its creator (task #90).
   r.post('/', requireFeature('teams'), async (c) => {
-    const a = requireAuth(c)
+    const a = requireSessionAuth(c)
     const { name } = await parseJson(c, createWorkspaceSchema)
     const deps = c.get('deps')
     const ws = await deps.db.transaction((tx) => createWorkspace(tx, { userId: a.userId, name, kind: 'team', now: deps.clock() }))

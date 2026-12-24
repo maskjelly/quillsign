@@ -2,11 +2,12 @@ import type { DocumentInfo } from '@quillsign/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, CircleAlert, FileText, RotateCcw, Trash, X } from 'lucide-react'
 import { useState } from 'react'
-import { deleteDocument, documentFileUrl, isApiClientError, updateDocument } from '../../../lib/api'
+import { deleteDocument, documentPreviewUrl, isApiClientError, updateDocument } from '../../../lib/api'
 import { openPdf } from '../../../lib/pdf'
 import { Button, ConfirmDialog, Dropzone, IconButton, Notice, plural, Spinner } from '../../../ui'
 import type { ComposerStore } from '../store'
-import { checkFile, rebuildLockedPdf, UploadError, uploadPdf } from '../upload'
+import { checkFile, middleTruncate, rebuildLockedPdf, UploadError, uploadPdf } from '../upload'
+import { StepHead } from './StepHead'
 
 interface PendingUpload {
   key: string
@@ -35,7 +36,7 @@ export function DocumentsStep({ store, documents }: { store: ComposerStore; docu
     try {
       const doc = await uploadPdf(envelopeId, bytes, filename)
       // Seed the viewer cache with the bytes we already have, so the Fields step opens instantly.
-      void openPdf(bytes).then((pdf) => queryClient.setQueryData(['pdf', documentFileUrl(envelopeId, doc.id)], pdf), () => undefined)
+      void openPdf(bytes).then((pdf) => queryClient.setQueryData(['pdf', documentPreviewUrl(envelopeId, doc.id)], pdf), () => undefined)
       store.applyDocuments({ documents: [...store.draft.documents, doc] })
       patch(key, null)
     } catch (err) {
@@ -102,10 +103,7 @@ export function DocumentsStep({ store, documents }: { store: ComposerStore; docu
 
   return (
     <div className="qsc-step-page qsc-documents">
-      <div className="qsc-step-head">
-        <h1>Add the documents to sign</h1>
-        <p>Upload one or more PDFs. They’re sent together, in this order.</p>
-      </div>
+      <StepHead index={0} title="Add the documents to sign" lede="Upload one or more PDFs. They’re sent together, in this order." />
 
       <Dropzone
         variant={documents.length ? 'compact' : 'panel'}
@@ -128,9 +126,11 @@ export function DocumentsStep({ store, documents }: { store: ComposerStore; docu
             const fieldCount = fieldsOn(doc.id)
             return (
               <li key={doc.id} className="qsc-file">
-                <FileText size={20} className="qsc-file-icon" aria-hidden />
+                <span className="qsc-icon-well" aria-hidden>
+                  <FileText size={16} />
+                </span>
                 <div className="qsc-file-text">
-                  <strong title={doc.filename}>{doc.filename}</strong>
+                  <strong title={doc.filename}>{middleTruncate(doc.filename)}</strong>
                   <span>
                     {plural(doc.pageCount, 'page')} · {formatSize(doc.sizeBytes)}
                     {fieldCount > 0 && ` · ${plural(fieldCount, 'field')}`}
@@ -155,7 +155,9 @@ export function DocumentsStep({ store, documents }: { store: ComposerStore; docu
           })}
           {pending.map((u) => (
             <li key={u.key} className={`qsc-file${u.state === 'error' ? ' has-error' : ''}`}>
-              {u.state === 'error' ? <CircleAlert size={20} className="qsc-file-icon danger" aria-hidden /> : <Spinner size={20} className="qsc-file-icon" />}
+              <span className={`qsc-icon-well${u.state === 'error' ? ' is-danger' : ''}`} aria-hidden>
+                {u.state === 'error' ? <CircleAlert size={16} /> : <Spinner size={16} />}
+              </span>
               <div className="qsc-file-text">
                 <strong title={u.filename}>{u.filename}</strong>
                 {u.state === 'error' ? (
@@ -163,7 +165,10 @@ export function DocumentsStep({ store, documents }: { store: ComposerStore; docu
                     {u.error?.message}
                   </span>
                 ) : (
-                  <span>{u.state === 'rebuilding' ? 'Rebuilding from page images…' : 'Uploading…'}</span>
+                  <span className="qsc-file-progress">
+                    {u.state === 'rebuilding' ? 'Rebuilding from page images…' : 'Uploading…'}
+                    <span className="qsc-indeterminate" aria-hidden />
+                  </span>
                 )}
                 {u.state === 'error' && u.error?.kind === 'encrypted' && u.bytes && (
                   <Button size="sm" leadingIcon={<RotateCcw size={14} aria-hidden />} onClick={() => void rebuild(u)} className="qsc-file-action">

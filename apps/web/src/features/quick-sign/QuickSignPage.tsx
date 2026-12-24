@@ -1,4 +1,3 @@
-import { Lock } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { PageView } from '../../components/pdf/PageView'
@@ -11,8 +10,10 @@ import { BusyOverlay, Button, ConfirmDialog, Notice } from '../../ui'
 import { offerDocument } from '../composer/handoff'
 import { LandingSections } from '../marketing/LandingSections'
 import { LandingHero } from './LandingHero'
+import { MAX_ZOOM, MIN_ZOOM, QuickSignDock } from './QuickSignDock'
+import { QuickSignSidebar, TOOLS, type Marks } from './QuickSignSidebar'
 import { QuickSignTopbar } from './QuickSignTopbar'
-import { ToolIcon } from './ToolIcon'
+import { WorkspaceSkeleton } from './WorkspaceSkeleton'
 import './quick-sign.css'
 
 // Quick Sign (DESIGN.md §5.7, decision product:quick-sign): sign a PDF in the browser. Client-only:
@@ -31,7 +32,6 @@ type QuickNoticeState =
   | { tone: 'downloaded'; flattened: boolean; signed: { filename: string; bytes: Uint8Array } }
 
 const STORE_KEY = 'quillsign.marks.v1'
-type Marks = Partial<Record<MarkKind, SavedMark>>
 
 function loadMarks(): Marks {
   try {
@@ -46,13 +46,13 @@ function loadMarks(): Marks {
 const loadPdfJs = () => import('../../lib/pdf')
 const loadExport = () => import('./export')
 
-const TOOLS: { kind: FieldKind; label: string; hint: string }[] = [
-  { kind: 'signature', label: 'Signature', hint: 'Your full signature' },
-  { kind: 'initials', label: 'Initials', hint: 'For “initial here” boxes' },
-  { kind: 'text', label: 'Text', hint: 'Name, address, anything' },
-  { kind: 'date', label: 'Date', hint: 'Today’s date' },
-  { kind: 'check', label: 'Checkmark', hint: 'Tick a box' },
-]
+/** Zoom that fits the widest page into the viewer (sidebar beside it on desktop, below it on phones). */
+function fitScale(pages: PageSize[], viewer: HTMLElement | null) {
+  const phone = window.innerWidth <= 760
+  const avail = (viewer?.clientWidth ?? window.innerWidth - (phone ? 0 : 272)) - (phone ? 24 : 64)
+  const widest = Math.max(...pages.map((p) => p.width))
+  return Math.max(phone ? 0.3 : 0.6, Math.min(1.6, avail / widest))
+}
 
 const today = () => new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
 
@@ -68,6 +68,10 @@ export default function QuickSignPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<QuickNoticeState | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
+  /** Name of the file pdf.js is opening (skeleton workspace), null otherwise. */
+  const [opening, setOpening] = useState<string | null>(null)
+  const [justDownloaded, setJustDownloaded] = useState(false)
+  const [showKeys, setShowKeys] = useState(false)
   const viewerRef = useRef<HTMLDivElement>(null)
   const heroRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
@@ -84,6 +88,7 @@ export default function QuickSignPage() {
       return
     }
     setBusy('Opening document…')
+    setOpening(file.name)
     setNotice(null)
     try {
       const { openPdf } = await loadPdfJs()
@@ -98,11 +103,7 @@ export default function QuickSignPage() {
       setFields([])
       setSelectedId(null)
       window.scrollTo(0, 0)
-      // Fit the widest page to the available width (sidebar is beside the viewer on desktop, below it on phones).
-      const phone = window.innerWidth <= 760
-      const avail = (viewerRef.current?.clientWidth ?? window.innerWidth - (phone ? 0 : 270)) - (phone ? 24 : 64)
-      const widest = Math.max(...pages.map((p) => p.width))
-      setScale(Math.max(phone ? 0.3 : 0.6, Math.min(1.6, avail / widest)))
+      setScale(fitScale(pages, viewerRef.current))
     } catch (err) {
       const msg = err instanceof Error && /password/i.test(err.message)
         ? 'This PDF is password-protected. Open it once in Preview/your PDF viewer, then save a copy without the password.'
@@ -110,6 +111,7 @@ export default function QuickSignPage() {
       setNotice({ tone: 'error', text: msg })
     } finally {
       setBusy(null)
+      setOpening(null)
     }
   }, [])
 
@@ -134,22 +136,6 @@ export default function QuickSignPage() {
     setSelectedId((s) => (s === id ? null : s))
   }, [])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (modal || confirmClose) return
-      const typing = (e.target as HTMLElement).closest('input, textarea')
-      if (e.key === 'Escape') {
-        setTool(null)
-        setSelectedId(null)
-        if (typing) (typing as HTMLElement).blur()
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && !typing) {
-        e.preventDefault()
-        deleteField(selectedId)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [modal, confirmClose, selectedId, deleteField])
 
   const pickTool = (kind: FieldKind) => {
     if ((kind === 'signature' || kind === 'initials') && !marks[kind]) {
@@ -231,6 +217,7 @@ export default function QuickSignPage() {
       a.click()
       setTimeout(() => URL.revokeObjectURL(url), 30_000)
       setNotice({ tone: 'downloaded', flattened, signed: { filename, bytes } })
+      setJustDownloaded(true)
     } catch (err) {
       console.error(err)
       setNotice({ tone: 'error', text: 'Something went wrong while saving. ' + (err instanceof Error ? err.message : '') })
@@ -253,6 +240,7 @@ export default function QuickSignPage() {
     setTool(null)
     setNotice(null)
     setConfirmClose(false)
+    setShowKeys(false)
   }
 
   const chooseFile = () => {
@@ -260,99 +248,129 @@ export default function QuickSignPage() {
     heroRef.current?.querySelector<HTMLButtonElement>('button.qs-dropzone')?.click()
   }
 
+  const zoomBy = (d: number) => setScale((s) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, +(s + d).toFixed(2))))
+  const fit = () => doc && setScale(fitScale(doc.pages, viewerRef.current))
+  const canDownload = fields.length > 0 && !busy
+
+  // Keyboard (DESIGN.md §1.4 principle 11, §5.7): 1–5 pick a field, Esc cancels/deselects, Delete
+  // removes, +/−/0 zoom, ⌘/Ctrl+S downloads, ? toggles the shortcut sheet. Arrow nudging lives in FieldBox.
+  const onKey = (e: KeyboardEvent) => {
+    if (modal || confirmClose || !doc) return
+    const target = e.target as HTMLElement
+    const typing = target.closest('input, textarea, [contenteditable="true"]')
+    if (e.key === 'Escape') {
+      setTool(null)
+      setSelectedId(null)
+      setShowKeys(false)
+      if (typing) (typing as HTMLElement).blur()
+      return
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault()
+      if (canDownload) void download()
+      return
+    }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+      e.preventDefault()
+      deleteField(selectedId)
+    } else if (/^[1-5]$/.test(e.key)) {
+      pickTool(TOOLS[Number(e.key) - 1]!.kind)
+    } else if (e.key === '+' || e.key === '=') zoomBy(0.2)
+    else if (e.key === '-' || e.key === '_') zoomBy(-0.2)
+    else if (e.key === '0') fit()
+    else if (e.key === '?') setShowKeys((v) => !v)
+  }
+  const keyRef = useRef(onKey)
+  keyRef.current = onKey
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => keyRef.current(e)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
+
+  useEffect(() => {
+    if (!justDownloaded) return
+    const t = window.setTimeout(() => setJustDownloaded(false), 2400)
+    return () => window.clearTimeout(t)
+  }, [justDownloaded])
+
   const signatureCount = fields.filter((f) => f.kind === 'signature').length
 
+  const workspaceOpen = doc !== null || opening !== null
+
   return (
-    <div className={doc ? 'app has-doc qs-quick' : 'app qs-quick'}>
+    <div className={workspaceOpen ? 'app has-doc qs-quick' : 'app qs-quick'}>
       <QuickSignTopbar
         doc={
-          doc && {
-            name: doc.name,
-            scale,
-            canDownload: fields.length > 0 && !busy,
-            downloading: busy !== null && busy.startsWith('Preparing'),
-            onZoom: (d) => setScale((s) => Math.min(3, Math.max(0.3, +(s + d).toFixed(2)))),
-            onClose: () => (fields.length ? setConfirmClose(true) : closeDocument()),
-            onDownload: download,
-          }
+          doc
+            ? {
+                name: doc.name,
+                pageCount: doc.pages.length,
+                canDownload,
+                downloading: busy !== null && busy.startsWith('Preparing'),
+                downloaded: justDownloaded,
+                onClose: () => (fields.length ? setConfirmClose(true) : closeDocument()),
+                onDownload: download,
+              }
+            : opening !== null
+              ? { name: opening, pageCount: null, canDownload: false, downloading: false, downloaded: false, onClose: () => {}, onDownload: () => {} }
+              : null
         }
       />
 
-      {notice && <QuickNotice notice={notice} onDismiss={() => setNotice(null)} onSend={sendForSignature} />}
+      {notice && !workspaceOpen && <QuickNotice notice={notice} onDismiss={() => setNotice(null)} onSend={sendForSignature} />}
 
-      {!doc ? (
+      {!workspaceOpen ? (
         <>
           <LandingHero ref={heroRef} onFile={openFile} busy={!!busy} />
           <LandingSections onChooseFile={chooseFile} />
         </>
+      ) : !doc ? (
+        <WorkspaceSkeleton />
       ) : (
         <div className="workspace">
-          <aside className="sidebar" aria-label="Add to document">
-            <h3>Add to document</h3>
-            <p className="sidebar-hint" aria-live="polite">
-              {tool ? 'Now click on the page where it should go.' : 'Pick something, then click on the page.'}
-            </p>
-            <div className="tools">
-              {TOOLS.map((t) => (
-                <button
-                  key={t.kind}
-                  type="button"
-                  aria-pressed={tool === t.kind}
-                  className={tool === t.kind ? 'tool on' : 'tool'}
-                  onClick={() => pickTool(t.kind)}
-                >
-                  <ToolIcon kind={t.kind} mark={t.kind === 'signature' || t.kind === 'initials' ? marks[t.kind] : undefined} />
-                  <span className="tool-text">
-                    <strong>{t.label}</strong>
-                    <small>{t.hint}</small>
-                  </span>
-                </button>
+          <QuickSignSidebar
+            tool={tool}
+            marks={marks}
+            fieldCount={fields.length}
+            onPickTool={pickTool}
+            onEditMark={(kind) => setModal({ kind, thenPlace: false })}
+          />
+
+          <div className="qs-quick-stage">
+            {notice && <QuickNotice notice={notice} onDismiss={() => setNotice(null)} onSend={sendForSignature} />}
+
+            <main className="viewer qs-quick-viewer" ref={viewerRef} onPointerDown={(e) => e.target === e.currentTarget && setSelectedId(null)}>
+              {doc.pages.map((size, i) => (
+                <PageView
+                  key={i}
+                  pdf={doc.pdf}
+                  index={i}
+                  size={size}
+                  scale={scale}
+                  fields={fields.filter((f) => f.page === i)}
+                  tool={tool}
+                  selectedId={selectedId}
+                  focusId={focusId}
+                  onPlace={place}
+                  onSelect={setSelectedId}
+                  onChange={(id, patch) => setFields((fs) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f)))}
+                  onDelete={deleteField}
+                />
               ))}
-            </div>
+            </main>
 
-            <h3 className="qs-quick-marks-title">Your marks</h3>
-            <div className="qs-quick-marks">
-              {(['signature', 'initials'] as MarkKind[]).map((k) => (
-                <div className="mark-row" key={k}>
-                  <div className="mark-preview">{marks[k] ? <img src={marks[k]!.dataUrl} alt={`Your ${k}`} /> : <em>None yet</em>}</div>
-                  <Button variant="link" size="sm" onClick={() => setModal({ kind: k, thenPlace: false })}>
-                    {marks[k] ? 'Redo' : 'Create'} {k}
-                  </Button>
-                </div>
-              ))}
-            </div>
-
-            <div className="privacy">
-              <Lock size={14} aria-hidden /> Your document never leaves this browser. Nothing is uploaded.
-            </div>
-          </aside>
-
-          <main className="viewer" ref={viewerRef} onPointerDown={(e) => e.target === e.currentTarget && setSelectedId(null)}>
-            {doc.pages.map((size, i) => (
-              <PageView
-                key={i}
-                pdf={doc.pdf}
-                index={i}
-                size={size}
-                scale={scale}
-                fields={fields.filter((f) => f.page === i)}
-                tool={tool}
-                selectedId={selectedId}
-                focusId={focusId}
-                onPlace={place}
-                onSelect={setSelectedId}
-                onChange={(id, patch) => setFields((fs) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f)))}
-                onDelete={deleteField}
-              />
-            ))}
-          </main>
-
-          {fields.length > 0 && (
-            <div className="status-pill" role="status">
-              {fields.length} field{fields.length === 1 ? '' : 's'} placed
-              {signatureCount === 0 && ' · no signature yet'}
-            </div>
-          )}
+            <QuickSignDock
+              scale={scale}
+              fieldCount={fields.length}
+              signatureCount={signatureCount}
+              showKeys={showKeys}
+              onZoom={zoomBy}
+              onFit={fit}
+              onToggleKeys={setShowKeys}
+            />
+          </div>
         </div>
       )}
 
@@ -398,7 +416,15 @@ function QuickNotice({
       </Notice>
     )
   return (
-    <Notice tone={notice.flattened ? 'warning' : 'success'} className="qs-quick-notice" onDismiss={onDismiss} title="Signed PDF downloaded.">
+    <Notice
+      tone={notice.flattened ? 'warning' : 'success'}
+      className="qs-quick-notice"
+      onDismiss={onDismiss}
+      title="Signed PDF downloaded."
+    >
+      <p className="qs-quick-notice-file" title={notice.signed.filename}>
+        {notice.signed.filename}
+      </p>
       {notice.flattened && (
         <p className="qs-quick-notice-text">
           This PDF was locked against editing, so the signed copy was rebuilt from page images. It looks the same, but its

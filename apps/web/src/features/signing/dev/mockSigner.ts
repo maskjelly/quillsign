@@ -4,9 +4,10 @@
 //
 // Tokens:  demo (consent first) · demo-ready (consented) · demo-last (last signer → completes) · demo-code (access
 // code 2468) · demo-brand (custom branding) · demo-turn · demo-signed · demo-completed · demo-voided · demo-expired ·
-// demo-declined · demo-invalid · demo-link-expired
+// demo-declined · demo-invalid · demo-link-expired · demo-sms (text-message code 246810, #128) · demo-sms-locked ·
+// demo-purged (completed, files removed by retention, #162) · demo-accent (brand accent, no logo)
 import type {
-  Branding, DocumentInfo, SignerField, SignerState, SignerView, SubmitSigningResponse,
+  Branding, DocumentInfo, SignerField, SignerState, SignerView, SmsVerificationView, SubmitSigningResponse,
 } from '@quillsign/core'
 import { CONSENT_DISCLOSURE, getDisclosure } from '@quillsign/core/consent'
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib'
@@ -148,6 +149,18 @@ const BRAND_LOGO = `data:image/svg+xml,${encodeURIComponent(
 interface MockState {
   view: SignerView
   failures: number
+  /** Wrong entries against the current text-message code. */
+  codeFailures: number
+}
+
+const SMS_CODE = '246810'
+const MINUTE = 60_000
+
+function smsView(locked: boolean): SmsVerificationView {
+  return {
+    method: 'sms', verified: false, phoneMasked: '+1 ••••••0123', codeSent: false, codeExpiresAt: null,
+    resendAvailableAt: null, sendsLeft: 5, attemptsLeft: locked ? 0 : 10, locked,
+  }
 }
 
 const store = new Map<string, MockState>()
@@ -156,12 +169,16 @@ function initialView(token: string): SignerView {
   const scenario = token.replace(/^demo-?/, '') || 'consent'
   const stateByScenario: Record<string, SignerState> = {
     consent: 'consent_required', ready: 'ready', last: 'ready', code: 'access_code_required', brand: 'consent_required',
+    accent: 'consent_required',
     turn: 'not_your_turn', signed: 'signed', completed: 'envelope_completed', voided: 'envelope_voided',
-    expired: 'envelope_expired', declined: 'envelope_declined',
+    expired: 'envelope_expired', declined: 'envelope_declined', sms: 'verification_required',
+    'sms-locked': 'verification_required', purged: 'envelope_completed',
   }
   const state = stateByScenario[scenario] ?? 'consent_required'
-  const terminal = ['envelope_voided', 'envelope_expired', 'envelope_declined', 'access_code_required'].includes(state)
-  const branding: Branding | null = scenario === 'brand' ? { accentColor: '#14b8a6', logoUrl: BRAND_LOGO } : null
+  const terminal = ['envelope_voided', 'envelope_expired', 'envelope_declined', 'access_code_required', 'verification_required'].includes(state)
+  const purged = scenario === 'purged'
+  const branding: Branding | null =
+    scenario === 'brand' ? { accentColor: '#14b8a6', logoUrl: BRAND_LOGO } : scenario === 'accent' ? { accentColor: '#14b8a6', logoUrl: null } : null
   const status = state === 'envelope_completed' ? 'completed'
     : state === 'envelope_voided' ? 'voided'
     : state === 'envelope_expired' ? 'expired'
@@ -182,9 +199,11 @@ function initialView(token: string): SignerView {
     documents: terminal ? [] : [DOCUMENT],
     fields: terminal ? [] : FIELDS,
     disclosure: CONSENT_DISCLOSURE,
-    downloads: { completed: state === 'envelope_completed', certificate: state === 'envelope_completed' },
+    downloads: { completed: state === 'envelope_completed' && !purged, certificate: state === 'envelope_completed' && !purged },
+    filesPurgedAt: purged ? '2027-12-21T03:00:00.000Z' : null,
     branding,
     accessCodeAttemptsLeft: state === 'access_code_required' ? 5 : null,
+    verification: state === 'verification_required' ? smsView(scenario === 'sms-locked') : null,
   }
 }
 
@@ -193,7 +212,7 @@ function stateFor(token: string): MockState {
   if (token === 'demo-link-expired') throw new ApiClientError(410, 'token_expired', 'This link has expired.')
   let s = store.get(token)
   if (!s) {
-    s = { view: initialView(token), failures: 0 }
+    s = { view: initialView(token), failures: 0, codeFailures: 0 }
     store.set(token, s)
   }
   return s
@@ -218,6 +237,46 @@ export function createMockSignerApi(token: string): SignerApi {
         throw new ApiClientError(403, 'access_code_required', 'That code is not right.', { attemptsLeft: 5 - s.failures })
       }
       s.view = { ...initialView('demo'), accessCodeAttemptsLeft: null }
+      return clone(s.view)
+    },
+    async smsSend() {
+      await sleep(500)
+      const s = stateFor(token)
+      const v = s.view.verification
+      if (!v) throw new ApiClientError(404, 'not_found', 'Text-message verification is not set up for this signing link.')
+      if (v.locked) throw new ApiClientError(423, 'verification_locked', 'Too many wrong codes. Ask the sender to send the document again.', { method: 'sms' })
+      const now = Date.now()
+      const wait = v.resendAvailableAt ? Math.ceil((Date.parse(v.resendAvailableAt) - now) / 1000) : 0
+      if (wait > 0) throw new ApiClientError(429, 'rate_limited', 'A code was just sent. Wait a moment before asking for another one.', { retryAfterSeconds: wait })
+      if (v.sendsLeft <= 0) throw new ApiClientError(429, 'rate_limited', 'You have requested too many codes. Try again later or contact the sender.', { retryAfterSeconds: 3600 })
+      s.codeFailures = 0
+      Object.assign(v, {
+        codeSent: true, codeExpiresAt: new Date(now + 10 * MINUTE).toISOString(), resendAvailableAt: new Date(now + MINUTE).toISOString(),
+        sendsLeft: v.sendsLeft - 1,
+      })
+      return { verification: clone(v) }
+    },
+    async smsVerify({ code }) {
+      await sleep(500)
+      const s = stateFor(token)
+      const v = s.view.verification
+      if (!v) throw new ApiClientError(404, 'not_found', 'Text-message verification is not set up for this signing link.')
+      if (v.locked) throw new ApiClientError(423, 'verification_locked', 'Too many wrong codes. Ask the sender to send the document again.', { method: 'sms' })
+      if (!v.codeSent) throw new ApiClientError(409, 'invalid_state', 'This code has expired or was replaced. Request a new code.', { reason: 'code_expired' })
+      if (code.replace(/\D/g, '') !== SMS_CODE) {
+        s.codeFailures++
+        v.attemptsLeft = Math.max(0, v.attemptsLeft - 1)
+        if (v.attemptsLeft === 0) {
+          v.locked = true
+          throw new ApiClientError(423, 'verification_locked', 'Too many wrong codes. Ask the sender to send the document again.', { method: 'sms' })
+        }
+        const codeBurned = s.codeFailures >= 5
+        if (codeBurned) Object.assign(v, { codeSent: false, codeExpiresAt: null })
+        throw new ApiClientError(403, 'verification_required', codeBurned ? 'That code is not correct. Request a new code to try again.' : 'That code is not correct.', {
+          method: 'sms', attemptsLeft: v.attemptsLeft, codeBurned,
+        })
+      }
+      s.view = { ...initialView('demo'), verification: { ...v, verified: true, codeSent: false, codeExpiresAt: null } }
       return clone(s.view)
     },
     async consent({ disclosureVersion }) {

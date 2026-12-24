@@ -1,15 +1,15 @@
 import { StandardFonts, type PDFDocument, type PDFFont } from 'pdf-lib'
 import { TEXT_FEATURES, canEncode, covers, loadFontkit, parseFont, type FontSet, type ParsedFont } from '../pdf/fonts'
 
-// Certificate fonts (DESIGN.md §5.12, ARCHITECTURE §6.3): Instrument Serif (title), Geist regular/medium,
-// Geist Mono, embedded as subsets; each falls back to a standard PDF font when its bytes are missing.
+// Certificate fonts (DESIGN.md §5.13, ARCHITECTURE §6.3): Inter Display SemiBold (title), Inter
+// Regular/SemiBold, Geist Mono, embedded as subsets; each falls back to a standard PDF font when its bytes are missing.
 // Any string a role font cannot render is drawn with the first unicode font that covers it, so names in
 // Greek, Cyrillic, Vietnamese… print correctly; nothing ever throws for an unencodable character.
 
 export type Role = 'display' | 'ui' | 'uiMedium' | 'mono'
 
 const STANDARD: Record<Role, StandardFonts> = {
-  display: StandardFonts.TimesRoman,
+  display: StandardFonts.HelveticaBold,
   ui: StandardFonts.Helvetica,
   uiMedium: StandardFonts.HelveticaBold,
   mono: StandardFonts.Courier,

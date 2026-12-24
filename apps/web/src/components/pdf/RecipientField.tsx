@@ -30,7 +30,7 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
 
 /**
  * A recipient-coloured field drawn on a PDF page (DESIGN.md §3.3, §4.7 builder mode): colour fill,
- * 1.5px border, type icon + label, initials chip top-left, required marker top-right. Read-only by
+ * 1.5px border, type icon + label, initials chip top-left, required dot top-right. Read-only by
  * itself; the builder wraps it with drag/resize handles. Must be rendered inside .qs-on-page.
  */
 export function RecipientField({ field: f, scale, colorIndex, initials, cycled, selected, compact, children, className, style, ...rest }: Props) {
@@ -43,12 +43,18 @@ export function RecipientField({ field: f, scale, colorIndex, initials, cycled, 
     height: f.h * scale,
     ...style,
   }
-  const iconSize = Math.max(10, Math.min(18, f.h * scale * 0.55))
-  const showText = !compact && f.kind !== 'checkbox' && f.w * scale > 54
+  // 14px type icon (DESIGN.md §3.3), smaller only when the box itself is tiny.
+  const iconSize = Math.max(10, Math.min(14, f.h * scale * 0.55))
+  const boxH = f.h * scale
+  const showText = !compact && f.kind !== 'checkbox' && f.w * scale > 54 && boxH >= 11
+  // Label 12px (§3.3), shrinking with very short boxes so it never spills out of them.
+  const labelSize = Math.max(8, Math.min(12, boxH * 0.66))
+  // Zoomed-out pages (previews, phones): smaller chip, label and dot so the chrome stays in proportion to the box.
+  const dense = !compact && scale < 0.9
   return (
     <div
       {...rest}
-      className={`qs-rfield qs-rfield-${f.kind}${cycled ? ' cycled' : ''}${selected ? ' selected' : ''}${compact ? ' compact' : ''}${className ? ` ${className}` : ''}`}
+      className={`qs-rfield qs-rfield-${f.kind}${cycled ? ' cycled' : ''}${selected ? ' selected' : ''}${compact ? ' compact' : ''}${dense ? ' dense' : ''}${className ? ` ${className}` : ''}`}
       style={boxStyle}
     >
       {!compact && f.h * scale >= 12 && (
@@ -58,12 +64,10 @@ export function RecipientField({ field: f, scale, colorIndex, initials, cycled, 
       )}
       <span className="qs-rfield-face">
         <FieldKindIcon kind={f.kind} size={iconSize} />
-        {showText && <span className="qs-rfield-label">{f.label?.trim() || meta.label}</span>}
+        {showText && <span className="qs-rfield-label" style={labelSize < 12 ? { fontSize: labelSize } : undefined}>{f.label?.trim() || meta.label}</span>}
       </span>
       {f.required && !compact && f.kind !== 'name' && f.kind !== 'email' && f.kind !== 'date_signed' && (
-        <span className="qs-rfield-required" aria-hidden>
-          *
-        </span>
+        <span className="qs-rfield-required" aria-hidden />
       )}
       {children}
     </div>

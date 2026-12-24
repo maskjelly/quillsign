@@ -39,6 +39,11 @@ export interface AppVariables {
   clientIp: string | null
   /** null = anonymous. Use requireUser() to get a non-null value. */
   auth: AuthContext | null
+  /**
+   * Set only on the HTML of an embedded signer page (signing/frame-policy.ts): origins allowed to frame it.
+   * securityHeaders turns it into CSP frame-ancestors; everything else stays frame-ancestors 'none' + X-Frame-Options DENY.
+   */
+  frameAncestors?: string[]
 }
 
 export type AppEnv = { Variables: AppVariables }

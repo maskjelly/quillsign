@@ -39,7 +39,7 @@ describe('auth: signup, login, sessions', () => {
     expect(cookie).not.toMatch(/Secure/i) // APP_URL is http in tests
 
     const body = (await res.json()) as AuthSession
-    expect(body.user).toMatchObject({ email: 'dana@example.com', name: 'Dana Okafor', emailVerified: false, isInstanceAdmin: true })
+    expect(body.user).toMatchObject({ email: 'dana@example.com', name: 'Dana Okafor', emailVerified: false, isInstanceAdmin: false })
     expect(body.workspaces).toEqual([{ id: body.activeWorkspaceId, name: "Dana's workspace", kind: 'personal', role: 'owner' }])
     expect(body.csrfToken).toMatch(/^[A-Za-z0-9_-]{43}$/)
     expect(JSON.stringify(body)).not.toMatch(/scrypt|passwordHash/)
@@ -59,7 +59,7 @@ describe('auth: signup, login, sessions', () => {
     expect(((await me.json()) as AuthSession).user.email).toBe('dana@example.com')
   })
 
-  it('only the first self-host account is instance admin', async () => {
+  it('signup alone never grants instance admin (task #94: setup token required, see bootstrap.test.ts)', async () => {
     const second = await signupAndLogin(t)
     expect(second.user.isInstanceAdmin).toBe(false)
   })

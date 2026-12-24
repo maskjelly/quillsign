@@ -33,8 +33,6 @@ export interface PlanCard {
   id: CloudPlanId
   name: string
   audience: string
-  unit: string
-  cta: { label: string; to: string }
   featured: boolean
   lead: string | null
   bullets: string[]
@@ -62,8 +60,6 @@ export function planCards(): PlanCard[] {
       id: 'free',
       name: PLANS.free.name,
       audience: 'For occasional senders',
-      unit: '',
-      cta: { label: 'Start free', to: '/signup' },
       featured: false,
       lead: null,
       bullets: [
@@ -79,8 +75,6 @@ export function planCards(): PlanCard[] {
       id: 'pro',
       name: PLANS.pro.name,
       audience: 'For freelancers and solo professionals',
-      unit: '/month',
-      cta: { label: 'Start Pro', to: '/signup?plan=pro' },
       featured: true,
       lead: 'Everything in Free, plus',
       bullets: [
@@ -98,8 +92,6 @@ export function planCards(): PlanCard[] {
       id: 'team',
       name: PLANS.team.name,
       audience: `For teams and small businesses, from ${TEAM_MIN_SEATS} users`,
-      unit: '/user/month',
-      cta: { label: 'Start Team', to: '/signup?plan=team' },
       featured: false,
       lead: 'Everything in Pro, plus',
       bullets: [
@@ -118,8 +110,6 @@ export function planCards(): PlanCard[] {
       id: 'enterprise',
       name: PLANS.enterprise.name,
       audience: 'For regulated and larger organizations',
-      unit: '',
-      cta: { label: 'Talk to us', to: '' },
       featured: false,
       lead: 'Everything in Team, plus',
       bullets: [

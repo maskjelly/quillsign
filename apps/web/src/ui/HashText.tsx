@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { cx } from './cx'
+import { useClipboard } from './useClipboard'
 
 /** Middle-truncate: "a3f9c1…41c2". */
 export function truncateMiddle(value: string, head = 6, tail = 4): string {
@@ -20,23 +20,17 @@ export interface HashTextProps {
 
 /** Mono, middle-truncated, copy button; title holds the full value (DESIGN.md §4.3). */
 export function HashText({ value, head = 6, tail = 4, copy = true, what = 'value', className }: HashTextProps) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const t = window.setTimeout(() => setCopied(false), 1600)
-    return () => window.clearTimeout(t)
-  }, [copied])
+  const { copied, copy: write } = useClipboard()
   return (
     <span className={cx('qs-hash', className)}>
       <code title={value}>{truncateMiddle(value, head, tail)}</code>
       {copy && (
         <button
           type="button"
-          className="qs-hash__copy"
+          className={cx('qs-hash__copy', copied && 'is-copied')}
           aria-label={copied ? 'Copied' : `Copy ${what}`}
-          onClick={() => {
-            void navigator.clipboard?.writeText(value).then(() => setCopied(true), () => undefined)
-          }}
+          title={copied ? 'Copied' : `Copy ${what}`}
+          onClick={() => void write(value)}
         >
           {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
         </button>

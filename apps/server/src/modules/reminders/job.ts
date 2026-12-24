@@ -50,6 +50,7 @@ export async function sendDueReminders(deps: Deps): Promise<ReminderRunResult> {
         eq(recipients.role, 'signer'),
         inArray(recipients.status, ['sent', 'viewed']),
         sql`${recipients.routingOrder} = ${currentStep}`,
+        sql`${recipients.email} <> (select lower(${users.email}) from ${users} where ${users.id} = ${envelopes.createdBy})`, // never the sender
         sql`${sentSoFar} < ${cap}`,
         sql`${anchor} + ${interval} * ${DAY_MS} <= ${now.getTime()}`,
       ),
@@ -80,7 +81,7 @@ async function remindIfDue(deps: Deps, envelopeId: string, recipientId: string, 
     const env = await getEnvelopeRow(tx, envelopeId)
     const all = await loadRecipients(tx, envelopeId)
     const r = all.find((x) => x.id === recipientId)
-    if (!r) return null
+    if (!r || r.delivery === 'embedded') return null // ee embedded signers are never emailed
     const [sender] = await tx.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, env.createdBy)).limit(1)
     const settings = await loadSettings(tx, envelopeId)
     const automaticSent = (await automaticCounts(tx, [r.id])).get(r.id) ?? 0

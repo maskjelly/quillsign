@@ -67,3 +67,6 @@ export async function rebuildLockedPdf(bytes: Uint8Array): Promise<Uint8Array> {
 
 /** "Lease renewal 2027.pdf" -> "Lease renewal 2027". */
 export const titleFromFilename = (name: string) => name.replace(/\.pdf$/i, '').trim() || 'Untitled envelope'
+
+/** Long file names keep their ending: "Master services agreement … (final) v3.pdf". */
+export const middleTruncate = (name: string, max = 64) => (name.length <= max ? name : `${name.slice(0, max - 22)}…${name.slice(-21)}`)

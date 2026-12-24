@@ -1,39 +1,65 @@
-# Quillsign Design System
+# Quillsign Design System — v2
 
-Owner: designer (design). Status: **v1 baseline**. Tokens live in
-[`docs/design-tokens.css`](./design-tokens.css); the platform agent moves that file into
-`apps/web/src/styles/tokens.css`. Binding design decisions are mirrored on the swarm board
-(`decisions`, topics prefixed `design:`). Product vocabulary (envelope statuses, roles, field
-types, plans) comes from [`PRODUCT.md`](./PRODUCT.md) §4 and is not redefined here.
+Owner: design (designer-v2). Status: **v2, approved direction** (board decisions
+`design:redesign-pending`, `design:direction-v2`, `design:v2-*`). Supersedes v1 (warm paper + ink
+blue, Instrument Serif, Geist), which the founder rejected.
 
-This system **evolves the Quick Sign MVP** (`src/index.css`, `src/App.tsx`, `src/components/*`).
-Paper, ink blue, Instrument Serif headings, Geist UI text, the tool tiles, the dropzone, the
-signature modal and the field handles are the foundation. Nothing here asks for them to be
-redrawn; it asks for them to be named, tokenized and extended.
+- Tokens: [`docs/design-tokens-v2.css`](./design-tokens-v2.css) → replaces
+  `apps/web/src/styles/tokens.css` verbatim (same variable names, so the swap restyles the app
+  centrally).
+- Fonts: [`docs/fonts-v2/`](./fonts-v2/README.md) (Inter v4.1 variable, OFL, self-hosted).
+- Rollout: [`docs/REDESIGN_PLAN.md`](./REDESIGN_PLAN.md) (parallel tasks on the board).
+- Product vocabulary (envelope statuses, roles, field types, plans): [`PRODUCT.md`](./PRODUCT.md) §4.
+
+What did **not** change: the screen inventory, flows, copy rules, accessibility rules, component
+inventory and API (`frontend:ui-kit-api`), recipient colour *mechanics*, the signer flow, the
+locked-feature pattern, and the branding rules. v2 replaces the **visual language** only.
 
 ---
 
-## 1. Principles
+## 1. Direction
 
-1. **Calm.** Signing is a moment of mild anxiety ("what am I agreeing to?"). The UI is quiet:
-   warm paper background, one accent colour, generous whitespace, no flashing, no confetti, no
-   countdowns. Motion is short and only explains change.
-2. **Trustworthy.** We look like a careful stationer, not a growth-hacked SaaS. Plain words,
-   honest statements ("Your document never leaves this device"), visible evidence (hashes,
-   timestamps, audit trail) presented as a feature, not hidden in fine print.
-3. **Zero confusion.** At every moment the user knows *what this is*, *what to do next*, and
-   *what happens when they do it*. One primary action per screen. Signers are guided field by
-   field; nobody hunts for a missing box.
-4. **The document is the hero.** PDF pages sit on a sunken well, always on white, at a readable
-   zoom. Chrome gets out of the way, especially on mobile.
-5. **Never colour alone.** Every status has an icon and a label; every recipient colour has an
+**Premium, modern, clean, corporate.** Quillsign handles legal documents for businesses. It should
+look like serious financial-grade software: calm white space, precise lines, a single confident
+blue, crisp sans-serif type, nothing decorative. Think "a well-made bank or infrastructure
+dashboard", not "a stationer" and not "a growth-hacked SaaS".
+
+### 1.1 Principles
+
+1. **Precise.** 1px hairlines, a 4px grid, aligned edges, consistent radii (6 controls / 8
+   containers / 12 overlays). Nothing approximately placed.
+2. **Quiet surfaces, one accent.** White and gray-50 do the work. Blue appears only where it
+   means something: the primary action, links, selection, focus, "your turn". Never decorative
+   blue panels or gradients.
+3. **Type carries the hierarchy.** Inter only. Size, weight (400/500/600) and tight tracking on
+   large sizes create hierarchy; colour and boxes don't. No serif, no italics for emphasis, no
+   accent-coloured words in headings.
+4. **Trustworthy evidence.** Hashes, timestamps and audit trails are presented like a financial
+   statement: tabular numbers, mono for IDs, labelled key/value grids.
+5. **Zero confusion.** One primary action per view region. Signers are guided field by field.
+6. **The document is the hero.** PDF pages sit on a light gray well, always white, with a
+   precise page shadow. Chrome recedes.
+7. **Never colour alone.** Every status = icon + label + colour; every recipient colour has an
    initials chip; every error has text.
-6. **Free means good.** Community features are not visually second-class. Commercial features are
-   shown (with a quiet plan badge) rather than hidden, and never nag inside the signing flow.
-7. **Plain, original language.** Sentence case everywhere. Short verbs on buttons ("Send",
-   "Finish signing", "Decline"). No legalese except in the disclosure, and that is plain too.
+8. **Restrained motion.** 120–240ms, ease-out, no bounce, no scale-ups larger than 1%, no confetti.
+9. **Free means good.** Community features aren't visually second-class; commercial ones are shown
+   with a quiet PlanBadge, never nagging inside the signing flow.
 
-### Voice cheat-sheet
+### 1.2 What to remove everywhere (v1 → v2)
+
+| v1 | v2 |
+|---|---|
+| Warm paper `#f5f2ec` backgrounds, warm-tinted shadows | Cool white / gray-50 (`--qs-bg`), navy-tinted low-opacity shadows |
+| Ink blue `#1c2f8f` | Quill blue `#2456e6` (`--qs-accent`) |
+| Instrument Serif display, weight 400 | Inter 600 with negative tracking (`--qs-weight-display`, `--qs-tracking-display-*`) |
+| `<em>` in headings = italic accent word ("Sign any PDF. *Properly.*") | Plain headings. Remove `<em>`; if emphasis is needed, use a second muted line, never colour/italic |
+| Geist UI | Inter UI (`--qs-font-sans`), `font-feature-settings: var(--qs-font-features)` |
+| Pill-shaped status badges | 6px-radius badges, 22px high, dot/icon + label |
+| Radii 8/10/16 | 6/8/12 |
+| Modal title in display serif 28px | Modal title `heading-l` 18/600 |
+
+### 1.3 Voice (unchanged)
+
 | Do | Don't |
 |---|---|
 | "Sign a PDF now" | "Get started for free today!" |
@@ -42,812 +68,854 @@ redrawn; it asks for them to be named, tokenized and extended.
 | "This can't be undone." | "Are you sure?" |
 | "Envelope" in sender UI, "document" in signer UI | "Envelope" shown to signers |
 
+Corporate does not mean stiff: copy stays plain, short and human. Sentence case everywhere.
+
+### 1.4 Stripe-grade craft (founder directive, 2026-12-24)
+
+The founder wants Quillsign to take its **design principles and level of craft from Stripe**: the
+dashboard, the marketing site and the docs. We borrow *principles and patterns*, never identity.
+**Do not copy:** Stripe's name, logo, purple (`#635BFF`), navy (`#0A2540`), the diagonal
+"wave"/mesh gradient, their fonts, illustrations, icons, copy or exact layouts. Our accent stays
+Quill blue `#2456e6`; our type stays Inter.
+
+**Principles we adopt**
+
+1. **Clarity is the product.** Every screen answers "what is this, what state is it in, what can I
+   do next" in the first glance. Object header = title + status badge + primary fact + actions.
+2. **Information density with hierarchy.** Dashboard text is 14px (13px secondary); tables are
+   compact (row 44px, cell padding 12/16) but breathe through alignment and hairlines, not empty
+   space. Marketing is the opposite: very generous whitespace, big confident type.
+3. **Precision in the details.** Tabular figures, right-aligned numbers, mono IDs with a one-click
+   copy button, relative times with exact timestamp on hover, perfectly aligned baselines.
+4. **Surfaces by layering, not borders everywhere.** Cards: white, 8px radius, a hairline ring
+   (`0 0 0 1px rgb(13 21 38/6%)`) plus a very soft drop shadow (`--qs-shadow-sm`). Avoid
+   heavy 1px gray borders boxing every block.
+5. **Progressive disclosure.** Summary first; details in sections lower on the page, drawers, or
+   "Show more". Advanced options collapse.
+6. **Consistent object pages.** Breadcrumb → header (title, id with copy, status, key metric,
+   actions right) → two-column body: main column (documents, timeline/events, recipients)
+   + right rail of key/value **Details** (label in muted 13px above or left, value 14px).
+7. **Events timeline** like a financial event log: dot + verb sentence + relative time, newest
+   first, each expandable to the raw event (JSON/hash) in mono.
+8. **Filter chips.** List filters are small dashed-outline chips ("+ Status", "+ Date",
+   "+ Sender") that become solid when set; search is inline; results count shown.
+9. **Forms like a great checkout.** Labels above, 36px inputs (40px on mobile), soft accent focus
+   halo (`0 0 0 3px` accent at 20%), inline validation on blur, grouped inputs share borders,
+   helper text muted below.
+10. **Empty states teach.** Small line illustration/icon, one sentence, primary action, a link to
+   the relevant doc/guide.
+11. **Keyboard first.** `/` focuses search, `n` new envelope, `?` shortcut sheet, Esc closes;
+   command menu (Cmd-K) for navigation where practical.
+12. **Marketing pages sell with the product itself.** Hero: large tight headline (56–72px,
+   600, tracking -0.03em), one-line subhead, two CTAs, and a **layered, real-looking product UI
+   composition** (floating cards with `--qs-shadow-xl`, slight overlap). Sections start with a
+   small accent eyebrow label, then headline, then a grid of features with small icons.
+   Subtle background: faint grid lines or a soft blue radial wash in *our* palette, used once
+   per page at most. One dark section (our navy `--qs-gray-950`/ink) for developer/API content
+   with a real code sample.
+13. **Docs-quality developer surface.** API docs and the API keys / webhooks screens show code
+   samples (curl / JS) with copy buttons, mono, syntax-tinted in our palette.
+14. **Motion with purpose.** 150–200ms ease-out on hover/press/open; skeleton loaders that match
+   final layout; no spinners for page loads where a skeleton fits.
+15. **Polish is a feature.** Focus rings visible, hover states on every interactive row, cursor
+   correct, truncation with tooltips, no layout shift on load.
+
 ---
 
 ## 2. Brand
 
 - **Name**: Quillsign, one word, capital Q only.
-- **Mark**: the MVP logo: ink-blue rounded square (radius 8 on 32) with a white signature
-  stroke. Wordmark is "Quillsign" set in Instrument Serif 24px next to the mark (gap 9px).
-  Files: `public/favicon.svg` (keep). Minimum mark size 16px; clear space = half the mark.
-- **Colours**: paper + ink. Ink blue `#1c2f8f` is the only brand colour.
-- **Display type**: Instrument Serif (headings, hero, modal titles, wordmark). Italic `<em>` in
-  a display heading is set in the accent colour (MVP: "Sign any PDF. *Properly.*").
-- **UI type**: Geist. **Mono**: Geist Mono for IDs, hashes, API keys, timestamps in the audit view.
-- **Signature fonts** (typed signatures only, never UI): Dancing Script, Great Vibes, Caveat,
-  Mrs Saint Delafield (already in the MVP).
-- **Icons**: one stroke icon set, 24px grid, 1.8 stroke, round caps/joins, `currentColor`
-  (matches the MVP's hand-drawn icons). Recommended: Lucide (ISC) at `strokeWidth={1.8}`;
-  the MVP's custom tool icons (signature squiggle, initials, text, date, check) are kept as our
-  own field-type icons. Icons are 16px in dense UI, 20px in tiles, 24px in empty states.
-- **Illustration**: none in v1 beyond line icons and the document glyph. Empty states use a
-  44px line icon, not cartoons.
+- **Mark**: the existing signature-stroke glyph (path unchanged) in a 32×32 rounded square,
+  **radius 7** (was 8), fill `--qs-accent` (`#2456e6`), white stroke 2.4. Optional
+  "navy" variant (fill `#0d1526`) for monochrome contexts (certificate, favicon on light tabs is
+  the blue one). Files: `apps/web/public/favicon.svg` (update fill), `apps/web/src/app/Logo.tsx`.
+- **Wordmark**: "Quillsign" in **Inter 600, 17px, tracking −0.02em, `--qs-text`** (navy), 8px
+  after a 24px mark in the app topbar; 28px mark + 19px wordmark on marketing. Never in the
+  accent colour, never serif. Minimum mark size 16px; clear space = half the mark.
+- **Colour**: neutral cool grays + navy text + one blue. No secondary brand colours. Recipient
+  and status colours are functional, not brand.
+- **Type**: Inter (variable) for all text including headings and the wordmark. Geist Mono for IDs,
+  hashes, API keys and the audit view. Signature fonts (Dancing Script, Great Vibes, Caveat, Mrs
+  Saint Delafield) for typed signatures only, never UI.
+- **Icons**: Lucide (ISC), 24px grid, **stroke 1.75** (was 1.8; reads crisper with Inter),
+  `currentColor`, round caps. 16px in dense UI (buttons, menus, table), 18px in nav, 20px in
+  tiles, 24px in empty states (inside a 48px rounded-square well). MVP custom field-type icons are
+  kept, redrawn at 1.75 stroke if needed.
+- **Illustration**: none. Marketing uses real product UI (screens rendered from the app, or built
+  in HTML/CSS) inside a framed "product shot" (§5.1). Empty states use a single icon in a soft
+  well, no cartoons.
 
 ---
 
 ## 3. Tokens
 
 All tokens are CSS custom properties prefixed `--qs-`. Components use **semantic** tokens
-(`--qs-bg`, `--qs-accent`, ...), never primitives (`--qs-ink-600`). The MVP names (`--paper`,
-`--ink`, `--line`, ...) are aliased so the Quick Sign CSS ports with zero edits; new code must
-not use them.
+(`--qs-bg`, `--qs-accent`, ...), never primitives. v1 primitive names (`--qs-paper-*`,
+`--qs-stone-*`, `--qs-ink-*`) still exist as deprecated aliases to v2 primitives so nothing breaks
+on swap; redesign tasks replace their uses. MVP aliases (`--paper`, `--ink`, ...) are kept for
+`styles/mvp.css`.
 
-### 3.1 Colour
+### 3.1 Colour (light, default)
 
-| Role | Token | Light | Use |
+Primitives: `--qs-gray-{0,25,50,100,150,200,300,400,500,600,700,800,850,900,950}`,
+`--qs-blue-{50…950}`, `--qs-green-*`, `--qs-red-*`, `--qs-amber-*`.
+
+| Role | Token | Value | Use |
 |---|---|---|---|
-| App background | `--qs-bg` | `#f5f2ec` paper | Page background |
-| Sunken | `--qs-bg-sunken` | `#ece8df` | Document viewer well, table header, code blocks |
-| Surface | `--qs-surface` | `#fffdf9` | Cards, modals, sidebars |
-| Raised | `--qs-surface-raised` | `#ffffff` | Inputs, menus, popovers |
-| Border | `--qs-border` / `-strong` | `#ddd7ca` / `#c9c2b3` | Dividers, inputs / hover borders |
-| Text | `--qs-text` | `#1b1c22` | Body and headings |
-| Muted text | `--qs-text-muted` | `#62615d` | Hints, meta. (MVP `#6b6a66` darkened to pass AA on the sunken surface too) |
-| Subtle text | `--qs-text-subtle` | `#8a877f` | Placeholders and disabled only (3.5:1; never essential info) |
-| Accent | `--qs-accent` / `-hover` / `-active` | `#1c2f8f` / `#2a42c4` / `#16236b` | Primary buttons, links, selection, focus |
-| Accent soft | `--qs-accent-soft` | `#e6e9f8` | Selected rows/tiles, hover on dropzone |
-| Success | `--qs-success` (+`-soft`, `-border`) | `#24704a` | Completed, signed, "saved" |
-| Danger | `--qs-danger` (+`-soft`, `-border`) | `#b4321f` | Declined, destructive, errors |
-| Warning | `--qs-warning` (+`-soft`, `-border`) | `#7a4f06` | Expiring, expired, over-quota |
-| Page | `--qs-page` | `#ffffff` | PDF page background, in every theme |
+| App background | `--qs-bg` | `#f7f8fa` gray-50 | Page background (app, marketing, signer) |
+| Sunken | `--qs-bg-sunken` | `#f0f2f5` gray-100 | Document viewer well, code blocks, segmented-control track |
+| Surface | `--qs-surface` | `#ffffff` | Cards, tables, modals, topbar, nav rail |
+| Raised | `--qs-surface-raised` | `#ffffff` | Inputs, menus, popovers (lifted by shadow) |
+| Subtle surface | `--qs-surface-subtle` NEW | `#fbfcfd` | Table header row, modal/card footers |
+| Hover / pressed / selected | `--qs-surface-hover` / `-pressed` / `-selected` | `#f0f2f5` / `#e9ecf1` / `#f3f6ff` | Rows, items, ghost buttons; selected = faint blue |
+| Border | `--qs-border` | `#dfe3e9` | Every hairline: cards, tables, dividers |
+| Strong border | `--qs-border-strong` | `#c6ccd6` | Secondary buttons, emphasized separators |
+| Input border | `--qs-border-input` NEW / `-hover` | `#c6ccd6` / `#a3abb9` | Text inputs, selects, textareas |
+| Control outline | `--qs-border-control` NEW | `#858fa0` | Checkbox, radio, switch-off (3.2:1, WCAG 1.4.11) |
+| Text | `--qs-text` | `#0d1526` navy near-black | Body and headings (18:1 on white) |
+| Muted | `--qs-text-muted` | `#4f5a6d` | Hints, meta, table secondary line (≥ 5.9:1 on every light surface) |
+| Subtle | `--qs-text-subtle` | `#677285` | Placeholders, disabled (4.9:1 white, 4.6:1 bg). Never essential info |
+| Accent | `--qs-accent` / `-hover` / `-active` | `#2456e6` / `#1c45c4` / `#18399e` | Primary buttons, links, selection, focus, "your turn" |
+| Accent soft | `--qs-accent-soft` / `-softer` / `-border` / `-strong` | `#ebf1ff` / `#f3f6ff` / `#c5d5ff` / `#1c45c4` | Selected tiles, info notices, sent badge; `-strong` = text on soft |
+| Success | `--qs-success` (+`-strong`, `-soft`, `-border`) | `#0e7a4d` | Completed, signed, saved |
+| Danger | `--qs-danger` (+`-hover`, `-strong`, `-soft`, `-border`) | `#c4302b` | Declined, destructive, errors |
+| Warning | `--qs-warning` (+`-strong`, `-soft`, `-border`) | `#a15c07` | Expiring, expired, over quota |
+| Info | `--qs-info` (+`-strong`, `-soft`, `-border`) | `#2456e6` | Info notices |
+| Inverse | `--qs-inverse-{bg,surface,border,text,text-muted,accent}` NEW | navy `#0d1526` … | Tooltips, dark marketing band, terminal/code block |
+| Page | `--qs-page` | `#ffffff` | PDF page, every theme |
 
-Contrast (checked): text on all surfaces ≥ 13:1; muted ≥ 4.9:1 on bg, sunken and surface;
-status badge fg/bg pairs ≥ 6.3:1; recipient fg on white ≥ 5.3:1 and on their own tint ≥ 4.7:1.
+**Contrast (computed, WCAG 2.x):** text ≥ 16.2:1 on all light surfaces; muted ≥ 5.88:1 on
+white/bg/sunken/hover; subtle 4.86:1 white, 4.57:1 bg; accent on white 5.92:1; white on accent
+5.92:1 (hover 7.78:1); white on danger 5.52:1; status badge fg/bg ≥ 5.92:1 (all seven); recipient
+fg on white ≥ 5.14:1 and on own tint ≥ 4.64:1; control outline 3.26:1 on white.
 
-### 3.2 Envelope status colours (badges)
+### 3.2 Status badges
 
-Statuses are `PRODUCT.md` §4. Each badge = icon + label + colour, pill shaped.
+Each badge = **icon (14px) + label + colour**. Shape: **22px high (sm 20px), radius 6, padding
+0 8px, 1px border, `--qs-text-caption` 12px / 500**, icon gap 6px. Statuses are `PRODUCT.md` §4.
 
-| Status (code) | Sender label | Icon | Token set | Style |
+| Status (code) | Sender label | Icon (Lucide) | Tokens | Style |
 |---|---|---|---|---|
-| `draft` | Draft | pencil | `--qs-status-draft-*` | Neutral fill |
-| `sent`, current user must act | **Needs your signature** | pen-nib | `--qs-status-action-*` | **Solid ink**, white text (the only solid badge) |
-| `sent`, others must act | Waiting for others | clock | `--qs-status-sent-*` | Ink tint |
-| `completed` | Completed | check-circle | `--qs-status-completed-*` | Green tint |
-| `declined` | Declined | x-circle | `--qs-status-declined-*` | Red tint |
-| `expired` | Expired | hourglass | `--qs-status-expired-*` | Amber tint |
-| `voided` | Voided | slash-circle | `--qs-status-voided-*` | Outline only, muted text |
+| `draft` | Draft | `pencil-line` | `--qs-status-draft-*` | Gray tint |
+| `sent`, current user must act | **Needs your signature** | `pen-line` | `--qs-status-action-*` | **Solid blue**, white text — the only solid badge |
+| `sent`, others must act | Waiting for others | `clock` | `--qs-status-sent-*` | Blue tint |
+| `completed` | Completed | `circle-check` | `--qs-status-completed-*` | Green tint |
+| `declined` | Declined | `circle-x` | `--qs-status-declined-*` | Red tint |
+| `expired` | Expired | `hourglass` | `--qs-status-expired-*` | Amber tint |
+| `voided` | Voided | `circle-slash` | `--qs-status-voided-*` | Outline only, muted text |
 
-**Recipient status chips** reuse the same token sets, smaller (no pill fill for `pending`):
+**Recipient status chips** (RecipientStatusChip): 20px, same radius and token sets, icon 12px.
 
 | Recipient status | Label | Tokens |
 |---|---|---|
-| `pending` | Waiting their turn | voided (outline, muted) |
+| `pending` | Waiting their turn | voided (outline) |
 | `sent` | Sent | sent |
-| `viewed` | Viewed | sent, eye icon |
+| `viewed` | Viewed | sent, `eye` icon |
 | `signed` | Signed | completed |
 | `declined` | Declined | declined |
-| `cc` role, any | Gets a copy | draft (neutral), mail icon |
+| `cc` role, any | Gets a copy | draft, `mail` icon |
 
-### 3.3 Recipient colours (field colours)
+### 3.3 Recipient colours (field colours, tuned for white pages)
 
-Each recipient in an envelope gets a colour by order of addition (1 to 8, then cycles; cycled
-recipients get a dashed field border to stay distinguishable). Ink blue is **never** a recipient
-colour: on the page, ink means "selected" (builder) or "you / current field" (signer).
+8 slots, assigned on add and stored as `color_index` 0–7 (stable across reordering; cycles after
+8 with a **dashed** field border). **Blue is never a recipient colour**: on the page, blue means
+"selected" (builder) or "you / current field" (signer).
 
-| # | Name | `--qs-recipient-N-fg` (border, label, chip bg) | `--qs-recipient-N-bg` (field fill) |
-|---|---|---|---|
-| 1 | Saffron | `#925c06` | `#fdf1d8` |
-| 2 | Teal | `#0f7470` | `#dcf2f0` |
-| 3 | Plum | `#833b97` | `#f3e6f7` |
-| 4 | Moss | `#52741a` | `#ebf2db` |
-| 5 | Rose | `#b02f62` | `#fae3ec` |
-| 6 | Sky | `#23689f` | `#e0edf8` |
-| 7 | Sienna | `#85562c` | `#f2e8dc` |
-| 8 | Slate | `#4f5d75` | `#e6e9ef` |
+| # | Name | `--qs-recipient-N-fg` (border, label, chip bg) | `--qs-recipient-N-bg` (field fill) | fg on white / on bg |
+|---|---|---|---|---|
+| 1 | Amber | `#a65a00` | `#fdf2e1` | 5.14 / 4.64 |
+| 2 | Teal | `#0b7268` | `#def5f1` | 5.80 / 5.09 |
+| 3 | Violet | `#7340c8` | `#f1ebfd` | 6.37 / 5.47 |
+| 4 | Leaf | `#45751c` | `#ebf4e1` | 5.51 / 4.87 |
+| 5 | Magenta | `#bb1f63` | `#fce8f0` | 6.02 / 5.14 |
+| 6 | Cyan | `#0a6e8c` | `#dff2f8` | 5.80 / 5.02 |
+| 7 | Vermilion | `#b2421c` | `#fdebe4` | 5.69 / 4.93 |
+| 8 | Slate | `#4b5870` | `#edf0f4` | 7.17 / 6.27 |
 
 Rules:
-- Field on page: fill `-bg`, 1.5px border `-fg`, type icon + label (e.g. "Signature") in `-fg`,
-  and an **initials chip** (e.g. "DO") on the top-left corner, `-fg` background, white text,
-  10px/600. The chip is what makes colour non-essential.
-- Everything drawn on a PDF page sits inside `.qs-on-page`, which pins light-theme values (the
-  page is always white).
-- In recipient lists the colour appears as a 10px dot plus the same initials avatar.
-- Colour assignment is stable for the envelope's life (store `colorIndex` with the recipient, do
-  not recompute from list order after reordering).
+- Field on page: fill `-bg` at 100%, **1.5px** border `-fg`, radius 3, type icon (14px) + label
+  ("Signature") in `-fg` 12px/500; **initials chip** top-left, outside-overlapping by 6px:
+  `-fg` background, white 10px/600 text, radius 4, height 16. The chip makes colour non-essential.
+- Everything drawn on a PDF page sits inside `.qs-on-page` (pins light values).
+- In recipient lists: 8px dot + the same initials avatar (RecipientAvatar, 24/32px circle).
+- Dark mode lifts `-fg` for chrome only (chips, lists); the page keeps light values.
 
-### 3.4 Typography
+### 3.4 Typography — Inter only
 
-| Token | Size / leading | Font, weight | Use |
-|---|---|---|---|
-| `display-xl` | clamp(40–68px) / 1.02 | Serif 400 | Landing hero only |
-| `display-l` | clamp(34–48px) / 1.05 | Serif 400 | Pricing hero, done screens ("You're all set") |
-| `display-m` | 32 / 1.1 | Serif 400 | Page titles (Envelopes, Settings) |
-| `display-s` | 28 / 1.15 | Serif 400 | Modal titles (MVP), signer document title |
-| `heading-l` | 20 / 1.3 | Geist 600 | Section titles, card titles on marketing |
-| `heading-m` | 17 / 1.35 | Geist 600 | Panel titles, settings group titles |
-| `heading-s` | 15 / 1.4 | Geist 600 | Table group headers, inline titles |
-| `body-l` | 17 / 1.5 | Geist 400 | Ledes (MVP `.lede`) |
-| `body` | 15 / 1.5 | Geist 400 | Reading text, disclosure |
-| `ui` | 14 / 1.4 | Geist 400/500 | Buttons, inputs, table cells (MVP default) |
-| `small` | 13 / 1.4 | Geist 400 | Hints, meta, helper text |
-| `caption` | 12 / 1.35 | Geist 400 | Page labels, timestamps |
-| `overline` | 12, +0.08em, uppercase | Geist 600, muted | Sidebar section labels (MVP `.sidebar h3`) |
+Inter variable (wght 100–900, opsz 14–32). Global baseline (in `styles/base.css`, §8):
+`font-family: var(--qs-font-sans); font-feature-settings: var(--qs-font-features);
+font-optical-sizing: auto; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility`.
+Inter's optical-size axis automatically switches to the Display cut at large sizes; the tracking
+values below are tuned for that.
 
-Rules: display serif is never below 24px and never bold. Numbers in tables, zoom and counters
-use `font-variant-numeric: tabular-nums`. Hashes and IDs use mono at `small`, with middle
-truncation (`a3f9…41c2`) and a copy button. Line length for reading text ≤ 68ch.
+| Token | Size / leading | Weight | Tracking | Use |
+|---|---|---|---|---|
+| `display-xl` | clamp(40–64px) / 1.05 | 600 | −0.032em | Landing hero only |
+| `display-l` | clamp(32–44px) / 1.1 | 600 | −0.028em | Pricing hero, marketing section titles, signer "Done" |
+| `display-m` | 28 / 1.2 | 600 | −0.022em | App page titles (Envelopes, Settings, envelope title) |
+| `display-s` | 24 / 1.25 | 600 | −0.019em | Auth card title, signer document title, edge-state titles |
+| `heading-l` | 18 / 1.4 | 600 | −0.014em | **Modal titles**, card titles, marketing feature titles |
+| `heading-m` | 16 / 1.45 | 600 | −0.011em | Panel titles, settings group titles |
+| `heading-s` | 14 / 1.45 | 600 | −0.006em | Inline titles, table primary cell (500) |
+| `body-l` | 17 / 1.6 | 400 | −0.012em | Ledes (marketing, auth subtitle) |
+| `body` | 15 / 1.6 | 400 | −0.009em | Reading text, disclosure, email body |
+| `ui` | 14 / 1.43 | 400/500 | −0.006em | Buttons (500), inputs, table cells, nav (500) |
+| `small` | 13 / 1.45 | 400 | −0.003em | Hints, meta, helper text, table secondary line |
+| `caption` | 12 / 1.4 | 400/500 | 0 | Badges (500), page labels, timestamps |
+| `overline` | 11 / 1.4, uppercase | 600 | +0.06em | Table headers, sidebar section labels, certificate labels; muted |
+
+Rules:
+- Headings are **600**, never 700+ (700 only for big stat numbers). Body 400, controls 500.
+- Never italic for emphasis or decoration. `<em>` inside headings renders upright and inherits
+  colour (base.css guard); remove such `<em>` from copy as screens are touched.
+- `font-variant-numeric: tabular-nums` for tables, counters, prices, zoom, timestamps, progress.
+- Hashes and IDs: mono 12–13px with middle truncation (`a3f9…41c2`) + copy button.
+- Reading line length ≤ 68ch.
 
 ### 3.5 Spacing, layout, radius, elevation, motion, z-index
 
-- **Spacing**: 4px base: `--qs-space-1` (4) … `--qs-space-24` (96). Common rhythm: 8 inside
-  controls, 12–16 between related items, 24 between groups, 48–96 between marketing sections.
-- **Layout**: topbar 52px; MVP tool sidebar 270px; app nav 232px; builder inspector 300px;
-  content max 1120px; forms max 440px; prose max 680px.
-- **Breakpoints** (literal values in `@media`): sm 480, **md 760** (MVP mobile switch), lg 1024,
-  xl 1280. Below md: single column, bottom action bars, sheets instead of side panels.
-- **Controls**: heights 30 / 36 / 44. **Touch targets ≥ 44×44px** on any screen a signer uses.
-- **Radius**: xs 3 (handles) · sm 6 (icon buttons) · md 8 (buttons, inputs) · lg 10 (cards,
-  tiles) · xl 12 (pads) · 2xl 16 (modals, dropzone) · pill. Placed fields: 2px.
-- **Elevation**: `xs` hairline, `sm` (MVP `--shadow`) for notices and cards on hover, `md` for
-  menus and toasts, `lg` for modals, `page` for PDF pages, `handle` for field handles. Shadows
-  are warm-tinted in light mode. Cards at rest are flat (border only).
-- **Motion**: 50ms press (translateY 1px, MVP), 150ms colour/hover, 200ms modal rise (8px) and
-  fade, 300ms sheet slide and the field-to-field scroll. Easing `--qs-ease-out`. All durations
-  collapse to 0 under `prefers-reduced-motion`.
+- **Spacing — 4px grid**: `--qs-space-1` (4) … `--qs-space-32` (128). Only `0-5` (2) and `1-5`
+  (6) are off-grid, for icon gaps. Rhythm: 8 inside controls, 12–16 between related items, 24
+  between groups, 32 between page sections in the app, 96–128 between marketing sections.
+- **Layout**: topbar 56; nav rail 240 (collapsed 64 between md and lg); Quick Sign sidebar /
+  builder left panel 272; inspector 300; content max 1200 (padding 32 desktop, 16 mobile); forms
+  max 400; prose 680.
+- **Breakpoints** (literal in `@media`): sm 480 · **md 760** · lg 1024 · xl 1280. Below md: single
+  column, bottom action bars, sheets instead of side panels.
+- **Controls**: heights **32 / 36 / 44** (sm / md / lg). Touch targets ≥ 44×44 on signer screens.
+- **Radius**: xs 4 (handles, kbd, field initials chip) · sm 6 (icon buttons, badges, menu items) ·
+  md 6 (buttons, inputs, notices) · lg 8 (cards, tables, menus, popovers, toasts, tool tiles) ·
+  xl 10 (dropzone, signature pad) · 2xl 12 (modals, sheets) · pill (avatars, switch, progress).
+  Placed fields 3.
+- **Borders**: 1px everywhere (`--qs-border`). Exceptions: placed fields 1.5px; dropzone 1.5px
+  dashed; focused input border 1px accent + ring.
+- **Elevation** (navy-tinted, layered): `xs` cards at rest (with border), `sm` secondary buttons
+  and hover-lift cards, `md` menus/popovers/toasts, `lg` modals/sheets, `xl` marketing product
+  shot, `page` PDF pages (includes a 1px 6% ring so pages read on gray-100), `handle`, `inset`
+  inputs. In light mode **never a shadow without a border** (except PDF pages and toasts).
+- **Motion**: press 50ms (translateY 0.5px, no scale); hover/colour 120ms; menus, toasts, modal
+  rise (4px + fade) 180ms; sheets and the signer field-to-field scroll 240ms. Easing
+  `--qs-ease-out` in, `--qs-ease-in` out. Skeleton shimmer 1.4s linear. No bounce, no spring, no
+  rotation. All durations collapse to 0 under `prefers-reduced-motion`.
 - **Z-index**: fields 1, handles 2, sticky 10, dropdown 20, busy 30, modal 40, toast 50,
   tooltip 60.
 
 ### 3.6 Focus and accessibility
 
-- Keyboard focus: `outline: var(--qs-focus-outline); outline-offset: var(--qs-focus-offset)`
-  on `:focus-visible`. Inputs additionally get `--qs-focus-ring` (MVP behaviour).
-- Target WCAG 2.2 AA everywhere; signer flow is tested with keyboard only and with VoiceOver
-  (iOS) and TalkBack.
-- Every icon-only button has `aria-label`; every status uses text.
+- Keyboard focus on everything: `outline: var(--qs-focus-outline); outline-offset:
+  var(--qs-focus-offset)` on `:focus-visible` (2px blue, 2px offset). Never remove outlines
+  without replacing them.
+- Inputs/selects/textareas: on focus, border → `--qs-accent` and `box-shadow: var(--qs-focus-ring)`
+  (3px 20% blue halo), no outline. Invalid: border `--qs-danger`; focused invalid uses
+  `--qs-focus-ring-danger`.
+- Buttons inside a dark/inverse band use `outline-color: var(--qs-inverse-accent)`.
+- WCAG 2.2 AA everywhere; signer flow tested with keyboard, VoiceOver iOS and TalkBack.
+- Every icon-only button has `aria-label` + tooltip; every status uses text.
 - Live regions: toasts `role="status"`, errors `role="alert"`; signer progress announces
   "Field 3 of 7: Signature, required".
+- `::selection { background: var(--qs-selection-bg) }`.
 
-### 3.7 Dark mode (optional, v1 ships it for app chrome)
+### 3.7 Dark mode (optional second theme)
 
-"Night desk": `#15161b` background, `#1d1f26` surfaces, light ink `#8ea0f0` accent with dark
-text on primary buttons. **PDF pages and anything drawn on them stay light** (`.qs-on-page`).
-User setting: Light / Dark / System (Settings → Profile). The app writes `data-theme="light|dark"`
-on `<html>`; an inline head script resolves System before first paint. Signer pages follow the
-system preference; marketing pages are light-only in v1.
+Shipped as tokens; app chrome only. Deep navy-black `#0a0e15` background, `#121822` surfaces,
+`#1a212d` raised, hairlines `#232b38`, text `#e9edf4`, muted `#9ba5b6`, accent lifts to
+`#7aa0ff` with **dark text on primary buttons** (`--qs-text-on-accent: #06122e`, 7.3:1). Shadows
+become black + a 1px 4–5% white ring. **PDF pages and anything on them stay light**
+(`.qs-on-page`). User setting Light / Dark / System (Settings → Profile); `data-theme` on `<html>`
+set before paint by `public/theme-init.js`. Signer pages follow the system preference; marketing
+pages are light-only.
 
 ---
 
-## 4. Component inventory
+## 4. Components (UI kit, `apps/web/src/ui`)
 
-Naming: React components in `apps/web/src/ui/` (shared, owned by frontend-shell), PascalCase,
-one component per file, CSS class prefix `qs-` (e.g. `.qs-btn`). Feature-specific components stay
-in their feature folder. MVP origin is noted where a component already exists.
+API is unchanged (decision `frontend:ui-kit-api`). This section is the **visual** spec each kit
+component must match. All values via tokens.
 
 ### 4.1 Actions
-- **Button** (`.btn` in MVP): variants `primary` (accent fill, white text), `secondary`
-  (surface fill, border; MVP `ghost`), `subtle` (no border, hover fill), `danger` (danger fill,
-  for confirmations only), `danger-subtle` (danger text, no fill, e.g. "Void envelope" trigger),
-  `link` (MVP `.link-btn`). Sizes `sm` 30, `md` 36, `lg` 44. States: hover, active (1px press),
-  focus-visible, disabled (45% opacity, MVP), **loading** (spinner replaces leading icon, label
-  stays, width does not change, `aria-busy`). Leading/trailing icon slots, 6px gap.
-  One primary per view region.
-- **IconButton** (MVP `.icon-btn`): 30×30 (44×44 on signer mobile), radius sm, muted → text on
-  hover. Requires `aria-label`; shows a tooltip on hover/focus.
-- **Menu / DropdownMenu**: raised surface, radius md, `shadow-md`, items 32px, destructive items
-  last and in danger colour, keyboard arrows + typeahead.
-- **SplitButton** (builder "Send" + "Save as draft" / "Send test to myself" later).
+
+- **Button** `.qs-btn`: height 32/36/44 (sm/md/lg), padding x 12/14/18, radius md (6), `ui` 14px
+  **500** (lg: 15px), icon 16px, gap 8 (sm 6). Transition background, border-color, box-shadow
+  120ms.
+  - `primary`: bg `--qs-accent`, text `--qs-text-on-accent`, border 1px same as bg, inner highlight
+    `inset 0 1px 0 rgb(255 255 255 / 12%)` + `--qs-shadow-xs`. Hover `--qs-accent-hover`, active
+    `--qs-accent-active`.
+  - `secondary`: bg `--qs-surface`, 1px `--qs-border-strong`, text `--qs-text`, `--qs-shadow-xs`.
+    Hover bg `--qs-surface-hover`, border `--qs-border-input-hover`.
+  - `subtle`: transparent, text `--qs-text-muted`; hover bg `--qs-surface-hover`, text `--qs-text`.
+  - `danger`: bg `--qs-danger`, white text; hover `--qs-danger-hover`. Confirmations only.
+  - `danger-subtle`: transparent, text `--qs-danger`; hover bg `--qs-danger-soft`.
+  - `link`: no box, `--qs-text-link`, 500, underline on hover only (offset 3px, thickness 1px).
+  - Disabled: 50% opacity, no shadow, `cursor: not-allowed`. Loading: spinner replaces the
+    leading icon, label stays, width fixed, `aria-busy`. Press: translateY(0.5px) 50ms.
+  - One primary per view region.
+- **IconButton** `.qs-icon-btn`: 32×32 (lg 44×44), radius sm 6, icon 16 (lg 20), muted → text on
+  hover with `--qs-surface-hover` fill. Requires `label` (aria-label + tooltip).
+- **Menu** `.qs-menu`: `--qs-surface-raised`, 1px `--qs-border`, radius lg 8, `--qs-shadow-md`,
+  padding 4, min-width 200. Items 32px, radius sm 6, padding 0 8, `ui` 14/400, icon 16 muted;
+  hover/active `--qs-surface-hover`; separator 1px `--qs-divider` with 4px margin; destructive
+  items last, `--qs-danger` text + icon. Enter animation 180ms: opacity + translateY(−2px).
+- **Tooltip** `.qs-tooltip`: `--qs-tooltip-bg` / `--qs-tooltip-text`, `caption` 12/500, padding
+  4×8, radius sm 6, no arrow, 400ms delay, 120ms fade.
 
 ### 4.2 Inputs
-- **TextField** (MVP `.name-input`): label above (ui/500), optional hint below (small/muted),
-  error below (small/danger, icon, `aria-describedby`). Height 36 (44 on mobile signer). Raised
-  surface, border, radius md, focus = accent border + ring. Optional leading icon, trailing
-  action (clear, show password, copy).
-- **Textarea**, **Select** (native `<select>` styled, chevron icon), **Combobox** (recipient
-  autocomplete from contacts, later), **SearchField** (leading search icon, `Esc` clears, `/`
-  focuses on dashboard).
-- **Checkbox** and **Radio**: accent-color ink (MVP `.check`), 16px box, label clickable,
-  20px tap row on mobile signer becomes 44px.
-- **Switch**: for settings booleans ("Set signing order", "Remember on this device").
-- **SegmentedControl**: Draw / Type / Upload in the adopt dialog (MVP `.tabs`), Light/Dark/System,
-  Monthly/Annual on pricing.
-- **ColorSwatch picker** (MVP `.swatch`): signature ink (black / blue), branding accent.
-- **Dropzone** (MVP `.dropzone`): dashed 1.5px border mixing ink 40%, radius 2xl, document icon,
-  "Drop a PDF here" + "or click to choose a file"; hover/drag-over = accent-soft fill + ink
-  border + scale 1.01. Errors render as an inline Notice beneath. Variants: `hero` (landing),
-  `panel` (builder upload), `compact` (add another document).
-- **DatePicker**: native date input styled, for expiration.
-- **FileChip**: uploaded document row: doc icon, name (truncate middle), pages, size, remove.
+
+- **TextField / Textarea / Select / SearchField** (`.qs-input`, `.qs-textarea`, `.qs-select`,
+  `.qs-search`): height 36 (lg 44), padding x 12, radius md 6, bg `--qs-surface-raised`, 1px
+  `--qs-border-input`, `--qs-shadow-inset` + `--qs-shadow-xs`; `ui` 14px (16px on mobile signer to
+  avoid iOS zoom); placeholder `--qs-text-subtle`. Hover border `--qs-border-input-hover`. Focus
+  border `--qs-accent` + `--qs-focus-ring`. Error border `--qs-danger`. Disabled bg `--qs-bg`,
+  text `--qs-text-subtle`. Leading icon 16 muted at 12px inset (padding-left 36). Select uses a
+  16px `chevrons-up-down` at right 10. SearchField shows a Kbd hint "/" at right.
+- **FormField / labels**: label above, `ui` 14/500 `--qs-text`, gap 6. Hint below `small`
+  muted. Error below `small` `--qs-danger` with 14px `circle-alert` icon, `aria-describedby`.
+  Required marker: none by default (mark *optional* fields with "(optional)" in muted).
+- **Checkbox / Radio** `.qs-check`: 16px box, radius 4 (radio round), 1px `--qs-border-control`,
+  bg raised; checked = `--qs-accent` fill, white 12px check (stroke 2.5); label `ui`, description
+  `small` muted under it; row min-height 20 (`--touch` 44).
+- **Switch** `.qs-switch`: track 32×18 pill, off `--qs-border-control` 1px outline on
+  `--qs-bg-sunken`, on `--qs-accent`; thumb 14px white with `--qs-shadow-sm`; 120ms.
+- **SegmentedControl** `.qs-segmented`: track `--qs-bg-sunken`, 1px `--qs-border`, radius md 6,
+  padding 2; items height 28 (sm 24), radius 4, `ui` 13/500 muted; selected item `--qs-surface`,
+  `--qs-text`, `--qs-shadow-sm`. Used: Draw/Type/Upload, Light/Dark/System, Monthly/Annual.
+- **Dropzone** `.qs-dropzone`: 1.5px dashed `--qs-border-strong`, radius xl 10, bg `--qs-surface`;
+  centred 40px icon well (radius 8, `--qs-accent-softer` bg, `--qs-accent` 20px `file-up` icon),
+  title `heading-m`, hint `small` muted, plus a secondary "Choose file" button. Hover/drag-over:
+  border `--qs-accent` (solid), bg `--qs-accent-softer`. No scale. Variants `hero` (min-height
+  240), `panel`, `compact` (single row, 56px).
+- **ColorSwatch**: 24px circles with 1px inner ring; selected = 2px accent ring offset 2px.
 
 ### 4.3 Data display
-- **Table** (envelope list, API keys, team members): surface container, radius lg, border;
-  header row sunken, overline-style labels; rows 56px with 2-line cells (title + meta); row hover
-  surface-hover; whole row is a link (with a real `<a>` on the title for a11y); sticky header;
-  numeric columns right-aligned tabular. Below md, rows become **cards** (title, badge, meta line).
-- **StatusBadge**: `status` prop = envelope status + `viewerMustAct` boolean; pill, 22px high,
-  caption/600, 12px icon, see §3.2. **RecipientStatusChip**: 20px, same mapping.
-- **RecipientAvatar**: initials in recipient colour circle (24/32px), stacked group shows up to
-  4 then "+N".
-- **ProgressMeter**: "2 of 3 signed" with a thin segmented bar (one segment per signer, filled in
-  completed green).
-- **Timeline** (audit trail): vertical, left rail with 8px dots, each event = icon, plain-language
-  sentence, actor, timestamp (local, with UTC on hover/tooltip), expandable details (IP, user agent,
-  event hash in mono). See §5.11.
-- **HashText**: mono, middle-truncated, copy button, `title` holds the full value.
-- **KeyValueList**: label (muted, small) / value rows for envelope details and certificate summary.
-- **Skeleton**: shimmer reused from MVP `.page.loading` for table rows and PDF pages.
-- **Card**: surface, border, radius lg, padding 20–24. Hover shadow-sm only if clickable.
-- **PlanBadge**: small outline pill with a lock or sparkle icon and the plan name ("Pro",
-  "Team", "Enterprise"), accent-soft background. Placed next to commercial feature titles.
-- **Kbd**: keyboard hint, mono 12px, radius xs, border.
+
+- **Table** `.qs-table-wrap` / `.qs-table`: container `--qs-surface`, 1px `--qs-border`, radius
+  lg 8, `--qs-shadow-xs`, overflow hidden. Header row height 40, bg `--qs-surface-subtle`, bottom
+  1px border, labels `overline` 11/600 muted. Body rows `--qs-row-height` 52 (single-line 44),
+  1px `--qs-divider` between rows, cell padding x 16; primary cell `ui` 14/500 `--qs-text` +
+  secondary line `small` muted; numeric/date columns right-aligned, tabular. Row hover
+  `--qs-surface-hover`; clickable rows `cursor: pointer` and a real `<a>` on the title. Sticky
+  header. Below md → cards (title, badge, meta line) with 1px border, radius lg.
+- **StatusBadge / RecipientStatusChip**: §3.2.
+- **RecipientAvatar** `.qs-avatar`: circle 24/32, `-fg` bg, white initials 10/11px 600, 2px
+  `--qs-surface` ring when stacked (AvatarGroup overlap −6px, "+N" in gray).
+- **ProgressMeter** `.qs-meter`: "2 of 3 signed" `small` muted tabular + segmented bar 4px high,
+  2px gaps, radius pill, done `--qs-success`, todo `--qs-border`.
+- **ProgressBar**: 4px track `--qs-bg-sunken`, fill `--qs-accent`, radius pill.
+- **Timeline** `.qs-timeline`: left rail 1px `--qs-border`; event marker = 24px circle
+  `--qs-surface` with 1px border and 12px icon in tone colour; title `ui` 14/500, meta `small`
+  muted, time right-aligned `caption` tabular (UTC in tooltip); expandable details in a
+  `--qs-bg` box with KeyValueList and HashText.
+- **HashText** `.qs-hash`: mono 12px, `--qs-text`, middle truncation, 24px copy IconButton; full
+  value in `title`.
+- **KeyValueList** `.qs-kv`: two columns (label 160px `small` muted, value `ui`), rows separated
+  by 1px `--qs-divider`, 10px vertical padding. Stacks below sm.
+- **Card** `.qs-card`: `--qs-surface`, 1px `--qs-border`, radius lg 8, `--qs-shadow-xs`; padding
+  md 20 / lg 24; optional header (title `heading-m`, description `small` muted, actions right)
+  separated by 1px divider when the body is a list/table; optional footer `--qs-surface-subtle`.
+  Interactive cards: hover border `--qs-border-strong` + `--qs-shadow-sm`.
+- **PlanBadge** `.qs-plan-badge`: 20px, radius sm 6, `--qs-accent-softer` bg, 1px
+  `--qs-accent-border`, `--qs-accent-strong` text `caption` 12/500, 12px `sparkles` (or `lock`
+  when locked) icon.
+- **Kbd** `.qs-kbd`: mono 11px, height 20, padding 0 5, radius xs 4, 1px `--qs-border`, bottom
+  border 2px, bg `--qs-surface-subtle`, muted.
+- **Skeleton** `.qs-skeleton`: `--qs-skeleton-base` with a `--qs-skeleton-highlight` shimmer,
+  radius sm.
 
 ### 4.4 Feedback
-- **Notice / Banner** (MVP `.notice`): inline, tone `info | success | warning | error`, icon,
-  text, optional action, dismiss. Used for page-level persistent messages (over quota, envelope
-  voided, PDF flattened).
-- **Toast**: transient confirmation ("Reminder sent to Dana Okafor", "Link copied"). Bottom-
-  centre on mobile, bottom-right on desktop, stack max 3, `shadow-md`, auto-dismiss 5s (errors do
-  not auto-dismiss), optional Undo action. Never used for errors that block work (use Notice).
-- **Busy overlay** (MVP `.busy`): blurred paper overlay with a sentence ("Preparing your signed
-  PDF…"); only for actions over ~300ms that block the whole screen.
-- **Spinner**: 16px ring, accent. **ProgressBar** for uploads (determinate).
-- **EmptyState**: centred, 44px line icon in muted ink, heading-m title, small/muted one-line
-  explanation, one primary action. Copy is specific per context (see screens). No illustrations.
-- **InlineError**: small/danger with icon, under the control.
+
+- **Notice** `.qs-notice`: radius md 6, 1px `--qs-{tone}-border`, bg `--qs-{tone}-soft`, padding
+  12×14, 16px tone icon, title `ui` 14/600 `--qs-{tone}-strong`, body `small` `--qs-text`; action
+  as `link` button; dismiss IconButton sm. Tones info (blue), success, warning, error.
+- **Toast** `.qs-toast`: `--qs-surface-raised`, 1px `--qs-border`, radius lg 8, `--qs-shadow-md`,
+  min-width 320, max 420, padding 12×14; 16px tone icon (success green, error red, info blue),
+  message `ui` 14/500, optional action `link` button, close IconButton. Bottom-right 24px inset on
+  desktop, bottom-centre on mobile; stack max 3 with 8px gap; enter 180ms (translateY 8px + fade);
+  5s auto-dismiss (errors persist).
+- **BusyOverlay** `.qs-busy`: `--qs-busy-overlay` + `backdrop-filter: blur(2px)`, centred card
+  (surface, border, `--qs-shadow-md`, radius lg) with Spinner + sentence `ui` 14/500.
+- **Spinner**: 16px ring, 2px stroke, `--qs-accent` on `--qs-border` track, 700ms linear.
+- **EmptyState** `.qs-empty`: centred, max-width 400; 48px icon well (radius lg 8,
+  `--qs-bg-sunken`, 1px `--qs-border`, 24px muted icon); title `heading-m`; description `small`
+  muted (one sentence); primary action + optional secondary link. Padding 48 top/bottom. Copy is
+  specific per context (§5).
 
 ### 4.5 Overlays
-- **Modal / Dialog** (MVP `.modal`): width 480 (confirm) / 640 (adopt signature, MVP) / 800
-  (preview), radius 2xl, `shadow-lg`, rise+fade. Head: serif display-s title + close IconButton.
-  Body padding 20/22. Foot: paper background, top border, actions right, secondary left of
-  primary. `Esc` closes unless the action is in progress. Focus trapped; returns focus to trigger.
-  Below md, modals become **full-height sheets** (radius 2xl top corners only).
-- **ConfirmDialog**: title states the action ("Void this envelope?"), body states consequence
-  in one sentence, destructive button repeats the verb ("Void envelope"). Required reason fields
-  (void, decline) live inside it.
-- **Sheet / Drawer**: bottom sheet on mobile (signer field input, adopt signature, recipient
-  list), right drawer on desktop for envelope details from the dashboard (optional v1).
-- **Popover** and **Tooltip**: raised, radius md, shadow-md; tooltip dark (`--qs-text` bg,
-  `--qs-bg` text, caption size, 6px radius, 400ms delay).
+
+- **Modal** `.qs-modal` (native dialog): widths 480 / 640 / 800, radius 2xl 12, `--qs-surface`,
+  1px `--qs-border`, `--qs-shadow-lg`; backdrop `--qs-overlay`. **Header**: padding 20 24 0,
+  title `heading-l` 18/600, description `small` muted below (gap 4), close IconButton sm top-right.
+  **Body** padding 16 24 24. **Footer**: `--qs-surface-subtle`, top 1px border, padding 16 24,
+  actions right-aligned, gap 8, secondary left of primary. Enter 180ms (opacity + translateY 4px),
+  exit 120ms. Below md: full-height sheet, radius 12 on top corners only, slides up 240ms.
+- **ConfirmDialog**: title states the action ("Void this envelope?"), body one sentence of
+  consequence, destructive button repeats the verb ("Void envelope"). Danger tone: no red header,
+  just the danger button. Required reason fields live inside.
+- **Sheet / Drawer**: mobile bottom sheet (grabber 36×4 pill `--qs-border-strong`), desktop right
+  drawer 480 with left border + `--qs-shadow-lg`.
+- **Popover**: as Menu container, padding 12–16.
 
 ### 4.6 Navigation
-- **Topbar** (MVP `.topbar`): 52px, `--qs-topbar-bg`, bottom border. Left: logo + wordmark.
-  Middle: contextual (document name in MVP). Right: actions + account menu.
-- **AppNav** (signed-in): left rail 232px on ≥ lg: "New envelope" primary button on top, then
-  Envelopes (with Action required count), Templates, Quick Sign, Settings; plan/usage card at the
-  bottom ("7 of 10 envelopes this month"). Between md and lg the rail collapses to icons with
-  tooltips. Below md the rail becomes a menu sheet opened from the topbar, and "New envelope"
-  moves into the topbar. No bottom tab bar and no floating action button.
-- **Tabs** (MVP `.tabs`): underline 2px accent on active.
-- **Stepper** (builder): horizontal, 4 steps: **Documents → Recipients → Fields → Review**.
-  Each step: number circle (MVP `.steps b`), label; states `upcoming` (muted), `current` (accent
-  number fill, text 600), `complete` (green check in circle, clickable to go back), `error`
-  (danger dot when a later validation points back here). Below md: "Step 2 of 4 · Recipients"
-  with a thin progress bar.
-- **Breadcrumb**: Envelopes / *Envelope title* on detail pages.
-- **Pagination**: "Previous / Next" with "1–25 of 140" range text; no numbered pages in v1.
+
+- **Topbar** `.qs-topbar`: 56px, `--qs-topbar-bg` + `backdrop-filter: saturate(1.4) blur(12px)`,
+  bottom 1px `--qs-border`. Left: Logo. Middle: contextual. Right: actions + account menu
+  (32px avatar button). Sticky.
+- **AppNav** `.qs-appnav`: rail 240, `--qs-surface`, right 1px `--qs-border`, padding 12.
+  "New envelope" primary button (block, md) at top. Nav items 36px, radius md 6, gap 10, 18px
+  icon muted, label `ui` 14/500 `--qs-text-muted`; hover `--qs-surface-hover` + text; **active**
+  `--qs-surface-selected` bg, `--qs-accent-strong` text and icon (no left bar). Counts as a
+  right-aligned 20px tabular pill (`--qs-bg-sunken`, muted; Action-required count uses
+  `--qs-accent` bg + white). Section labels `overline`. Usage card at the bottom (Card sm, ProgressBar).
+  md–lg: collapses to 64px icon rail with tooltips. Below md: menu sheet from the topbar;
+  "New envelope" moves to the topbar. No bottom tab bar, no FAB.
+- **Tabs** `.qs-tabs`: `underline` = 40px items, `ui` 14/500 muted, active `--qs-text` with 2px
+  `--qs-accent` bottom bar, container bottom 1px border; `pills` = segmented-like row, active
+  `--qs-surface` + `--qs-shadow-sm` + border. Counts as small gray pills.
+- **Stepper** `.qs-stepper`: horizontal, 4 steps **Documents → Recipients → Fields → Review**;
+  24px circles (`caption` 12/600): upcoming = 1px `--qs-border-strong` outline + muted number;
+  current = `--qs-accent` fill + white number, label `--qs-text` 500; complete = `--qs-accent-soft`
+  fill + `--qs-accent` check (clickable); error = `--qs-danger` dot. Connectors 1px
+  `--qs-border` (complete: `--qs-accent-border`). Below md: "Step 2 of 4 · Recipients" + 4px bar.
+- **Breadcrumb**: `small` muted, `chevron-right` 14px separators, current item `--qs-text` 500.
+- **Pagination**: "1–25 of 140" `small` muted tabular + secondary sm Previous/Next.
 
 ### 4.7 Document components
-- **DocumentViewer**: sunken well, pages centred with 14px gap, `shadow-page`, page label
-  "Page 2 of 5" in caption. Lazy-renders pages (MVP `PageView`). Zoom control (MVP `.zoom`):
-  −, %, +, Fit width. Thumbnails rail (optional, ≥ lg, builder only).
-- **FieldBox** (MVP `FieldBox`): three modes:
-  - `quick` — MVP behaviour unchanged (ink selection outline, delete ×, grip, resize handle).
-  - `builder` — recipient colour fill/border, initials chip, type icon + label, required marker
-    (small red asterisk top-right), selection = ink outline 1.5px + handles; double-click opens
-    field properties in the inspector.
-  - `signer` — own fields: recipient tint, gentle 1px border; **current** field: 2px ink outline,
-    soft pulse once (300ms) on arrival, label tag outside the box ("Sign here", "Initial",
-    "Date"); completed: filled value, small green check badge; others' fields: 40% opacity,
-    not focusable, tooltip "For Dana Okafor".
-- **FieldPalette** (MVP `.tool` tiles): builder variant lists field types for the selected
-  recipient; tile icon tinted with that recipient's colour.
-- **SignaturePad / AdoptSignatureDialog** (MVP `SignatureModal`): reused, with the adoption
-  statement and a "Adopt and sign" primary label in the signer flow (§5.8.4).
-- **SignerNavBar**: the guided "Next field" control (§5.8.3).
+
+- **DocumentViewer**: well `--qs-bg-sunken`, pages centred with 16px gap, `--qs-shadow-page`,
+  radius 2 on pages; page label `caption` muted tabular below each page. Zoom control: a
+  segmented-style group (−, %, +, Fit width) in a floating pill toolbar (`--qs-surface`, border,
+  `--qs-shadow-md`, radius lg) bottom-centre of the well.
+- **FieldBox** modes `quick` (MVP behaviour, blue selection outline 1.5px, handles 8px white with
+  1px accent border + `--qs-shadow-handle`), `builder` (§3.3 visuals; selection = 1.5px accent
+  outline offset 1px + handles; required marker red 6px dot top-right), `signer` (own fields
+  tinted, **current** field 2px accent outline + label tag outside the box: `--qs-accent` bg,
+  white `caption` 12/600, radius 4, arrow-less, 240ms single soft pulse on arrival; completed =
+  value + 14px green check badge; others' fields 40% opacity, not focusable).
+- **FieldPalette** (tool tiles): 2-column grid of 64px tiles, `--qs-surface`, 1px border, radius
+  lg 8, 20px icon tinted with the active recipient's `-fg`, label `small` 500. Hover border
+  strong + `--qs-shadow-xs`; active tool = `--qs-surface-selected` + 1px `--qs-accent`.
+- **AdoptSignatureDialog / SignaturePad**: Modal md; SegmentedControl Draw/Type/Upload; pad =
+  radius xl 10, 1px `--qs-border`, white, baseline 1px dashed `--qs-border-strong` with a muted
+  "Sign above" caption; ink swatches; adoption statement `small` `--qs-text`.
+- **SignerNavBar**: §5.8.3.
 
 ---
 
 ## 5. Screens
 
-Conventions: wireframes are schematic (not to scale). "Primary" = the one primary button.
-All copy shown is the intended v1 copy unless marked *(example data)*. Routes are proposals;
-the architect's router decision wins.
+Conventions: wireframes are schematic. "Primary" = the one primary button. Copy is the intended
+v1 copy unless marked *(example data)*. Routes follow the router (`apps/web/src/app/routes.ts`).
+Each screen notes its **v2 visual treatment**.
 
 ### 5.1 Landing page (`/`) — Quick Sign is the hero
 
-Purpose: let a visitor sign a PDF in under 60 seconds, and understand that Quillsign can also
-send documents for signature, is open source, and is honest about data.
+Purpose: sign a PDF in under 60 seconds; understand that Quillsign also sends documents for
+signature, is open source, and is honest about data.
 
 ```
-┌ Topbar: [logo] Quillsign        Pricing  Self-host  GitHub   [Sign in] [Send for signature] ┐
-│                                                                                              │
-│                         Sign any PDF. *Properly.*          (display-xl, MVP)                │
-│     No printing, no scanning, no pasting screenshots into Word. Drop in a document,          │
-│     add your signature, download it signed.                                                  │
-│                ┌──────────── Dropzone (hero) ────────────┐                                   │
-│                │  [doc icon]  Drop a PDF here             │                                   │
-│                │        or click to choose a file         │                                   │
-│                └──────────────────────────────────────────┘                                  │
-│        ① Open the PDF you were sent  ② Draw, type, or photograph  ③ Click where it goes     │
-│                 [lock] Your document never leaves this device. Nothing is uploaded.          │
-├──────────────────────────────────────────────────────────────────────────────────────────────┤
-│ Section: "Need someone else to sign?"  3 cards: Send to anyone · Guided signing · Proof       │
-│          (certificate + audit trail)  →  [Send for signature] (secondary)                    │
-│ Section: "Evidence you can check" — certificate thumbnail + 4 facts (SHA-256, hash-chained   │
-│          audit trail, consent recorded, verify page)                                         │
-│ Section: "Open source. Yours to run." — AGPL, self-host in one command (code block),         │
-│          [View on GitHub] [Self-hosting guide]                                               │
-│ Section: Pricing teaser — 4 plan names + "Quick Sign is free forever" → [See pricing]        │
-│ Section: Legal note — what e-signatures are good for, excluded documents (PRODUCT §6.1)      │
-│ Footer: product, open source, legal (Terms, Privacy, Disclosure), verify a document           │
-└──────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Topbar (white/blur): [mark] Quillsign   Product  Pricing  Self-host  GitHub    [Sign in] [Send for signature] ┐
+│                                                                                                               │
+│                  [● Free · No account · Nothing uploaded]   (eyebrow chip)                                    │
+│                       Sign any PDF in your browser.            (display-xl, 600, centred)                     │
+│        No printing, no scanning. Drop in a document, add your signature, download it signed. (body-l muted)  │
+│                  ┌──────────────── Dropzone (hero, white card, shadow-sm) ───────────────┐                   │
+│                  │   [file-up well]  Drop a PDF here   or [Choose file]                   │                   │
+│                  └────────────────────────────────────────────────────────────────────────┘                  │
+│          [lock] Your document never leaves this device.   ·   ① Open  ② Sign  ③ Download                     │
+├──────── Product shot: framed app screenshot (radius 12, border, shadow-xl) of the signer flow ───────────────┤
+│ Section "Need someone else to sign?" — 3 feature cards (icon well + heading-l + small)                         │
+│ Section "Evidence you can check" — certificate preview + 4 facts as a 2×2 key/value grid                      │
+│ Band (inverse navy): "Open source. Yours to run." AGPL, terminal block, [View on GitHub] [Self-hosting guide]  │
+│ Section Pricing teaser — 4 plan names + "Quick Sign is free forever" → [See pricing]                          │
+│ Section Legal note (small, muted)                                                                              │
+│ Footer: 4 columns, small links, hairline top border, © line                                                    │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Above the fold is the MVP landing, unchanged in layout. Dropping a PDF anywhere on the window
-  opens the Quick Sign workspace in place (no navigation, no network).
-- Topbar on landing: transparent over paper; becomes `--qs-topbar-bg` with border after 8px scroll.
-- Signed-in visitors see "Go to dashboard" instead of Sign in / Send.
-- Marketing sections: max 1120px, 96px vertical rhythm, `heading-l` titles in Geist with a
-  `display-l` serif section title for the 2 major sections only (avoid serif overload).
-- Mobile: hero h1 clamps to 40px; dropzone becomes "Choose a PDF" button-styled dropzone
-  (tap opens file picker), 3 steps stack vertically.
+- Hero h1 copy is plain, no `<em>` accent word. Optional faint background: a 1px grid pattern
+  (`--qs-border` at 40% opacity, 32px cells) masked with a radial fade behind the hero only. No
+  gradients, no blobs.
+- Dropping a PDF anywhere opens the Quick Sign workspace in place (no navigation, no network).
+- Topbar on landing: transparent at top, white/blur with bottom border after 8px scroll.
+  Signed-in visitors see "Go to dashboard".
+- Sections: max 1200, 96–128px vertical rhythm; section title `display-l` 600 + `body-l` muted
+  lede, left-aligned on desktop. Feature cards = Card with 40px icon well
+  (`--qs-accent-softer` bg, `--qs-accent` icon).
+- Open-source band: `--qs-inverse-bg`, text `--qs-inverse-text`, terminal block
+  `--qs-inverse-surface` + 1px `--qs-inverse-border`, mono 13px.
+- Mobile: h1 clamps to 40px; dropzone becomes a "Choose a PDF" button-styled dropzone; steps stack.
 
 ### 5.2 Pricing page (`/pricing`)
 
 ```
-           Simple pricing. Signing is never the paywall.        (display-l)
+          Simple pricing. Signing is never the paywall.        (display-l, centred)
      Quick Sign is free forever, for everyone, with no account.   (body-l, muted)
-                       [ Monthly | Annual · 2 months free ]       (segmented)
-┌──────── Free ───────┐┌──────── Pro ────────┐┌─────── Team ──────┐┌──── Enterprise ────┐
-│ $0                  ││ $12 /month          ││ $25 /user/month    ││ Custom             │
-│ For occasional      ││ For freelancers     ││ For teams          ││ For regulated orgs │
-│ senders             ││  [Most popular] tag ││ min 2 users        ││                    │
-│ [Start free]        ││ [Start Pro] primary ││ [Start Team]       ││ [Talk to us]       │
-│ ✓ 10 envelopes/mo   ││ Everything in Free +││ Everything in Pro +││ Everything in Team+│
-│ ...                 ││ ...                 ││ ...                ││ ...                │
-└─────────────────────┘└─────────────────────┘└────────────────────┘└────────────────────┘
-  Self-hosting:  Community (AGPL, free, no quotas)  ·  Enterprise license (from $20/user/mo)
-  Full comparison table (collapsible groups: Sending, Signing, Evidence, Teams, Branding,
-  Developers, Security & compliance, Support)
-  FAQ (do signers pay? what counts as an envelope? what happens over quota?)
+                       [ Monthly | Annual  −17% ]       (segmented)
+┌──── Free ─────┐┌──── Pro  [Most popular] ┐┌──── Team ─────┐┌── Enterprise ──┐
+│ $0            ││ $12 /month              ││ $25 /user/mo  ││ Custom         │
+│ For occasional││ For freelancers         ││ For teams     ││ Regulated orgs │
+│ [Start free]  ││ [Start Pro] (primary)   ││ [Start Team]  ││ [Talk to us]   │
+│ ── divider ── ││ Everything in Free, plus││ ...           ││ ...            │
+│ ✓ 10 envelopes││ ✓ ...                   ││               ││                │
+└───────────────┘└─────────────────────────┘└───────────────┘└────────────────┘
+  Self-hosting band · Comparison table (grouped) · FAQ (accordion)
 ```
 
-- Numbers and plan contents come from `PRODUCT.md` §5.3; the page reads them from the shared
-  plan catalog in `packages/core` (no hard-coded copy in two places).
-- Plan cards: surface, radius lg; Pro card has a 1.5px accent border and an "Most popular" pill
-  (accent-soft). Only one primary button on the page (Pro); the others are secondary.
-- Price: `display-m` serif numerals, "/month" in small/muted. Annual toggle shows per-month
-  equivalent and "billed yearly" note.
-- Comparison table: ✓ (success icon) / — (muted dash) / text values; sticky plan header row;
-  community features marked with a small "Open source" tag in the first column.
-- Mobile: cards stack, comparison table becomes per-plan accordion.
+- Plan cards: Card lg; Pro card has a **1px `--qs-accent` border + `0 0 0 3px` accent-softer
+  ring** and a "Most popular" badge (`--qs-accent-soft`, `--qs-accent-strong`). Only the Pro
+  button is primary.
+- Price: `display-m` 600 tabular, "/month" `small` muted. Feature list: 16px `check` icons in
+  `--qs-success`, `ui` 14 text, 10px gaps.
+- Comparison table: Table component; ✓ = `check` green, — = muted dash; sticky plan header;
+  "Open source" tag (draft-style badge) on community rows. Mobile: per-plan accordion.
+- Numbers come from the plan catalog (`packages/core` / `pricing/catalog.ts`), never duplicated.
 
-### 5.3 Sign in / Sign up / Reset (`/login`, `/signup`, `/reset`)
+### 5.3 Sign in / Sign up / Reset / Verify email (`/login`, `/signup`, `/reset`, `/verify-email`)
 
-- Centred single card (max 440px) on paper, logo above, serif `display-s` title:
-  "Welcome back" / "Create your account" / "Reset your password".
-- Sign up fields: Name, Email, Password (show/hide, strength hint "At least 10 characters"),
-  terms checkbox sentence with links. Primary: "Create account". Below: "Already have an account?
-  Sign in". SSO button area reserved above the form (Enterprise, shown only if the instance has
-  SSO configured; never shown as locked here).
-- Sign in: Email, Password, "Forgot password?" link right-aligned above the password field.
-- Errors: one Notice at the top of the card for auth failures ("That email and password don't
-  match"); field errors inline. Never reveal whether an email exists on reset ("If an account
-  exists, we sent a link").
-- After sign up with a document in Quick Sign (via "Send for signature"), return straight into
-  the builder with the PDF carried along (state preserved; the copy says it will now be uploaded).
-- Side note under the card: "Just need to sign something? [Use Quick Sign] — no account needed."
+- Background `--qs-bg`. Centred column (max 400): Logo (28px mark + wordmark) above; card
+  (`--qs-surface`, 1px border, radius lg 8, `--qs-shadow-sm`, padding 32); title `display-s`
+  ("Welcome back" / "Create your account" / "Reset your password"), subtitle `small` muted.
+- Inputs lg (44px) on auth for comfort; primary button block lg.
+- Sign up: Name, Email, Password (show/hide, hint "At least 10 characters"), terms checkbox
+  sentence. Primary "Create account". Below card: "Already have an account? Sign in".
+  SSO buttons area above the form (secondary block buttons with provider-neutral icon; only when
+  configured), separated by an "or" divider (hairline + `caption` muted).
+- Sign in: Email, Password with "Forgot password?" link right-aligned on the label row.
+- Errors: one error Notice at the top of the card; field errors inline. Reset never reveals
+  whether an email exists.
+- Under the card: "Just need to sign something? Use Quick Sign, no account needed." (`small`).
 
 ### 5.4 App shell (signed in)
 
-Topbar (logo, global search ≥ lg, help, account menu) + AppNav rail (§4.6) + content area
-(max 1120, padding 32/24). Plan usage card at the bottom of the rail. The shell never appears on
-signer pages or Quick Sign.
+Topbar (56) + AppNav rail (240, white, right hairline) + content area on `--qs-bg` (max 1200,
+padding 32/24 desktop, 16 mobile). Page header pattern: Breadcrumb (optional) → title
+`display-m` + optional `small` muted description on the left, actions right, 24px below it.
+The shell never appears on signer pages or Quick Sign.
 
 ### 5.5 Dashboard — Envelopes (`/dashboard`)
 
 ```
-Envelopes (display-m)                                            [New envelope] (primary)
-[ Action required 2 ][ Waiting for others 5 ][ Completed ][ Drafts 1 ][ Declined · voided · expired ][ All ]
-[search: Search by title or recipient  /]   [Sent date ▾]  [Sender ▾ (Team)]
-┌──────────────────────────────────────────────────────────────────────────────────────────┐
-│ TITLE                           STATUS                  RECIPIENTS      UPDATED      ⋯  │
-│ Lease renewal 2027 *(example)*  ● Needs your signature  (DO)(MK) 0/2    2h ago       ⋯  │
-│   to Dana Okafor, Mo Kim                                                                │
-│ NDA - Halcyon Labs *(example)*  ◷ Waiting for others    (JR) 1/2 ▮▯     Yesterday    ⋯  │
-│ ...                                                                                      │
-└──────────────────────────────────────────────────────────────────────────────────────────┘
-                                                        1–25 of 140   [Previous] [Next]
+Envelopes (display-m)                                                  [New envelope] (primary)
+Send PDFs for signature and track every step.  (small muted)
+[ Action required 2 | Waiting for others 5 | Completed | Drafts 1 | Declined · voided · expired | All ]   (Tabs underline)
+[search: Search by title or recipient   / ]                             [Sent date ▾]  [Sender ▾]
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│ TITLE                          STATUS                   RECIPIENTS        UPDATED         ⋯ │ (header, overline)
+│ Lease renewal 2027 *(example)* [✎ Needs your signature] (DO)(MK) 0/2 ▯▯   2h ago  [Sign now]⋯│
+│   to Dana Okafor, Mo Kim                                                                    │
+│ NDA - Halcyon Labs *(example)* [◷ Waiting for others]   (JR) 1/2 ▮▯       Yesterday       ⋯ │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+                                                              1–25 of 140   [Previous] [Next]
 ```
 
-- **Filters** are the PRODUCT §7.1.8 set, as a segmented filter row with counts (counts for
-  Action required and Waiting only; others unnumbered to stay calm). Filter state lives in the URL
-  (`/dashboard?status=action`). Default view: Action required if non-empty, else All.
-- Columns: Title (+ "to *names*" meta line), Status badge, Recipients (avatars + signed/total
-  + ProgressMeter), Updated (relative, absolute in tooltip), row menu.
+- Filters (PRODUCT §7.1.8) as underline Tabs with counts (counts for Action required and Waiting
+  only). State in the URL (`?status=action`). Default: Action required if non-empty, else All.
+- Columns: Title (+ "to *names*" `small` muted), StatusBadge, Recipients (AvatarGroup +
+  ProgressMeter), Updated (relative; absolute in tooltip; tabular, right), row Menu.
 - Row menu by status: draft → Edit, Delete; sent → View, Remind…, Correct recipient…, Void…,
   Download original; completed → View, Download completed PDF, Download certificate;
-  declined/voided/expired → View, Download original, Use as new draft (later).
-- Row click → envelope detail (§5.10/5.11). "Needs your signature" rows have an inline
-  secondary button "Sign now" that opens the signer flow.
-- **Empty states** per filter:
-  - All, first run: icon doc; "No envelopes yet"; "Send a PDF to one or more people and track it
-    here."; [New envelope]; secondary link "Or sign something yourself with Quick Sign".
-  - Action required: "Nothing needs your signature." (no button).
-  - Waiting: "Nobody is holding anything up."
-  - Completed: "Completed envelopes will appear here."
-  - Search no results: "No envelopes match “*query*”." + [Clear search].
-- Over-quota (Free): Notice warning above the table: "You've sent 10 of 10 envelopes this month.
-  New envelopes will be saved as drafts until 1 Feb, or [upgrade to Pro]." Never blocks viewing.
-- Loading: 6 skeleton rows. Mobile: card list, filter row scrolls horizontally, search full width.
+  declined/voided/expired → View, Download original.
+- "Needs your signature" rows get an inline secondary sm "Sign now".
+- **Empty states** (EmptyState): All first run: icon `files`, "No envelopes yet", "Send a PDF to
+  one or more people and track it here.", [New envelope] + link "Or sign something yourself with
+  Quick Sign". Action required: "Nothing needs your signature." Waiting: "Nobody is holding
+  anything up." Completed: "Completed envelopes will appear here." Search: "No envelopes match
+  “*query*”." + [Clear search].
+- Over quota (Free): warning Notice above the table. Loading: 6 skeleton rows. Mobile: card list,
+  tabs scroll horizontally.
 
-### 5.6 Envelope builder (`/envelopes/new`, `/envelopes/:id/edit`)
+### 5.6 Envelope composer (`/envelopes/new`, `/envelopes/:id/edit`)
 
-Full-screen workspace (AppNav hidden), its own topbar:
-`[← Envelopes]  Envelope title (inline editable)   Saved ✓   [Stepper]   [Save & close] [Next →]`.
-Auto-save on every change (debounced); "Saving…" / "Saved" / "Couldn't save, retrying" text
-indicator, never a modal. Back/forward between steps never loses data.
+Full-screen workspace (AppNav hidden), own 56px topbar on white:
+`[← Envelopes] | Envelope title (inline editable, heading-m)  · Saved ✓ (small muted) ··· [Stepper] ··· [Save & close] [Next →]`.
+Auto-save (debounced) with "Saving…" / "Saved" / "Couldn't save, retrying" text; never a modal.
 
-**Step 1 — Documents.** Panel dropzone (max width 640) + FileChips for uploaded PDFs (reorder by
-drag, remove). Upload progress per file. Errors inline per chip: not a PDF, too large ("Max
-25 MB"), password-protected (MVP copy). Envelope title defaults to the first file name without
-extension. Next is enabled once ≥ 1 document is ready.
+**Step 1 — Documents.** Panel dropzone (max 640, centred) + FileChips (Card-like rows 56px: 32px
+file icon well, name `ui` 500 middle-truncated, "4 pages · 1.2 MB" `small` muted, drag handle,
+remove IconButton). Per-file ProgressBar while uploading. Errors inline per chip.
 
-**Step 2 — Recipients.**
-```
-Who needs to sign or receive a copy?
-[Switch] Set signing order
-┌ (1) ● Saffron  Name [Dana Okafor        ]  Email [dana@…        ]  [Signer ▾]  [⋯] ┐
-│ (2) ● Teal     Name [                   ]  Email [               ]  [Signer ▾]  [⋯] │
-└────────────────────────────────────────────────────────────────────────────────────┘
-[+ Add recipient]   [+ Add me]          ⋯ menu: Require access code…, Remove
-Message:  Subject [Please sign: Lease renewal 2027]   Message [textarea]
-Expires   [in 30 days ▾]
-```
-- Each row shows its colour dot (assigned on add) so the link to Step 3 is obvious.
-- Signing order on: order number column with drag handles; equal numbers allowed (shown grouped
-  "Step 1 · signs together"). Off: number column hidden.
-- Role select: Signer / Gets a copy (cc). CC rows show no colour (they have no fields).
-- Access code: ⋯ menu → inline sub-row "Access code [____] — share it with them yourself, not by
-  email." with lock icon.
-- Validation inline (email format, duplicate email warning not error). Message and expiration
-  live here in v1 (not a separate step) to keep 4 steps.
+**Step 2 — Recipients.** Content column max 760 on `--qs-bg`; recipients in one Card, each row:
+order number (if signing order), colour dot + RecipientAvatar, Name and Email TextFields, Role
+Select (Signer / Gets a copy), ⋯ Menu (Require access code…, Remove). Switch "Set signing order"
+in the card header. Message (Subject TextField, Message Textarea) and Expires Select in a second
+Card. CC rows show no colour. Validation inline.
 
-**Step 3 — Fields.**
-```
-┌ Left panel 270 ───────────┐┌──────── Document viewer (sunken) ─────────┐┌ Inspector 300 ─┐
-│ Placing fields for:       ││                                            ││ Selected field │
-│ [● Dana Okafor       ▾]   ││   ┌───────────────┐                        ││ Type Signature │
-│ FIELDS (overline)         ││   │(DO) ✎ Signature│ ← saffron field        ││ Recipient [▾]  │
-│ [✎ Signature ]            ││   └───────────────┘                        ││ [x] Required   │
-│ [AB Initials ]            ││                                            ││ Font size (txt)│
-│ [Aa Full name] auto       ││                                            ││ [Delete field] │
-│ [@  Email    ] auto       ││                                            ││                │
-│ [📅 Date signed] auto     ││                                            ││ — or, nothing  │
-│ [T  Text     ]            ││                                            ││ selected: per- │
-│ [☐ Checkbox  ]            ││                                            ││ recipient field│
-│ RECIPIENTS                ││                                            ││ checklist      │
-│ ● Dana  3 fields ✓ sig    ││                                            ││                │
-│ ● Mo    0 fields ! no sig ││                                            ││                │
-└───────────────────────────┘└────────────────────────────────────────────┘└────────────────┘
-```
-- Reuses the Quick Sign placement interaction exactly (pick a tool, click on the page; text goes
-  where you click; drag, resize, Delete/Backspace, Esc). Tool tiles are MVP `.tool` with the
-  icon tinted in the active recipient's colour; "auto" fields carry a small "Auto-filled" caption.
-- The **active recipient** selector is always visible; switching recipient is also possible with
-  number keys 1–8. Placed fields use recipient colours (§3.3) and the initials chip.
-- Field default sizes reuse MVP sizing; signature 200×42 placeholder, initials 90×30,
-  checkbox 16×16, text by font size.
-- Copy/paste (⌘C/⌘V) and Alt-drag to duplicate a field; arrow keys nudge 1pt (Shift = 10pt).
-- Recipient list shows per-signer field count and a warning icon if they have **no signature
-  field** ("Mo Kim has no signature field"), per PRODUCT §3.2.4. Below md the builder shows a
-  Notice: "Placing fields works best on a larger screen" but remains usable (panels become sheets).
+**Step 3 — Fields.** Three panes: left 272 (`--qs-surface`, right border): "Placing fields for"
+recipient Select, FieldPalette (overline "Fields"), recipient checklist with field counts and a
+warning icon if no signature field; centre DocumentViewer; right Inspector 300 (`--qs-surface`,
+left border): selected field properties (Type, Recipient, Required Switch, font size, Delete
+field danger-subtle) or the per-recipient checklist when nothing is selected. Interaction reuses
+Quick Sign placement exactly; number keys 1–8 switch recipient; ⌘C/⌘V, Alt-drag duplicate, arrow
+nudge (Shift = 10pt). Below md: Notice "Placing fields works best on a larger screen", panels
+become sheets.
 
-**Step 4 — Review & send.**
-- Two columns: left = summary cards (Documents with page counts; Recipients in routing order with
-  role, colour, field counts, access-code lock; Message preview as the email will look; Expires on
-  *date*); right = document thumbnail strip with field overlays.
-- Blocking problems listed at top as an error Notice with "Fix" links back to the step (stepper
-  shows an error dot). Warnings (no signature field) need an explicit checkbox acknowledgement.
-- Primary: **"Send envelope"** (lg). Confirm dialog not needed (Review is the confirmation), but
-  the button shows loading and then routes to the envelope detail with toast "Sent to 2 people".
-- Free over-quota: primary becomes "Save as draft" and a warning Notice explains why.
+**Step 4 — Review & send.** Two columns: left summary Cards (Documents; Recipients in routing
+order with role, colour, field counts, access-code lock; Message preview; Expires); right
+document thumbnail strip with field overlays. Blocking problems as an error Notice with "Fix"
+links (stepper error dot); warnings need a Checkbox acknowledgement. Primary **"Send envelope"**
+(lg) → loading → envelope detail + toast "Sent to 2 people". Over quota: primary becomes "Save as
+draft" with a warning Notice.
 
-### 5.7 Quick Sign (`/`, after a PDF is dropped)
+### 5.7 Quick Sign (`/` after a PDF is dropped)
 
-The MVP, moved not redrawn. Changes are additive:
-- Tokens replace the hard-coded colours (aliases make this a no-op visually).
-- Field types stay Signature, Initials, Text, Date, Checkmark (Quick Sign does not need name/email).
-- Keyboard: tool tiles reachable by Tab; placed fields focusable; arrow nudge as in builder.
-- After download, an info Notice: "Signed PDF downloaded." plus a quiet link-button
-  "Need someone else to sign too? Send it for signature" (opens sign-in/up, states the document
-  will be uploaded). Never a modal, never before the download.
-- Signed-in users see the same screen with their account menu in the topbar and an option to use
-  their **saved signature** (from Settings) in addition to device-remembered marks.
-- Privacy line stays pinned at the bottom of the sidebar ("Your document never leaves this
-  browser. Nothing is uploaded.").
-- Mobile (existing MVP behaviour): sidebar becomes a bottom panel (max 40vh); keep it, but
-  tool tiles become a horizontal scroller of 44px chips to give the page more height.
+The MVP workspace, restyled by tokens: topbar 56 white; left sidebar 272 white with right border;
+tool tiles per §4.7 FieldPalette; viewer per §4.7. Changes are additive:
+- Field types: Signature, Initials, Text, Date, Checkmark.
+- Keyboard: tiles reachable by Tab; placed fields focusable; arrow nudge.
+- After download: success Notice "Signed PDF downloaded." + quiet link button "Need someone else
+  to sign too? Send it for signature" (never a modal, never before download).
+- Signed-in users: account menu in topbar; "Use my saved signature".
+- Privacy line pinned at the bottom of the sidebar: 14px `lock` + `small` muted "Your document
+  never leaves this browser. Nothing is uploaded."
+- Mobile: sidebar → bottom panel (max 40vh); tiles → horizontal scroller of 44px chips.
 
 ### 5.8 Signer experience (`/sign/:token`)
 
-No AppNav, no account UI. Topbar shows sender branding if entitled (logo left, brand colour on
-primary buttons; see §6), else Quillsign logo. A footer line: "Secured by Quillsign · Disclosure ·
-Help". Copy says "document", never "envelope".
+No AppNav, no account UI. Background `--qs-bg`. Topbar 56 white: sender brand logo if entitled
+(§6) else Quillsign logo; document title `heading-s` truncated. Footer line `caption` muted:
+"Secured by Quillsign · Disclosure · Help". Copy says "document", never "envelope".
 
-**5.8.1 Landing + access code** (if required)
-- Card: sender avatar/name, "*Alex Rivera* sent you a document to sign", document title
-  (display-s), sender message (quoted, body, max 6 lines with "Show more").
-- If access code: TextField "Access code" + hint "*Alex* should have given you this separately."
-  Primary "Continue". Wrong code: inline error with attempts left after 3 failures; locked at 5:
-  "This link is locked after too many attempts. Ask *Alex* to resend it."
+**5.8.1 Landing + access code.** Centred Card (max 520, padding 32): sender RecipientAvatar 32 +
+"*Alex Rivera* sent you a document to sign" (`ui` muted with name 500 `--qs-text`), title
+`display-s`, sender message as a quote block (`--qs-bg` bg, 2px left `--qs-border-strong`, `body`,
+max 6 lines + "Show more"). Access code: TextField lg + hint; primary block lg "Continue". Wrong
+code: inline error with attempts left after 3; locked at 5: "This link is locked after too many
+attempts. Ask *Alex* to resend it."
 
-**5.8.2 Consent** (first visit only)
-- Same card, below the message: the PRODUCT §6.4 disclosure in body text in a bordered,
-  scrollable box (max 240px desktop, full on mobile), "Read the full disclosure" link, the
-  required checkbox, primary **"Continue"** (disabled until checked), and secondary text actions:
-  "Decline to sign" and "Request a paper copy" (opens a dialog with the sender's contact).
-- The document preview is blurred behind the card on desktop to set context without exposing
-  fields before consent.
+**5.8.2 Consent** (first visit). Same card: disclosure in a bordered scroll box (radius md,
+`--qs-surface-subtle`, max 240 desktop), "Read the full disclosure" link, required Checkbox,
+primary block lg **"Continue"** (disabled until checked), subtle text actions "Decline to sign"
+and "Request a paper copy". Document preview blurred behind the card on desktop.
 
-**5.8.3 Document + guided navigation** — desktop
+**5.8.3 Document + guided navigation — desktop**
 ```
-┌ Topbar: [logo]  Lease renewal 2027 *(example)*            [Other actions ▾]  [Finish] ┐
-├──────────────────────────────────────────────────────────────────────────────────────┤
-│                         (sunken well, pages at fit-width ≤ 900px)                      │
-│     ┌───────────────────────────── page ─────────────────────────┐                    │
-│     │                 ┌─────────────────┐                        │                    │
-│     │   Sign here ▸   │ (current field) │  ← 2px ink outline     │                    │
-│     │                 └─────────────────┘                        │                    │
-│     └────────────────────────────────────────────────────────────┘                    │
-├──────────────────────────── SignerNavBar (sticky bottom) ─────────────────────────────┤
-│ [‹ Previous]   Field 2 of 5 required · Signature  ▮▮▯▯▯     [Next field ›] (primary)  │
-└──────────────────────────────────────────────────────────────────────────────────────┘
+┌ Topbar: [logo]  Lease renewal 2027 *(example)*                  [Other actions ▾]  [Finish] ┐
+├─────────────────────────────────────────────────────────────────────────────────────────────┤
+│                        (gray-100 well, pages fit-width ≤ 900px, page shadow)                │
+│        ┌────────────────────────────── page ──────────────────────────────┐                 │
+│        │                  [Sign here]┌─────────────────┐                  │                 │
+│        │                             │ (current field) │ ← 2px blue outline│                │
+│        │                             └─────────────────┘                  │                 │
+│        └──────────────────────────────────────────────────────────────────┘                 │
+├──────────── SignerNavBar (sticky bottom, white, top hairline, shadow-md upward) ────────────┤
+│ [‹ Previous]   Field 2 of 5 required · Signature   ▮▮▯▯▯ (4px bar)   [Next field ›] (primary)│
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
-- On load: a "Start" primary in the nav bar scrolls to the first required field (300ms smooth,
-  centred), focuses it, and the label tag reads "Sign here" / "Initial here" / "Fill in" / "Check".
-- **Next field** goes to the next *incomplete required* field in reading order (page, then y, then
-  x); then optional fields once; when all required are done, the primary morphs into
-  **"Finish signing"** (same position, still ink; green is reserved for the Done screen).
-- Progress text counts required fields only; optional fields are labelled "Optional" on the tag.
-- Auto-filled fields (name, email, date signed) display their values in a dimmed style with an
-  "Auto-filled" tooltip and are not counted as steps.
-- Other signers' fields: faded, not focusable. Earlier signers' completed values are shown.
-- "Other actions" menu: Download original, Decline to sign…, View disclosure, Help.
-- Keyboard: Tab/Shift-Tab move through own fields in the same order as Next; Enter activates
-  (opens adopt dialog / focuses input / toggles checkbox).
+- "Start" primary scrolls to the first required field (240ms, centred), focuses it; label tag:
+  "Sign here" / "Initial here" / "Fill in" / "Check".
+- **Next field** → next incomplete required field in reading order (page, y, x); then optional
+  fields once; when all required are done, the primary morphs into **"Finish signing"** (same
+  place, still blue; green is reserved for Done).
+- Progress counts required fields only; optional fields tagged "Optional".
+- Auto-filled fields dimmed with "Auto-filled" tooltip, not steps. Others' fields 40%, not
+  focusable. "Other actions" Menu: Download original, Decline to sign…, View disclosure, Help.
+- Keyboard: Tab/Shift-Tab through own fields in Next order; Enter activates.
 
-**5.8.3m Document + guided navigation** — mobile (< 760px)
-- Topbar 48px: logo, truncated title, "⋯" menu (Decline, Download original, Disclosure).
-- Pages at fit-width (pinch-zoom allowed; we re-render at higher scale on zoom end).
-- SignerNavBar is a **bottom action bar** (safe-area aware): left progress "2 of 5", right one
-  big primary (44px, full remaining width): "Start" → "Next: Signature" → "Finish signing".
-  Previous lives in the ⋯ menu (rarely needed).
-- Tapping a text field opens a **bottom sheet** with a large input (16px font to avoid iOS zoom),
-  the field label, and "Done" / "Next" buttons, instead of typing inside a tiny on-page box.
-- Checkboxes toggle in place (hit area expanded to 44px invisible padding).
+**5.8.3m Mobile (< 760px).** Topbar 48: logo, truncated title, ⋯ menu. Pages fit-width
+(pinch-zoom). SignerNavBar = bottom action bar (safe-area aware, white, top hairline): left
+"2 of 5" `small` tabular, right one primary 44px filling the remaining width: "Start" → "Next:
+Signature" → "Finish signing". Text fields open a bottom sheet with a 16px input and Done / Next.
+Checkboxes toggle in place (44px invisible hit area).
 
-**5.8.4 Adopt signature**
-- MVP `SignatureModal` (Draw / Type / Upload, ink black/blue), titled "Adopt your signature".
-  Type tab is the default when the signer's name is known (pre-filled), because it is the most
-  accessible; Draw is one tap away.
-- Adoption statement above the footer (small, text colour, not muted): "This is the signature
-  I will use on this document. By adopting it I agree it is my legally binding electronic
-  signature, the same as signing by hand."
-- Primary: **"Adopt and sign"**. Fills the current field; later signature fields fill with one
-  tap ("Tap to sign" tag) without reopening. Initials have the same dialog, statement adapted.
-- "Remember on this device" checkbox from MVP is hidden in signer flow (signers may be on shared
-  devices); signed-in users may "Use my saved signature" (shown as a first option card).
-- Mobile: full-height sheet; Draw pad uses full width, landscape hint "Turn your phone sideways
-  for more room" shown once.
+**5.8.4 Adopt signature.** Modal md titled "Adopt your signature" (`heading-l`). Type tab default
+when the name is known; Draw one tap away. Adoption statement above the footer (`small`,
+`--qs-text`): "This is the signature I will use on this document. By adopting it I agree it is
+my legally binding electronic signature, the same as signing by hand." Primary **"Adopt and
+sign"**; later signature fields fill with one tap ("Tap to sign" tag). "Remember on this device"
+hidden for signers. Mobile: full-height sheet; landscape hint once.
 
-**5.8.5 Finish**
-- ConfirmDialog: title "Finish signing?", body "You are about to sign *Lease renewal 2027*.
-  This can't be undone.", primary "Sign document", secondary "Go back".
-- Busy overlay "Signing…" then the Done screen.
+**5.8.5 Finish.** ConfirmDialog "Finish signing?" / "You are about to sign *Lease renewal 2027*.
+This can't be undone." / primary "Sign document" / secondary "Go back". BusyOverlay "Signing…" →
+Done.
 
-**5.8.6 Decline**
-- ConfirmDialog: title "Decline to sign?", body "*Alex Rivera* will be told you declined. The
-  document will be cancelled for everyone.", required Textarea "Reason (shared with Alex)",
-  danger primary "Decline", secondary "Keep reviewing".
-- After: a calm Done-style screen, icon x-circle in muted (not alarming red), "You declined this
-  document", "We've let *Alex* know." No further actions besides closing.
+**5.8.6 Decline.** ConfirmDialog "Decline to sign?", body "*Alex Rivera* will be told you
+declined. The document will be cancelled for everyone.", required Textarea "Reason (shared with
+Alex)", danger "Decline", secondary "Keep reviewing". After: calm message screen (muted `circle-x`
+in a gray well), "You declined this document", "We've let *Alex* know."
 
-**5.8.7 Done**
-- Centred, paper background: success check (green, 44px line icon), `display-l` "You're all
-  set", body: "You signed *Lease renewal 2027*. When everyone has signed, we'll email the
-  completed document to *you@example.com*." (If they were last: "Everyone has signed. The
-  completed document is on its way to your inbox.")
-- Secondary button "Download a copy" (copy so far / completed). Small Quick Sign mention:
-  "Have a PDF of your own to sign? Quillsign is free: [Try Quick Sign]" (only if not white-label).
+**5.8.7 Done.** Centred on `--qs-bg`: 56px circle `--qs-success-soft` with 28px `--qs-success`
+check; `display-l` "You're all set"; `body` muted: "You signed *Lease renewal 2027*. When everyone
+has signed, we'll email the completed document to *you@example.com*." (last signer variant
+unchanged). Secondary "Download a copy". Quiet Quick Sign mention (`small`) unless white-label.
 
-**5.8.8 Signer edge states** (one shared full-page message layout: icon, display-s title, one
-sentence, optional action)
-- Not your turn yet (sequential): "It isn't your turn yet. We'll email you when *Dana* has signed."
-- Already signed: "You've already signed this document." + Download a copy.
-- Voided: "*Alex* cancelled this document." + reason if provided.
-- Expired: "This signing link has expired. Ask *Alex* to send it again."
-- Declined by someone else: "This document was declined by another signer and is no longer
-  available to sign."
-- Invalid/unknown token: "This link isn't valid. Check you opened the latest email." (never
-  reveal whether the envelope exists).
+**5.8.8 Edge states** (one StateMessage layout: 48px icon well, `display-s` title, one `body`
+muted sentence, optional action). Copy unchanged: not your turn, already signed, voided, expired,
+declined by someone else, invalid link (never reveals whether the envelope exists).
 
 ### 5.9 Settings (`/settings/*`)
 
-Left sub-nav (Profile, Signature, Team, Branding, API keys, Webhooks, Billing & plan, Security)
-and content (max 680). Each section: `heading-m` title, small/muted description, form, a sticky
-"Save changes" bar that appears only when dirty. Commercial sections show a **PlanBadge** in the
-sub-nav and the page; if not entitled, the page renders the real UI in a disabled state under an
-upsell Notice ("Branding is part of Pro. [See plans]"), per PRODUCT §7.1.9 ("show locked
-features with an upgrade hint instead of hiding them"). On self-hosted Community, the hint says
-"Requires an Enterprise license" and links to docs, not to cloud pricing.
+Two columns: left sub-nav 220 (nav items as AppNav items, PlanBadge on commercial sections) and
+content (max 720). Each section: header (title `display-m` on the section page, description
+`small` muted), then **setting groups as Cards** — card header `heading-m` + description, body =
+form rows (label column 240 + control column on ≥ lg; stacked below), card footer
+(`--qs-surface-subtle`) holding that group's "Save changes" primary sm (enabled only when dirty).
+Locked commercial sections: real UI disabled (`inert`) under an info Notice ("Branding is part of
+Pro. See plans" / self-host: "Requires an Enterprise license").
 
 | Section | Edition | Contents |
 |---|---|---|
-| Profile | Community | Name, email (change with verification), avatar initials colour, theme (Light/Dark/System), time zone, sign out everywhere |
-| Signature | Community | Saved signature and initials (preview cards, "Change" opens the adopt dialog), default ink; "Used when you sign envelopes and Quick Sign while signed in" |
-| Team | **Commercial (Team)** | Members table (name, email, role owner/admin/member/viewer, status), Invite by email, role select, remove; pending invites |
-| Branding | **Commercial (Pro)** | Logo upload (SVG/PNG, preview on light), accent colour picker with live contrast check, live preview of signer landing and email; white-label toggle marked Enterprise |
-| API keys | Community (rate-limited on Free) | Table: name, prefix (`qs_live_ab12…`), created, last used, Revoke. "Create API key" → dialog with name → shows the key **once** in a mono field with Copy and the warning "You won't see this key again." |
-| Webhooks | Community code; **cloud Pro** | Endpoint list, events, signing secret (reveal once), recent deliveries |
-| Billing & plan | Cloud only | Current plan card, usage meters (envelopes this month, API calls), change plan; self-host shows license status instead (Enterprise key paste field) |
-| Security | Community; SSO **Commercial (Enterprise)** | Password change, sessions list; SSO/SCIM section locked with PlanBadge |
+| Profile | Community | Name, email (change with verification), theme (SegmentedControl Light/Dark/System), time zone, sign out everywhere |
+| Signature | Community | Saved signature and initials (preview cards on white, "Change" opens the adopt dialog), default ink |
+| Team | **Commercial (Team)** | Members Table (name, email, role, status), Invite by email, role Select, remove; pending invites |
+| Branding | **Commercial (Pro)** | Logo upload (preview on white), accent colour with live contrast check (default `#2456e6`), live preview of signer landing + email; white-label toggle (Enterprise) |
+| API keys | Community | Table: name, prefix (`qs_live_ab12…` mono), created, last used, Revoke. Create → dialog → key shown **once** in a mono read-only field with Copy + warning Notice |
+| Webhooks | Community code; cloud Pro | Endpoint list, events, signing secret (reveal once), recent deliveries |
+| Billing & plan | Cloud only | Current plan card, usage meters, change plan; self-host shows license status |
+| Security | Community; SSO Enterprise | Password change, sessions Table; SSO/SCIM locked with PlanBadge |
 
 ### 5.10 Envelope detail — in progress (`/envelopes/:id`)
 
 ```
-Envelopes / Lease renewal 2027                         [Remind…] [More ▾ Void, Correct, Download original]
-Lease renewal 2027 (display-m)   ◷ Waiting for others      Sent 2 Jan · Expires 1 Feb
-┌ Recipients (routing order) ───────────────────────┐ ┌ Document preview ─────────────┐
-│ 1 (DO) Dana Okafor  dana@…  Signer  ✓ Signed 3 Jan │ │ thumbnail pages with field     │
-│ 2 (MK) Mo Kim       mo@…    Signer  ◉ Viewed       │ │ overlays in recipient colours  │
-│        [Remind] [Correct email]                     │ │ [Open full view]               │
-│ – (JR) J. Ruiz      j@…     Gets a copy             │ └────────────────────────────────┘
-└─────────────────────────────────────────────────────┘
-Activity (Timeline, newest first, last 5) [View full audit trail]
+Envelopes › Lease renewal 2027                                    [Remind…] [More ▾]
+Lease renewal 2027 (display-m)  [◷ Waiting for others]
+Sent 2 Jan · Expires 1 Feb  (small muted, tabular)
+┌ Recipients (Card) ─────────────────────────────────────┐ ┌ Document (Card) ────────────┐
+│ 1 (DO) Dana Okafor  dana@…  Signer   [✓ Signed] 3 Jan  │ │ thumbnails with field        │
+│ 2 (MK) Mo Kim       mo@…    Signer   [◉ Viewed]  [Remind]│ │ overlays in recipient colours│
+│ – (JR) J. Ruiz      j@…     Gets a copy                 │ │ [Open full view]             │
+└─────────────────────────────────────────────────────────┘ └──────────────────────────────┘
+Activity (Card: Timeline, newest first, last 5)                       [View full audit trail]
 ```
-- Remind: dialog with optional note, "Send reminder"; toast on success; disabled for 1h after a
-  reminder with explanatory tooltip.
-- Correct: dialog "Correct Mo Kim's email" with warning "Their current link will stop working."
-- Void: ConfirmDialog with required reason; result banner on page: neutral Notice "Voided on
-  *date* by *you*: *reason*".
+- Layout: 2 columns (8/4 of 12) on ≥ lg, stacked below. Recipients card rows 56px with dividers.
+- Remind dialog (optional note), Correct dialog (warning "Their current link will stop
+  working."), Void ConfirmDialog with required reason → neutral Notice "Voided on *date* by
+  *you*: *reason*".
 
 ### 5.11 Envelope detail — completed, with audit trail
 
-Same layout; status badge Completed; primary actions **"Download completed PDF"** (includes the
-certificate) and secondary "Download certificate only". Then:
+Same layout; Completed badge; primary **"Download completed PDF"**, secondary "Download
+certificate only".
+- **Evidence card** (Card + KeyValueList, mono values with HashText): Envelope ID, Original
+  document SHA-256, Completed document SHA-256, Audit chain head hash, Completed at (local + UTC).
+  Footer link "Verify a copy".
+- **Audit trail** (Card, full Timeline, oldest first, grouped by day with `overline` day labels):
+  one plain sentence per event (`envelope.created` → "*Alex Rivera* created the envelope", …,
+  `envelope.completed` → "Everyone signed. Completed document generated."). Each row expands to
+  timestamp UTC ISO 8601, IP, user agent, event hash and previous hash (HashText). "Export audit
+  trail (JSON)" link.
 
-- **Evidence card** (KeyValueList): Envelope ID (mono, copy), Original document SHA-256 (HashText),
-  Completed document SHA-256, Audit chain head hash, Completed at (local + UTC). Link: "Verify a
-  copy" → public verify page.
-- **Audit trail** (full Timeline, oldest first, grouped by day): each event one plain sentence:
-  - `envelope.created` → "*Alex Rivera* created the envelope"
-  - `envelope.sent` → "*Alex* sent the envelope to 2 signers"
-  - `recipient.viewed` → "*Dana Okafor* opened the document"
-  - `recipient.consented` → "*Dana* agreed to use electronic records (disclosure v1)"
-  - `recipient.signed` → "*Dana* signed" + small signature image
-  - `envelope.completed` → "Everyone signed. Completed document generated."
-  Each row expands to: timestamp UTC ISO 8601, IP, user agent summary, event hash and previous
-  hash (HashText). Icons per event family (doc, send, eye, shield, pen, check, x, mail).
-  "Export audit trail (JSON)" link for sender; org-wide audit log is Enterprise (separate page).
-- **Public verify page** (`/verify`): dropzone "Drop a completed PDF to check it", hashes in the
-  browser (file is not uploaded; only the hash is sent), result: success Notice "This document
-  matches envelope *ID*, completed *date*" or warning "We have no record of this exact file. It
-  may have been changed after signing, or it wasn't completed with this Quillsign instance."
+### 5.12 Public verify page (`/verify`)
 
-### 5.12 Certificate of completion (PDF, generated by server)
+Centred column (max 640): title `display-m` "Verify a document" (no `<em>`), lede `body-l` muted
+"Drop a completed PDF to check it against our records. It's hashed in your browser; the file
+isn't uploaded." Dropzone panel. Result: success Notice "This document matches envelope *ID*,
+completed *date*" with KeyValueList (envelope ID mono, completed at, signers count), or warning
+Notice "We have no record of this exact file. It may have been changed after signing, or it
+wasn't completed with this Quillsign instance." Computed hash shown as HashText.
 
-Implemented by core (`packages/core`, pdf-lib). Must print well in black and white and stay
-readable when faxed or photocopied: no tinted backgrounds carry meaning, no colour-only cues.
+### 5.13 Certificate of completion (PDF, `packages/core/src/certificate`)
 
-- **Page**: the original document's first-page size when it is A4 or Letter, otherwise Letter;
-  48pt margins; one column; continued pages repeat a slim header ("Certificate of completion ·
-  Envelope *ID* · Page n of N").
-- **Fonts** (embed, subset): Instrument Serif for the title only; Geist 9.5/13pt body, 600 for
-  labels; Geist Mono 8pt for IDs and hashes (wrap at 32 hex chars, two lines per SHA-256).
-  Fallbacks: Times-Roman / Helvetica / Courier standard fonts if embedding fails.
-- **Colour**: text `#1b1c22`, labels `#62615d`, rules 0.5pt `#c9c2b3`, a single 2pt ink
-  (`#1c2f8f`) rule under the title. Brand logo replaces the Quillsign mark only if `branding`
-  is entitled; "Generated by Quillsign" footer stays unless `white_label`.
+Must print well in black and white: no tinted backgrounds carry meaning, no colour-only cues.
+
+- **Page**: first-page size when A4 or Letter, else Letter; 48pt margins; one column; continued
+  pages repeat a slim header ("Certificate of completion · Envelope *ID* · Page n of N").
+- **Fonts** (embed, subset; files from `docs/fonts-v2/ttf` → `packages/core/assets/fonts`):
+  **InterDisplay-SemiBold** for the title (22pt, tracking −0.02em ≈ −0.44pt via character
+  spacing if supported, else none); **Inter-Regular** 9.5/13pt body; **Inter-SemiBold** for
+  labels and recipient names (`uiMedium` role → Inter-SemiBold, or Inter-Medium if 600 reads too
+  heavy at 9.5pt); Geist Mono 8pt for IDs and hashes (wrap at 32 hex chars). Fallbacks unchanged
+  (Helvetica / Helvetica-Bold / Courier; display fallback becomes **Helvetica-Bold**, not
+  Times-Roman).
+- **Colour**: text `#0d1526`, labels `#4f5a6d`, rules 0.5pt `#dfe3e9`, header band rule 1pt
+  `#c6ccd6`; a single **2pt `#2456e6` accent rule** under the title (only accent use). Section
+  labels = overline style (Inter SemiBold 7.5pt, +0.06em, uppercase, `#4f5a6d`).
+- Brand logo replaces the Quillsign mark only if `branding` is entitled; "Generated by
+  Quillsign" footer stays unless `white_label`.
+- Layout and content as v1 (summary key/value grid, documents with full hashes, one block per
+  recipient never split across pages, signature image box 160×48pt with 0.5pt border radius 3,
+  event log table with 0.5pt rules and event code in mono 7pt beneath, verification block).
+  Timestamps UTC ISO 8601 with `Z`.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ [mark] Quillsign                                 Envelope ID  9f2c…   │
-│ Certificate of completion            (serif 24pt)                     │
-│ ══════════════ (2pt ink rule) ═══════════════════════════════════════ │
-│ SUMMARY                                                                │
-│ Title        Lease renewal 2027          Status     Completed          │
-│ Sender       Alex Rivera <alex@…>        Created    2027-01-02T09:12Z  │
-│ Pages        4 (1 document)              Sent       2027-01-02T09:14Z  │
-│                                          Completed  2027-01-03T16:40Z  │
-│ DOCUMENTS                                                              │
-│ Lease renewal 2027.pdf · 4 pages                                       │
-│   Original SHA-256   3a7b… (full, mono, 2 lines)                       │
-│   Completed SHA-256  c01d… (full, mono, 2 lines)                       │
-│ RECIPIENTS (one block each, never split across pages)                  │
-│ 1 · Dana Okafor <dana@…> · Signer · Routing order 1                    │
-│   Authentication  Email link, access code       ┌──────────────────┐  │
-│   Consent         2027-01-03T16:31Z, v1         │ signature image  │  │
-│   Viewed          2027-01-03T16:30Z             │   160 × 48pt     │  │
-│   Signed          2027-01-03T16:38Z             └──────────────────┘  │
-│   IP / device     203.0.113.7 · Safari on iOS                          │
-│ EVENT LOG  table: Time UTC · Event · Actor · IP, 0.5pt rules           │
-│ VERIFICATION                                                           │
-│   Audit chain head  5d1e… (mono)                                       │
-│   To check a copy: open <instance>/verify and drop the PDF. The file   │
-│   is hashed in your browser; only the hash is compared.                │
-│ ─────────────────────────────────────────────────────────────────────  │
-│ Generated by Quillsign · Page 1 of 2                                   │
+│ [mark] Quillsign                                 ENVELOPE ID  9f2c…    │
+│ Certificate of completion        (Inter Display SemiBold 22pt)         │
+│ ━━━━━━━━ (2pt blue rule, 64pt wide, left-aligned) ━━━━                 │
+│ SUMMARY (overline)                                                     │
+│ Title     Lease renewal 2027          Status     Completed             │
+│ ...                                                                    │
 └────────────────────────────────────────────────────────────────────────┘
 ```
+(The accent rule is now a short 64pt bar, not full width — more refined.)
 
-- Section labels: overline style (Geist 600 8pt, +0.08em, uppercase, muted).
-- Event log uses the same plain-language sentences as the web Timeline (§5.11) plus the event
-  code in mono at 7pt beneath, so it reads for humans and maps to the data.
-- All timestamps UTC ISO 8601 with `Z`; the summary repeats completed time in the sender's
-  time zone in brackets.
-- Declined signers get "Declined" + reason in place of the signature box; CC recipients list
-  only name, email, role and "Received completed copy".
-- *(Example data in the sketch only.)*
+### 5.14 Transactional emails (`apps/server/src/modules/notifications/layout.ts`, `auth/mail.ts`)
 
-### 5.13 Transactional emails
+Rendered by backend templates (dev adapter writes them to the outbox; they must read well as
+plain text too).
 
-Rendered by backend templates (dev adapter writes them to the outbox, so they must also read
-well as plain text).
-
-- **Layout**: 100% width paper (`#f5f2ec`) background; centred 560px white card, radius 12,
-  1px `#ddd7ca` border; 32px padding (20px under 600px width). Logo (Quillsign mark + wordmark,
-  or brand logo max 40px high if `branding`) above the card, left-aligned with it.
-- **Type**: headline Instrument Serif 26px with Georgia fallback (web font optional in email);
-  body 15/1.5 Geist → `-apple-system, Segoe UI, Helvetica, Arial`; meta 13px `#62615d`.
-- **Button**: one per email, bulletproof table button, 44px high, radius 8, ink `#1c2f8f`
-  background (brand accent if entitled, contrast-guarded per §6), white 15px/600 text.
-  The raw link is repeated under the button in 13px for clients that strip buttons.
-- **Sender message**: quoted block with a 3px `#ddd7ca` left border, sender name above it.
-- **Footer** (13px muted): why you got this email, "Secured by Quillsign" (removed only with
+- **Layout**: background `#f7f8fa`; centred 560px white card, **radius 8**, 1px `#dfe3e9`
+  border; 32px padding (20px under 600px). Logo above the card, left-aligned: 24px mark +
+  "Quillsign" `#0d1526` 600 17px (or brand logo max 40px high if `branding`).
+- **Type**: one stack for everything: `Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+  Roboto, Helvetica, Arial, sans-serif` (no web font request). Headline 22px/600/1.3, letter-
+  spacing −0.3px, `#0d1526`; body 15/1.6 `#0d1526`; meta 13px `#4f5a6d`.
+- **Button**: one per email, bulletproof table button, 44px high, **radius 6**, `#2456e6` (brand
+  accent if entitled, contrast-guarded per §6), white 15px/600. Raw link repeated under it in 13px.
+- **Sender message**: quote block, 2px `#c6ccd6` left border, `#f7f8fa` background, 12×16
+  padding, sender name above it in 13px/600.
+- **Divider** before the footer: 1px `#dfe3e9`.
+- **Footer** (13px `#4f5a6d`): why you got this email, "Secured by Quillsign" (removed only with
   `white_label`), and for signing links: "Don't forward this email: the link lets anyone sign as
   you." No tracking pixels, no remote images except the logo.
-- **Subjects and buttons**:
+- Subjects, headlines and buttons: unchanged from v1:
 
 | Template | Subject | Headline | Button |
 |---|---|---|---|
 | Invite | *Alex Rivera* sent you "*Title*" to sign | Please review and sign | Review and sign |
 | Reminder | Reminder: "*Title*" is waiting for your signature | Still waiting for your signature | Review and sign |
-| Your turn (sequential) | It's your turn to sign "*Title*" | It's your turn to sign | Review and sign |
+| Your turn | It's your turn to sign "*Title*" | It's your turn to sign | Review and sign |
 | Completed | Completed: "*Title*" | Everyone has signed | Download document |
-| Declined (to sender + others) | Declined: "*Title*" | *Dana Okafor* declined to sign | View envelope (sender only) |
+| Declined | Declined: "*Title*" | *Dana Okafor* declined to sign | View envelope (sender only) |
 | Voided | Cancelled: "*Title*" | *Alex Rivera* cancelled this document | none |
 | Expired | Expired: "*Title*" | This document expired before everyone signed | View envelope (sender only) |
 | Corrected link | Updated signing link for "*Title*" | Your signing link has changed | Review and sign |
-| Verify email / reset password | Confirm your email / Reset your Quillsign password | as subject | Confirm email / Reset password |
+| Verify email / reset | Confirm your email / Reset your Quillsign password | as subject | Confirm email / Reset password |
 
-Access codes are never included in any email; invites for code-protected recipients add one
-line: "You'll need an access code from *Alex* to open it."
-
----
-
-## 6. Custom branding (commercial, Pro+)
-
-- Brand accent overrides `--qs-accent`, `--qs-accent-hover`, `--qs-accent-soft` **only on signer
-  pages and emails**, never in the sender app or Quick Sign.
-- Contrast guard: if white text on the brand colour is below 4.5:1, darken it in OKLCH lightness
-  steps until it passes; show the adjusted colour in the Branding preview with a note.
-- Recipient colours, status colours, the consent wording and the "Secured by Quillsign" line are
-  not brandable (the last only removable with Enterprise white-label).
-- Logo: max height 32px in topbar, 40px in emails; auto-placed on a white chip if the logo has a
-  transparent background and low contrast against paper.
+Access codes are never included in any email; invites for code-protected recipients add: "You'll
+need an access code from *Alex* to open it."
 
 ---
 
-## 7. Content rules
+## 6. Custom branding (commercial, Pro+) — unchanged rules, new default
+
+- Brand accent overrides `--qs-accent`, `--qs-accent-hover`, `--qs-accent-soft` (and, new,
+  `--qs-accent-softer`, `--qs-accent-border`, `--qs-accent-strong`, `--qs-focus-outline` derived
+  from it) **only on signer pages and emails**, never in the sender app or Quick Sign.
+- Default accent shown in the Branding UI and examples: **`#2456e6`**.
+- Contrast guard: darken in OKLCH lightness until white text ≥ 4.5:1; show the adjusted colour.
+- Recipient colours, status colours, consent wording and "Secured by Quillsign" are not brandable
+  (the last only removable with Enterprise white-label).
+- Logo: max height 32 in topbar, 40 in emails.
+
+---
+
+## 7. Content rules (unchanged)
 
 - Sentence case for all UI text; title case only for proper names.
 - Dates: relative in lists ("2h ago", "Yesterday", then "3 Jan"), absolute in details
   ("3 Jan 2027, 14:05"), ISO 8601 UTC in evidence views and certificate.
 - Names before emails; show email when names collide.
-- Numbers: "1 field" / "2 fields" (always pluralize correctly).
+- Pluralize correctly ("1 field" / "2 fields").
 - Never blame the user; say what happened and what to do.
-- No lorem ipsum anywhere in shipped UI; example data in docs is marked *(example data)*.
+- No lorem ipsum in shipped UI; example data in docs is marked *(example data)*.
 
 ---
 
-## 8. Hand-off notes for frontend
+## 8. Hand-off notes for frontend (v2)
 
-1. Import `tokens.css` once in `apps/web` before any feature CSS; delete hard-coded hex values
-   as features are touched (aliases keep MVP CSS working meanwhile).
-2. Load fonts in `index.html` (MVP link + `Geist+Mono:wght@400;500`). Self-host fonts for
-   self-hosted builds is a nice-to-have (privacy), tracked as a task.
-3. Shared primitives first (Button, IconButton, TextField, Checkbox, Switch, Notice, Toast,
-   Modal, StatusBadge, RecipientAvatar, EmptyState, Table, Stepper), then features.
-4. Use the board for questions to `designer`; a screen that needs a decision not covered here
-   gets a `question` message with audience `design`.
+1. Rollout plan and task list: [`REDESIGN_PLAN.md`](./REDESIGN_PLAN.md). Task R1 (tokens + fonts
+   + base.css) lands first; everything else depends on it and can run in parallel.
+2. **Tokens**: copy `docs/design-tokens-v2.css` over `apps/web/src/styles/tokens.css`.
+3. **Fonts**: Inter woff2 subsets + `OFL-Inter.txt` into `apps/web/public/fonts`; `@font-face`
+   from `docs/fonts-v2/inter.css`; preload `inter-var-latin.woff2` only; drop Geist and
+   Instrument Serif faces, preloads and files once unreferenced. Geist Mono and signature fonts
+   stay.
+4. **base.css** (new, `apps/web/src/styles/base.css`, imported right after tokens.css): global
+   font baseline (§3.4), `::selection`, `:focus-visible` outline, `h1–h4` margins 0 + weight
+   `--qs-weight-display` + tracking per size, `:is(h1,h2,h3,h4) em { font-style: normal; color:
+   inherit }`, `.qs-tabular { font-variant-numeric: tabular-nums }`.
+5. Feature CSS must not hard-code colours, font families or `font-weight: 400` on headings. Use
+   `font: var(--qs-weight-display) var(--qs-text-display-m)/var(--qs-leading-display-m)
+   var(--qs-font-display); letter-spacing: var(--qs-tracking-display-m);`.
+6. Feature folders style only their own layout; never restyle kit components (decision
+   `frontend:ui-kit-api`). Visual changes to shared components happen in `apps/web/src/ui` only.
+7. Verify every screen in light and dark, at 375px and 1280px; post screenshots to the board.
+8. Questions → board `question` message with audience `design`.

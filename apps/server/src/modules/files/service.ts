@@ -33,6 +33,11 @@ export async function storeFile(
 export async function readFileById(deps: Pick<Deps, 'storage'>, db: Db | Tx, fileId: string) {
   const [row] = await db.select().from(files).where(eq(files.id, fileId)).limit(1)
   if (!row) throw new AppError('not_found', 'File not found.')
+  if (row.purgedAt) {
+    throw new AppError('document_purged', 'This file was deleted under the workspace’s document retention policy. Its fingerprint and audit trail are kept.', {
+      purgedAt: row.purgedAt.toISOString(),
+    })
+  }
   return { file: row, bytes: await deps.storage.get(row.storageKey) }
 }
 

@@ -27,6 +27,13 @@ export const isMarkKind = (k: FieldKind): k is MarkKind => k === 'signature' || 
 /** Filled in by Quillsign, not by the signer: shown dimmed, never a step. */
 export const isAutoFilled = (f: SignerField) => f.kind === 'email' || f.kind === 'date_signed' || (f.kind === 'name' && !!f.prefill)
 
+/**
+ * A text or checkbox value the sender filled in before sending (bulk-send CSV, template prefill; task #131). It is
+ * shown pre-entered and the signer can change it. A checkbox prefill only counts when it ticks the box.
+ */
+export const isPrefilled = (f: SignerField) =>
+  f.mine && (f.kind === 'text' ? !!f.prefill?.trim() : f.kind === 'checkbox' ? f.prefill === 'true' : false)
+
 /** Own fields the signer acts on, in the guided order. */
 export const isStep = (f: SignerField) => f.mine && !isAutoFilled(f)
 
@@ -48,11 +55,11 @@ export function readingOrder(fields: SignerField[], documents: DocumentInfo[]): 
   })
 }
 
-/** Current value of an own field, including prefill for name. */
+/** Current value of an own field, including prefills (name from the invitation, sender's text/checkbox values). */
 export function valueOf(f: SignerField, draft: SigningDraft): string {
   const v = draft.values[f.id]
   if (v !== undefined) return v
-  if (f.kind === 'checkbox') return 'false'
+  if (f.kind === 'checkbox') return f.prefill === 'true' ? 'true' : 'false'
   return f.prefill ?? ''
 }
 
@@ -66,6 +73,7 @@ export function isComplete(f: SignerField, draft: SigningDraft): boolean {
 /** Has the signer done anything with this field (used for optional fields)? */
 export function isTouched(f: SignerField, draft: SigningDraft): boolean {
   if (isMarkKind(f.kind)) return !!draft.applied[f.id]
+  if (draft.values[f.id] === undefined && isPrefilled(f)) return true
   return draft.values[f.id] !== undefined && (f.kind !== 'checkbox' || draft.values[f.id] === 'true')
 }
 
@@ -86,8 +94,8 @@ export const fieldName = (f: SignerField) => f.label?.trim() || KIND_LABEL[f.kin
 export function tagText(f: SignerField, draft: SigningDraft): string {
   const optional = !isRequiredStep(f)
   let t: string
-  if (f.kind === 'signature') t = draft.marks.signature && !draft.applied[f.id] ? 'Tap to sign' : 'Sign here'
-  else if (f.kind === 'initials') t = draft.marks.initials && !draft.applied[f.id] ? 'Tap to initial' : 'Initial here'
+  if (f.kind === 'signature') t = draft.applied[f.id] && draft.marks.signature ? 'Signed' : draft.marks.signature ? 'Tap to sign' : 'Sign here'
+  else if (f.kind === 'initials') t = draft.applied[f.id] && draft.marks.initials ? 'Initialled' : draft.marks.initials ? 'Tap to initial' : 'Initial here'
   else if (f.kind === 'checkbox') t = 'Check'
   else t = 'Fill in'
   return optional ? `${t} · Optional` : t

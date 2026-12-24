@@ -1,4 +1,5 @@
 import type { SignerView } from '@quillsign/core'
+import { KeyRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { isApiClientError } from '../../../lib/api'
 import { Button, TextField } from '../../../ui'
@@ -44,10 +45,11 @@ export function AccessCodeStep({ view, onSubmit, onLocked }: Props) {
   return (
     <div className="qs-sg-card">
       <IntroCard view={view} />
-      <form className="qs-sg-access" onSubmit={submit} noValidate>
+      <form className="qs-sg-step" onSubmit={submit} noValidate>
         <TextField
           label="Access code"
           size="lg"
+          leadingIcon={<KeyRound size={16} />}
           hint={`${sender} should have given you this separately.`}
           error={error ?? undefined}
           autoComplete="one-time-code"

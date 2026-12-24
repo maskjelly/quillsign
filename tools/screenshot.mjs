@@ -4,13 +4,19 @@
 //
 // Usage:
 //   pnpm screenshot <url> [options]
+//   pnpm screenshot --isolated /pricing            # own build snapshot + port + temp DATA_DIR, stopped after
 //   pnpm screenshot --script shots.json            # several shots, see "Script file" below
+// Scripted scenarios with API seeding (envelopes, signing links) are Playwright specs instead:
+// e2e/screenshots/*.shot.ts, run with `pnpm screenshots` (docs/TESTING.md).
 //
 // Options:
+//   --isolated             start an isolated instance (tools/instance.ts); relative URLs resolve against it
+//   --base <url>           resolve relative URLs against this running instance
+//   --login                sign up a fresh account on the target first and take shots signed in
 //   --name <slug>          file slug (default: derived from the URL path)
 //   --caption <text>       caption for the board screenshots table (default: the URL)
 //   --author <agent>       board author (default: $SWARM_AGENT or "unknown")
-//   --task <id>            board task id
+//   --task <id>            board task id (default: $SWARM_TASK)
 //   --mobile               390x844 viewport, touch, DPR 3 (default: desktop 1440x900, DPR 2)
 //   --width <px> --height <px>
 //   --full                 full-page screenshot
@@ -27,15 +33,13 @@
 //
 // Script file (JSON): [{ "url": "...", "name": "...", "caption": "...", "mobile": false, "full": false,
 //   "actions": [{ "click": "text=Sign" }, { "fill": ["#email", "a@b.c"] }, { "upload": ["input[type=file]", "x.pdf"] }] }]
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { recordShot, reserveShotPath, shotOwner, slugify } from './shots.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const outDir = path.join(root, '.swarm', 'screenshots')
-const boardDb = path.join(root, '.swarm', 'board.db')
 
 function parseArgs(argv) {
   const opts = { actions: [], record: true, timeout: 15000 }
@@ -56,6 +60,9 @@ function parseArgs(argv) {
       case '--caption': opts.caption = next(); break
       case '--author': opts.author = next(); break
       case '--task': opts.task = Number(next()); break
+      case '--isolated': opts.isolated = true; break
+      case '--base': opts.base = next(); break
+      case '--login': opts.login = true; break
       case '--mobile': opts.mobile = true; break
       case '--width': opts.width = Number(next()); break
       case '--height': opts.height = Number(next()); break
@@ -82,30 +89,13 @@ function parseArgs(argv) {
   return opts
 }
 
-function slugify(s) {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'page'
-}
-
-function nextNumber() {
-  mkdirSync(outDir, { recursive: true })
-  const nums = readdirSync(outDir).map((f) => /^(\d+)-/.exec(f)?.[1]).filter(Boolean).map(Number)
-  return (nums.length ? Math.max(...nums) : 0) + 1
-}
-
-function sqlQuote(s) {
-  return `'${String(s).replace(/'/g, "''")}'`
-}
-
-function record(file, caption, author, task) {
-  if (!existsSync(boardDb)) return false
-  const sql = `INSERT INTO screenshots(path, caption, author, task_id) VALUES(${sqlQuote(file)}, ${sqlQuote(caption)}, ${sqlQuote(author)}, ${Number.isFinite(task) ? task : 'NULL'})`
-  execFileSync('sqlite3', ['-cmd', '.timeout 15000', boardDb, sql])
-  return true
-}
-
 async function runShot(browser, shot, defaults) {
   const o = { ...defaults, ...shot, actions: shot.actions ?? defaults.actions ?? [] }
   if (!o.url) throw new Error('No URL given')
+  if (!/^https?:/.test(o.url)) {
+    if (!o.base) throw new Error(`Relative URL ${o.url}: pass --isolated or --base <url>`)
+    o.url = new URL(o.url, o.base).href
+  }
   const viewport = o.mobile ? { width: 390, height: 844 } : { width: o.width ?? 1440, height: o.height ?? 900 }
   const context = await browser.newContext({
     viewport,
@@ -114,15 +104,23 @@ async function runShot(browser, shot, defaults) {
     hasTouch: !!o.mobile,
     colorScheme: o.dark ? 'dark' : 'light',
   })
+  if (o.session) {
+    const u = new URL(o.url)
+    await context.addCookies([{ name: 'qs_session', value: o.session, domain: u.hostname, path: '/', httpOnly: true, sameSite: 'Lax' }])
+  }
   const page = await context.newPage()
   page.setDefaultTimeout(o.timeout)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const saved = []
   const save = async (slug, caption) => {
-    const file = path.join(outDir, `${String(nextNumber()).padStart(2, '0')}-${slugify(slug)}.png`)
-    await page.screenshot({ path: file, fullPage: !!o.full })
-    const recorded = o.record && record(file, caption, o.author, o.task)
+    const { file, release } = reserveShotPath(slug)
+    try {
+      await page.screenshot({ path: file, fullPage: !!o.full })
+    } finally {
+      release()
+    }
+    const recorded = o.record && recordShot(file, caption, o.author, o.task)
     saved.push(file)
     console.log(`saved ${path.relative(root, file)}${recorded ? ' (recorded on board)' : ''}`)
   }
@@ -152,16 +150,31 @@ async function runShot(browser, shot, defaults) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (opts.help || (!opts.url && !opts.script)) {
-    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 30).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1).filter((l, i, all) => all.slice(0, i + 1).every((x) => x.startsWith('//'))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
     process.exit(opts.help ? 0 : 1)
   }
-  opts.author ??= process.env.SWARM_AGENT ?? 'unknown'
+  opts.author ??= shotOwner().author
+  opts.task ??= shotOwner().taskId ?? undefined
   const shots = opts.script ? JSON.parse(readFileSync(opts.script, 'utf8')) : [{ url: opts.url }]
+  let instance
+  if (opts.isolated) {
+    const { startInstance } = await import('./instance.ts')
+    instance = await startInstance({ log: (m) => console.log(`[instance] ${m}`) })
+    opts.base = instance.baseURL
+  }
   const browser = await chromium.launch()
   try {
+    if (opts.login) {
+      const target = opts.base ?? new URL(shots[0]?.url ?? '').origin
+      const { signup } = await import('../e2e/helpers/api.ts')
+      const client = await signup({ baseURL: target })
+      opts.session = client.sessionCookie
+      console.log(`signed in as ${client.email}`)
+    }
     for (const shot of shots) await runShot(browser, shot, opts)
   } finally {
     await browser.close()
+    await instance?.stop()
   }
 }
 

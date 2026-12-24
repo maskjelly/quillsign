@@ -1,72 +1,62 @@
 import { Check } from 'lucide-react'
 import { LinkButton } from '../../../ui'
-import { SALES_URL } from '../links'
-import { ANNUAL_FREE_MONTHS, displayPrice, ENTERPRISE_FROM_USD, monthlyPrice, planCards, usd, type Billing, type PlanCard } from './catalog'
+import { planCards, type Billing, type PlanCard } from './catalog'
+import { planCta, priceView } from './planDisplay'
 
 export function PlanCards({ billing }: { billing: Billing }) {
   return (
-    <div className="qs-plans" role="list">
+    <ul className="qs-pr-plans" aria-label="Quillsign Cloud plans">
       {planCards().map((plan) => (
         <PlanCardView key={plan.id} plan={plan} billing={billing} />
       ))}
-    </div>
+    </ul>
   )
 }
 
 function PlanCardView({ plan, billing }: { plan: PlanCard; billing: Billing }) {
-  const price = displayPrice(plan.id, billing)
-  const list = monthlyPrice(plan.id)
-  const annualNote =
-    price !== null && list !== null && list > 0 && billing === 'annual'
-      ? `Billed yearly: ${usd(list * (12 - ANNUAL_FREE_MONTHS))}${plan.id === 'team' ? ' per user' : ''}`
-      : null
+  const price = priceView(plan.id, billing)
+  const cta = planCta(plan.id)
   const titleId = `plan-${plan.id}`
+  const variant = plan.featured ? 'primary' : 'secondary'
   return (
-    <article role="listitem" aria-labelledby={titleId} className={plan.featured ? 'qs-plan is-featured' : 'qs-plan'}>
-      <header className="qs-plan-head">
+    <li aria-labelledby={titleId} className={plan.featured ? 'qs-pr-plan is-featured' : 'qs-pr-plan'}>
+      <div className="qs-pr-plan-head">
         <h3 id={titleId}>{plan.name}</h3>
-        {plan.featured && <span className="qs-plan-tag">Most popular</span>}
-      </header>
-      <p className="qs-plan-audience">{plan.audience}</p>
-      <p className="qs-plan-price">
-        {price === null ? (
-          <>
-            <span className="qs-plan-amount">Custom</span>
-            <span className="qs-plan-unit">from {usd(ENTERPRISE_FROM_USD)} a month, billed yearly</span>
-          </>
-        ) : (
-          <>
-            <span className="qs-plan-amount">{usd(price)}</span>
-            {plan.unit && <span className="qs-plan-unit">{plan.unit}</span>}
-            {annualNote && <span className="qs-plan-note">{annualNote}</span>}
-            {price === 0 && <span className="qs-plan-unit">forever</span>}
-          </>
-        )}
-      </p>
-      {plan.id === 'enterprise' ? (
-        SALES_URL ? (
-          <LinkButton href={SALES_URL} variant="secondary" size="lg" block>
-            {plan.cta.label}
-          </LinkButton>
-        ) : (
-          <LinkButton to="/signup?plan=enterprise" variant="secondary" size="lg" block>
-            Get started
-          </LinkButton>
-        )
+        {plan.featured && <span className="qs-pr-plan-tag">Most popular</span>}
+      </div>
+      <p className="qs-pr-plan-audience">{plan.audience}</p>
+
+      <div className="qs-pr-plan-price">
+        <p className="qs-pr-plan-figure">
+          <span className="qs-pr-plan-amount">{price.amount}</span>
+          {price.unit && <span className="qs-pr-plan-unit">{price.unit}</span>}
+        </p>
+        <p className="qs-pr-plan-note" aria-live="polite">
+          {price.note}
+        </p>
+      </div>
+
+      {cta.href !== undefined ? (
+        <LinkButton href={cta.href} variant={variant} size="lg" block>
+          {cta.label}
+        </LinkButton>
       ) : (
-        <LinkButton to={plan.cta.to} variant={plan.featured ? 'primary' : 'secondary'} size="lg" block>
-          {plan.cta.label}
+        <LinkButton to={cta.to} variant={variant} size="lg" block>
+          {cta.label}
         </LinkButton>
       )}
-      {plan.lead && <p className="qs-plan-lead">{plan.lead}</p>}
-      <ul className="qs-plan-list">
-        {plan.bullets.map((b) => (
-          <li key={b}>
-            <Check size={16} aria-hidden />
-            {b}
-          </li>
-        ))}
-      </ul>
-    </article>
+
+      <div className="qs-pr-plan-body">
+        <p className="qs-pr-plan-lead">{plan.lead ?? 'Includes'}</p>
+        <ul className="qs-pr-plan-list">
+          {plan.bullets.map((b) => (
+            <li key={b}>
+              <Check size={16} strokeWidth={2} aria-hidden />
+              <span>{b}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </li>
   )
 }

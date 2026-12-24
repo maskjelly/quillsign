@@ -5,7 +5,8 @@ export interface AvatarPerson {
   id: string
   name: string
   email?: string
-  colorIndex: number
+  /** null = "gets a copy" recipient (neutral avatar). */
+  colorIndex: number | null
 }
 
 /** Stacked avatars: up to `max`, then "+N" (DESIGN.md §4.3). */

@@ -1,42 +1,54 @@
-import { Check, Minus } from 'lucide-react'
+import { Check, ChevronDown, Minus } from 'lucide-react'
 import { PLANS } from '@quillsign/core/plans'
-import { CLOUD_PLANS, comparison, type Cell, type CloudPlanId, type CompareGroup } from './catalog'
+import { LinkButton } from '../../../ui'
+import { CLOUD_PLANS, comparison, planCards, type Billing, type Cell, type CloudPlanId, type CompareGroup } from './catalog'
+import { planCta, priceView } from './planDisplay'
 
-/** Full plan comparison: a table on wide screens, one collapsible list per plan below 760px. */
-export function ComparisonTable() {
+const FEATURED = new Set(planCards().filter((p) => p.featured).map((p) => p.id))
+
+/** Full plan comparison: a table with a sticky plan header on wide screens, one collapsible card per plan below 760px. */
+export function ComparisonTable({ billing }: { billing: Billing }) {
   const groups = comparison()
   return (
     <>
-      <div className="qs-compare-wide">
-        <table className="qs-compare">
+      <div className="qs-pr-compare">
+        <table className="qs-pr-compare-table">
           <caption className="qs-visually-hidden">Features included in each Quillsign Cloud plan</caption>
+          <colgroup>
+            <col className="qs-pr-compare-col-label" />
+            {CLOUD_PLANS.map((id) => (
+              <col key={id} className={FEATURED.has(id) ? 'is-featured' : undefined} />
+            ))}
+          </colgroup>
           <thead>
             <tr>
-              <th scope="col">
-                <span className="qs-visually-hidden">Feature</span>
+              <th scope="col" className="qs-pr-compare-corner">
+                <span className="qs-pr-compare-corner-title">Compare features</span>
+                <span className="qs-pr-compare-corner-hint">Prices shown {billing === 'annual' ? 'billed yearly' : 'billed monthly'}</span>
               </th>
               {CLOUD_PLANS.map((id) => (
-                <th scope="col" key={id}>
-                  {PLANS[id].name}
-                </th>
+                <PlanHeader key={id} id={id} billing={billing} />
               ))}
             </tr>
           </thead>
           {groups.map((g) => (
             <tbody key={g.title}>
-              <tr className="qs-compare-group">
-                <th scope="colgroup" colSpan={CLOUD_PLANS.length + 1}>
-                  {g.title}
-                </th>
+              <tr className="qs-pr-compare-group">
+                <th scope="rowgroup">{g.title}</th>
+                {CLOUD_PLANS.map((id) => (
+                  <td key={id} aria-hidden className={FEATURED.has(id) ? 'is-featured' : undefined} />
+                ))}
               </tr>
               {g.rows.map((row) => (
                 <tr key={row.label}>
                   <th scope="row">
-                    <span>{row.label}</span>
-                    {row.openSource && <OpenSourceTag />}
+                    <span className="qs-pr-compare-label">
+                      {row.label}
+                      {row.openSource && <OpenSourceTag />}
+                    </span>
                   </th>
                   {CLOUD_PLANS.map((id) => (
-                    <td key={id}>
+                    <td key={id} className={FEATURED.has(id) ? 'is-featured' : undefined}>
                       <CellValue value={row.values[id]} />
                     </td>
                   ))}
@@ -47,37 +59,73 @@ export function ComparisonTable() {
         </table>
       </div>
 
-      <div className="qs-compare-narrow">
-        {CLOUD_PLANS.map((id, i) => (
-          <PlanAccordion key={id} id={id} groups={groups} open={i === 0} />
+      <div className="qs-pr-compare-narrow">
+        {CLOUD_PLANS.map((id) => (
+          <PlanAccordion key={id} id={id} groups={groups} billing={billing} />
         ))}
       </div>
     </>
   )
 }
 
-function PlanAccordion({ id, groups, open }: { id: CloudPlanId; groups: CompareGroup[]; open: boolean }) {
+function PlanHeader({ id, billing }: { id: CloudPlanId; billing: Billing }) {
+  const price = priceView(id, billing)
+  const cta = planCta(id)
+  const variant = FEATURED.has(id) ? 'primary' : 'secondary'
   return (
-    <details className="qs-compare-plan" open={open}>
-      <summary>{PLANS[id].name}</summary>
-      {groups.map((g) => (
-        <section key={g.title}>
-          <h4>{g.title}</h4>
-          <dl>
-            {g.rows.map((row) => (
-              <div key={row.label}>
-                <dt>
-                  {row.label}
-                  {row.openSource && <OpenSourceTag />}
-                </dt>
-                <dd>
-                  <CellValue value={row.values[id]} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))}
+    <th scope="col" className={FEATURED.has(id) ? 'qs-pr-compare-plan is-featured' : 'qs-pr-compare-plan'}>
+      <span className="qs-pr-compare-plan-name">{PLANS[id].name}</span>
+      <span className="qs-pr-compare-plan-price">
+        <span className="qs-pr-compare-plan-amount">{price.amount}</span>
+        {price.unit && <span>{price.unit}</span>}
+      </span>
+      {cta.href !== undefined ? (
+        <LinkButton href={cta.href} variant={variant} size="sm" block>
+          {cta.label}
+        </LinkButton>
+      ) : (
+        <LinkButton to={cta.to} variant={variant} size="sm" block>
+          {cta.label}
+        </LinkButton>
+      )}
+    </th>
+  )
+}
+
+function PlanAccordion({ id, groups, billing }: { id: CloudPlanId; groups: CompareGroup[]; billing: Billing }) {
+  const price = priceView(id, billing)
+  return (
+    <details className="qs-pr-compare-card">
+      <summary>
+        <span className="qs-pr-compare-card-title">
+          <span className="qs-pr-compare-card-name">{PLANS[id].name}</span>
+          <span className="qs-pr-compare-card-price">
+            {price.amount}
+            {price.unit}
+          </span>
+        </span>
+        <ChevronDown size={18} aria-hidden className="qs-pr-chevron" />
+      </summary>
+      <div className="qs-pr-compare-card-body">
+        {groups.map((g) => (
+          <section key={g.title}>
+            <h4>{g.title}</h4>
+            <dl>
+              {g.rows.map((row) => (
+                <div key={row.label}>
+                  <dt className="qs-pr-compare-label">
+                    {row.label}
+                    {row.openSource && <OpenSourceTag />}
+                  </dt>
+                  <dd>
+                    <CellValue value={row.values[id]} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
     </details>
   )
 }
@@ -85,24 +133,24 @@ function PlanAccordion({ id, groups, open }: { id: CloudPlanId; groups: CompareG
 function CellValue({ value }: { value: Cell }) {
   if (value === true)
     return (
-      <span className="qs-cell-yes">
-        <Check size={16} aria-hidden />
+      <span className="qs-pr-cell-yes">
+        <Check size={16} strokeWidth={2.25} aria-hidden />
         <span className="qs-visually-hidden">Included</span>
       </span>
     )
   if (value === false)
     return (
-      <span className="qs-cell-no">
+      <span className="qs-pr-cell-no">
         <Minus size={16} aria-hidden />
         <span className="qs-visually-hidden">Not included</span>
       </span>
     )
-  return <span className="qs-cell-text">{value}</span>
+  return <span className="qs-pr-cell-text">{value}</span>
 }
 
-function OpenSourceTag() {
+export function OpenSourceTag() {
   return (
-    <span className="qs-oss-tag" title="Part of the open-source Community edition">
+    <span className="qs-pr-oss-tag" title="Part of the open-source Community edition">
       Open source
     </span>
   )

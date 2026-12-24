@@ -1,5 +1,18 @@
-import { PdfEncryptedError, baselineOffset, rebuildFromImages, stampPdf, TEXT_PAD, type StampItem } from '@quillsign/core'
+import {
+  PdfEncryptedError,
+  baselineOffset,
+  covers,
+  parseFont,
+  rebuildFromImages,
+  stampPdf,
+  TEXT_PAD,
+  type FontSet,
+  type StampItem,
+} from '@quillsign/core'
 import { StandardFonts, PDFDocument, type PDFFont } from 'pdf-lib'
+// Noto Sans (SIL OFL 1.1, packages/core/assets/fonts) as a static asset URL: it is fetched only when a
+// text field holds characters Helvetica cannot encode, from this site, and carries nothing about the document.
+import notoSansUrl from '../../../../../packages/core/assets/fonts/NotoSans-Regular.ttf?url'
 import type { Field } from '../../components/pdf/types'
 import { dataUrlToBytes } from '../../lib/image'
 import type { PDFDocumentProxy } from '../../lib/pdf'
@@ -18,17 +31,17 @@ export interface ExportResult {
  * Everything happens in the browser: nothing here touches the network.
  */
 export async function exportSigned(original: Uint8Array, pdf: PDFDocumentProxy, fields: Field[]): Promise<ExportResult> {
-  const items = await toStampItems(fields)
+  const { items, fonts } = await toStampItems(fields)
   try {
-    return { bytes: await stampPdf(original, items), flattened: false }
+    return { bytes: await stampPdf(original, items, { fonts }), flattened: false }
   } catch (err) {
     if (!(err instanceof PdfEncryptedError)) throw err
     const rebuilt = await rebuildFromImages(await renderPages(pdf))
-    return { bytes: await stampPdf(rebuilt, items), flattened: true }
+    return { bytes: await stampPdf(rebuilt, items, { fonts }), flattened: true }
   }
 }
 
-async function toStampItems(fields: Field[]): Promise<StampItem[]> {
+async function toStampItems(fields: Field[]): Promise<{ items: StampItem[]; fonts: FontSet }> {
   const pngs = new Map<string, Uint8Array>() // one embedded image per distinct mark
   const png = (dataUrl: string) => {
     let bytes = pngs.get(dataUrl)
@@ -40,6 +53,7 @@ async function toStampItems(fields: Field[]): Promise<StampItem[]> {
   }
   const helvetica = await standardFont()
   const items: StampItem[] = []
+  let noto: Uint8Array | null = null
   for (const f of fields) {
     const box = { page: f.page, x: f.x, y: f.y, w: f.w, h: f.h }
     switch (f.kind) {
@@ -55,15 +69,43 @@ async function toStampItems(fields: Field[]): Promise<StampItem[]> {
         const text = (f.text ?? '').trim()
         if (!text) break
         const size = f.fontSize ?? 12
-        if (canEncode(helvetica, text)) items.push({ kind: 'text', ...box, text, fontSize: size })
-        // Characters outside the standard PDF font (e.g. non-Latin scripts): draw as an image instead,
-        // exactly like the MVP did, so no font file has to be downloaded.
-        else items.push({ kind: 'image', ...box, png: png(textPng(text, size, f.w, f.h)) })
+        if (canEncode(helvetica, text)) {
+          items.push({ kind: 'text', ...box, text, fontSize: size })
+          break
+        }
+        // Outside WinAnsi (Greek, Cyrillic, Vietnamese, Latin extended…): real, selectable text in an
+        // embedded subset of Noto Sans. Scripts Noto Sans doesn't cover (e.g. CJK, Arabic) still fall
+        // back to an image of the text, like the MVP, so nothing ever renders as empty boxes.
+        const font = await unicodeFont()
+        if (font && covers(font.parsed, text.normalize('NFC'))) {
+          noto = font.bytes
+          items.push({ kind: 'text', ...box, text, fontSize: size })
+        } else items.push({ kind: 'image', ...box, png: png(textPng(text, size, f.w, f.h)) })
         break
       }
     }
   }
-  return items
+  return { items, fonts: { unicode: noto ? [noto] : [] } }
+}
+
+let notoPromise: Promise<{ bytes: Uint8Array; parsed: Awaited<ReturnType<typeof parseFont>> } | null> | null = null
+/** Noto Sans, fetched once per page load and only when needed; null (image fallback) if it can't load. */
+function unicodeFont() {
+  notoPromise ??= fetch(notoSansUrl)
+    .then((r) => {
+      if (!r.ok) throw new Error(`font ${r.status}`)
+      return r.arrayBuffer()
+    })
+    .then(async (buf) => {
+      const bytes = new Uint8Array(buf)
+      return { bytes, parsed: await parseFont(bytes) }
+    })
+    .catch((err) => {
+      console.warn('Quick Sign: unicode font unavailable, drawing such text as an image', err)
+      notoPromise = null
+      return null
+    })
+  return notoPromise
 }
 
 let helveticaPromise: Promise<PDFFont> | null = null

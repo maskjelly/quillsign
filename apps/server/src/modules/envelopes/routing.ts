@@ -29,6 +29,7 @@ export interface SignMailInput {
 export function signMailTask(deps: Deps, input: SignMailInput): AfterCommit {
   return async () => {
     const { envelope, recipient } = input
+    if (recipient.delivery === 'embedded') return // signs inside the sender's app (ee): never emailed a signing link
     const ok = await notifySignRequest(deps, {
       variant: input.variant,
       envelope,
@@ -75,14 +76,17 @@ export async function inviteCurrentStep(
   const tasks: AfterCommit[] = []
   for (const r of invitableRecipients(input.recipientsNow)) {
     await tx.update(recipients).set({ status: 'sent', invitedAt: now, updatedAt: now }).where(eq(recipients.id, r.id))
-    const token = await issueSigningToken(deps, tx, { envelopeId: envelope.id, recipientId: r.id, expiresAt: envelope.expiresAt })
+    const embedded = r.delivery === 'embedded'
     await recordEvent(deps, tx, {
       envelopeId: envelope.id,
       type: 'recipient.invited',
       actor: input.actor,
       meta: input.meta,
-      data: { recipientId: r.id, recipientName: r.name, email: r.email, routingOrder: r.routingOrder },
+      data: { recipientId: r.id, recipientName: r.name, email: r.email, routingOrder: r.routingOrder, ...(embedded ? { delivery: 'embedded' } : {}) },
     })
+    // Embedded recipients (ee) get no link and no mail: the sender's app opens an embedded session for them.
+    if (embedded) continue
+    const token = await issueSigningToken(deps, tx, { envelopeId: envelope.id, recipientId: r.id, expiresAt: envelope.expiresAt })
     const invited: RecipientRow = { ...r, status: 'sent', invitedAt: now, updatedAt: now }
     tasks.push(signMailTask(deps, { variant: input.variant, envelope, sender: input.sender, recipient: invited, token }))
   }

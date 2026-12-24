@@ -100,6 +100,17 @@ describe('envelope schemas', () => {
     bad(listEnvelopesQuerySchema, { limit: 'ten' })
     bad(listEnvelopesQuerySchema, { view: 'trash' })
   })
+
+  it('list query accepts sentAfter (ISO date or date-time) and sender (me, others or a user id)', () => {
+    expect(listEnvelopesQuerySchema.parse({ sentAfter: '2026-12-01T00:00:00.000Z', sender: 'me' })).toEqual({ sentAfter: '2026-12-01T00:00:00.000Z', sender: 'me' })
+    expect(listEnvelopesQuerySchema.parse({ sentAfter: '2026-12-01T09:30:00+05:30', sender: 'usr_01jfk3xyz' })).toMatchObject({ sender: 'usr_01jfk3xyz' })
+    expect(listEnvelopesQuerySchema.parse({ sentAfter: '2026-12-01', sender: 'others' })).toEqual({ sentAfter: '2026-12-01', sender: 'others' })
+    expect(listEnvelopesQuerySchema.parse({ sentAfter: '', sender: '' })).toEqual({})
+    bad(listEnvelopesQuerySchema, { sentAfter: 'yesterday' })
+    bad(listEnvelopesQuerySchema, { sentAfter: '2026-13-01' })
+    bad(listEnvelopesQuerySchema, { sender: 'everyone' })
+    bad(listEnvelopesQuerySchema, { sender: "usr_x' or 1=1" })
+  })
 })
 
 describe('signer schemas', () => {

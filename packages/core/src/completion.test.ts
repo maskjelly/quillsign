@@ -1,10 +1,11 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, PDFHexString, PDFName } from 'pdf-lib'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Field } from './api/envelopes'
 import { assembleCompletedPdf, defaultFontSize, fieldsToStampItems } from './completion'
 import { loadFontSet, readFixture } from './fonts-node'
-import type { FontSet } from './pdf/fonts'
+import { PdfFlattenError } from './pdf/errors'
+import { EMPTY_FONT_SET, type FontSet } from './pdf/fonts'
 import { sampleCertificateInput, signaturePng } from './testing/certificate-input'
 import { inkRatio, renderPage } from './testing/render'
 
@@ -104,6 +105,63 @@ describe('assembleCompletedPdf', () => {
     })
     const out = await PDFDocument.load(bytes)
     expect(out.getForm().getFields()).toHaveLength(0)
+  })
+
+  /**
+   * A text field holding Greek text and no appearance stream: pdf-lib's default flatten regenerates it
+   * with Helvetica (WinAnsi) and throws, which used to leave the widget live / blank in the output.
+   */
+  async function greekFormWithoutAppearance() {
+    const src = await PDFDocument.create()
+    const page = src.addPage([612, 792])
+    src.getForm().createTextField('notes').addToPage(page, { x: 72, y: 600, width: 300, height: 24 })
+    const loaded = await PDFDocument.load(await src.save())
+    const field = loaded.getForm().getTextField('notes')
+    field.acroField.dict.set(PDFName.of('V'), PDFHexString.fromText('Ελένη Παπαδοπούλου'))
+    for (const w of field.acroField.getWidgets()) w.dict.delete(PDFName.of('AP'))
+    return loaded.save({ updateFieldAppearances: false })
+  }
+
+  /** What a viewer (pdf.js) finds on a page: its text and its annotation subtypes. */
+  async function viewPage(bytes: Uint8Array, pageIndex: number) {
+    const task = getDocument({ data: bytes.slice(), verbosity: 0 })
+    const page = await (await task.promise).getPage(pageIndex + 1)
+    const text = (await page.getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join(' ')
+    const annotations = ((await page.getAnnotations()) as { subtype: string }[]).map((a) => a.subtype)
+    await task.destroy()
+    return { text, annotations }
+  }
+
+  it('regenerates appearances with a unicode font when the default flatten fails, and warns', async () => {
+    const original = await greekFormWithoutAppearance()
+    // Precondition: pdf-lib's default flatten really fails on this form.
+    await expect(PDFDocument.load(original).then((d) => d.getForm().flatten())).rejects.toThrow()
+
+    const warnings: string[] = []
+    const bytes = await assembleCompletedPdf({
+      envelopeId: 'env_x', title: 'Form', documents: [{ bytes: original, items: [] }],
+      certificate: await sampleCertificateInput(), fonts, completedAt: new Date(), onWarning: (m) => warnings.push(m),
+    })
+    const out = await PDFDocument.load(bytes)
+    expect(out.getForm().getFields()).toHaveLength(0)
+    const view = await viewPage(bytes, 0)
+    expect(view.annotations).not.toContain('Widget') // no live widgets left
+    expect(view.text).toContain('Ελένη Παπαδοπούλου') // the value is burned into the page
+    expect(warnings.some((w) => /regenerating appearances with unicode fonts/.test(w))).toBe(true)
+  })
+
+  it('fails with PdfFlattenError instead of publishing a widget it cannot draw', async () => {
+    const run = assembleCompletedPdf({
+      envelopeId: 'env_x', title: 'Form',
+      documents: [{ bytes: await readFixture('multi-page'), items: [] }, { bytes: await greekFormWithoutAppearance(), items: [] }],
+      certificate: await sampleCertificateInput(), fonts: EMPTY_FONT_SET, completedAt: new Date(),
+    })
+    await expect(run).rejects.toBeInstanceOf(PdfFlattenError)
+    await expect(run).rejects.toMatchObject({
+      name: 'PdfFlattenError',
+      documentIndex: 1,
+      message: expect.stringMatching(/^Document 2: form fields cannot be flattened .*no supplied font covers the value of field "notes"/),
+    })
   })
 
   it('rejects an envelope without documents and encrypted originals', async () => {
